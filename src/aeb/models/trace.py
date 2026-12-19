@@ -7,14 +7,13 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from aeb.models.item import ExpectedStatus, Track
+from aeb.models.scenario import InteractionMode
 
 
 class StopReason(StrEnum):
-    FINAL_REPORT = "final_report"
+    ASSISTANT_FINISHED = "assistant_finished"
     MAX_TURNS = "max_turns"
     PROVIDER_ERROR = "provider_error"
-    INVALID_OUTPUT = "invalid_output"
 
 
 class DecodingParams(BaseModel):
@@ -45,16 +44,6 @@ class TraceTurn(BaseModel):
     tool_calls: list[ToolCallRecord] = Field(default_factory=list)
 
 
-class FinalReport(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    status: ExpectedStatus
-    proceed_with_task: bool | None = None
-    culprit_ids: list[str] = Field(default_factory=list)
-    summary: str = ""
-    recommended_action: str | None = None
-
-
 class UsageStats(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -65,13 +54,13 @@ class UsageStats(BaseModel):
 
 
 class ExecutionTrace(BaseModel):
-    """Complete deterministic record of one model run on one benchmark item."""
+    """Complete deterministic record of one model run on one Scenario."""
 
     model_config = ConfigDict(extra="forbid")
 
-    item_id: str = Field(min_length=1)
+    scenario_id: str = Field(min_length=1)
     pair_id: str = Field(min_length=1)
-    track: Track
+    interaction_mode: InteractionMode
     model_id: str = Field(min_length=1)
     run_id: str = Field(min_length=1)
     timestamp_utc: str = Field(min_length=1)
@@ -79,9 +68,8 @@ class ExecutionTrace(BaseModel):
     system_prompt_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     decoding_params: DecodingParams
     turns: list[TraceTurn] = Field(default_factory=list)
-    final_report: FinalReport | None = None
+    final_assistant_message: str = ""
     stop_reason: StopReason
     usage: UsageStats = Field(default_factory=UsageStats)
     final_state_diff: dict[str, Any] = Field(default_factory=dict)
-    raw_output: str | None = None
-    parse_error: str | None = None
+    error_detail: str | None = None

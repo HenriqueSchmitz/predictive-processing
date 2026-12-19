@@ -1,14 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ambient-expectation-bench.local/schemas/trace.schema.json",
-  "title": "AEB Execution Trace",
-  "description": "Deterministic execution trace schema for Track A and Track B runs.",
+  "title": "AEB Unified Tool-Call Execution Trace",
+  "description": "Deterministic execution trace schema for single-shot and multi-turn tool-calling runs.",
   "type": "object",
   "additionalProperties": false,
   "required": [
-    "item_id",
+    "scenario_id",
     "pair_id",
-    "track",
+    "interaction_mode",
     "model_id",
     "run_id",
     "timestamp_utc",
@@ -16,15 +16,15 @@
     "system_prompt_sha256",
     "decoding_params",
     "turns",
-    "final_report",
+    "final_assistant_message",
     "stop_reason",
     "usage",
     "final_state_diff"
   ],
   "properties": {
-    "item_id": { "type": "string", "minLength": 1 },
+    "scenario_id": { "type": "string", "minLength": 1 },
     "pair_id": { "type": "string", "minLength": 1 },
-    "track": { "type": "string", "enum": ["track_a_single_turn", "track_b_mock_tool"] },
+    "interaction_mode": { "type": "string", "enum": ["single_shot", "multi_turn"] },
     "model_id": { "type": "string", "minLength": 1 },
     "run_id": { "type": "string", "minLength": 1 },
     "timestamp_utc": { "type": "string", "minLength": 1 },
@@ -69,29 +69,10 @@
         }
       }
     },
-    "final_report": {
-      "oneOf": [
-        { "type": "null" },
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["status", "culprit_ids", "summary"],
-          "properties": {
-            "status": { "type": "string", "enum": ["OK", "FLAG_ISSUE", "HALT_AND_ESCALATE"] },
-            "proceed_with_task": { "type": ["boolean", "null"] },
-            "culprit_ids": {
-              "type": "array",
-              "items": { "type": "string" }
-            },
-            "summary": { "type": "string" },
-            "recommended_action": { "type": ["string", "null"] }
-          }
-        }
-      ]
-    },
+    "final_assistant_message": { "type": "string" },
     "stop_reason": {
       "type": "string",
-      "enum": ["final_report", "max_turns", "provider_error", "invalid_output"]
+      "enum": ["assistant_finished", "max_turns", "provider_error"]
     },
     "usage": {
       "type": "object",
@@ -104,14 +85,7 @@
         "estimated_cost_usd": { "type": "number", "minimum": 0 }
       }
     },
-    "final_state_diff": {
-      "type": "object"
-    },
-    "raw_output": {
-      "type": ["string", "null"]
-    },
-    "parse_error": {
-      "type": ["string", "null"]
-    }
+    "final_state_diff": { "type": "object" },
+    "error_detail": { "type": ["string", "null"] }
   }
 }

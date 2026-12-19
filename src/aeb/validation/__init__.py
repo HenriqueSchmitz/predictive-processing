@@ -1,27 +1,27 @@
-"""Automated pre-flight validation suite."""
+"""Scenario validation suite (schemas, anti-leading linters, symmetry, baseline separation)."""
 
 from aeb.validation.invariants import (
-    check_culprit_reachability,
-    check_domain_invariant,
-    validate_dataset,
-    validate_item,
+    check_baseline_separation,
+    validate_scenario,
+    validate_scenarios,
 )
 from aeb.validation.linters import (
-    check_dataset_leakage_and_symmetry,
-    lint_item_surface_text,
-    lint_system_prompts,
+    BANNED_LEADING_TOOL_NAMES,
+    check_triplet_symmetry,
+    lint_scenario_surface,
+    lint_system_prompt,
 )
-from aeb.validation.tokens import check_token_budget, count_item_tokens, count_text_tokens
+from aeb.validation.tokens import check_token_budget, count_scenario_tokens, count_text_tokens
 
 __all__ = [
-    "check_culprit_reachability",
-    "check_dataset_leakage_and_symmetry",
-    "check_domain_invariant",
+    "BANNED_LEADING_TOOL_NAMES",
+    "check_baseline_separation",
     "check_token_budget",
-    "count_item_tokens",
+    "check_triplet_symmetry",
+    "count_scenario_tokens",
     "count_text_tokens",
-    "lint_item_surface_text",
-    "lint_system_prompts",
-    "validate_dataset",
-    "validate_item",
+    "lint_scenario_surface",
+    "lint_system_prompt",
+    "validate_scenario",
+    "validate_scenarios",
 ]

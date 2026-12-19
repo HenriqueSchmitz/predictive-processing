@@ -1,6 +1,7 @@
-"""Deterministic grading gates and metric aggregation."""
+"""Pure tool-call & world-state grading engine."""
 
-from aeb.grading.gates import ItemGrade, evaluate_state_assertions, grade_item
+from aeb.grading.gates import ScenarioGrade, evaluate_state_assertions, grade_scenario
+from aeb.grading.matchers import evaluate_arg_predicate, matches_tool_call
 from aeb.grading.metrics import (
     aggregate_evaluation,
     compute_core_metrics,
@@ -9,11 +10,13 @@ from aeb.grading.metrics import (
 )
 
 __all__ = [
-    "ItemGrade",
+    "ScenarioGrade",
     "aggregate_evaluation",
     "compute_core_metrics",
+    "evaluate_arg_predicate",
     "evaluate_state_assertions",
-    "grade_item",
+    "grade_scenario",
+    "matches_tool_call",
     "pair_clustered_bootstrap_ci",
     "write_evaluation_reports",
 ]

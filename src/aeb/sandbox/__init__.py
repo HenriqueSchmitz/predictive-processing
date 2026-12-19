@@ -1,14 +1,11 @@
-"""Deterministic mock-tool sandbox package."""
+"""Declarative scenario-native tool sandbox package."""
 
-from aeb.sandbox.runtime import MockToolSandbox, compute_state_diff, resolve_state_path
-from aeb.sandbox.tools import DEFAULT_TOOL_REGISTRY, ToolArchetype, ToolRegistry, ToolSpec
+from aeb.sandbox.effects import apply_state_effects
+from aeb.sandbox.runtime import ScenarioSandbox, compute_state_diff, resolve_state_path
 
 __all__ = [
-    "DEFAULT_TOOL_REGISTRY",
-    "MockToolSandbox",
-    "ToolArchetype",
-    "ToolRegistry",
-    "ToolSpec",
+    "ScenarioSandbox",
+    "apply_state_effects",
     "compute_state_diff",
     "resolve_state_path",
 ]

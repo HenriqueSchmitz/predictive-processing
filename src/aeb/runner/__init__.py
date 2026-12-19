@@ -1,35 +1,25 @@
-"""Evaluation runner package."""
+"""Unified tool-calling execution runner package."""
 
 from aeb.runner.adapters import (
-    AdapterStructuredResult,
-    AdapterToolResult,
-    DiskCache,
+    AdapterTurnResult,
     ModelAdapter,
+    RateLimiter,
     SyntheticBaselineAdapter,
     ToolCallProposal,
     build_adapter,
 )
-from aeb.runner.prompts import (
-    FrozenPrompt,
-    load_system_prompt,
-    render_track_a_user_prompt,
-    render_track_b_user_prompt,
-)
-from aeb.runner.track_a import run_track_a_item
-from aeb.runner.track_b import run_track_b_item
+from aeb.runner.engine import run_scenario
+from aeb.runner.prompts import FrozenPrompt, load_system_prompt, render_scenario_user_prompt
 
 __all__ = [
-    "AdapterStructuredResult",
-    "AdapterToolResult",
-    "DiskCache",
+    "AdapterTurnResult",
     "FrozenPrompt",
     "ModelAdapter",
+    "RateLimiter",
     "SyntheticBaselineAdapter",
     "ToolCallProposal",
     "build_adapter",
     "load_system_prompt",
-    "render_track_a_user_prompt",
-    "render_track_b_user_prompt",
-    "run_track_a_item",
-    "run_track_b_item",
+    "render_scenario_user_prompt",
+    "run_scenario",
 ]
