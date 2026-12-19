@@ -6,12 +6,13 @@ A lean, non-leading tool-calling benchmark framework for measuring whether AI ag
 
 ## Core Design
 
-* **Pure Environment & Scenario Schema:** [src/aeb/schema.py](src/aeb/schema.py) contains only the Pydantic schema definitions (exportable via `aeb schema`).
-* **Shared Environments, Per-Scenario Overrides:** Each `Environment` defines `task`, `difficulty`, `max_turns`, and neutral domain-native `tools` (descriptions, parameter shorthands, optional `cases`, and `default_response`—never outcomes). Inside `scenarios`, up to one entry per `variant` (`signal`, `clean`, `benign_quirk`) supplies its own `context` and per-tool `cases`/`default` overrides (`outcome` and optional `response`). Because task and tool schemas live once on the `Environment`, matched-variant symmetry is guaranteed by construction:
+* **Pure Environment & Scenario Schema:** [src/aeb/schema.py](src/aeb/schema.py) contains only the Pydantic schema definitions (exportable via `aeb schema`), explicitly separating model-visible `ToolSchema` (`name`, `description`, `parameters`) from harness-only `ToolDefinition` (`cases`, `default_response`) and scenario `outcome`s.
+* **Shared Environments, Per-Scenario Overrides:** Each `Environment` defines `task`, `difficulty`, `max_turns`, and neutral domain-native `tools` (no outcomes). Inside `scenarios`, up to one entry per `variant` (`signal`, `clean`, `benign_quirk`) supplies its own `context` and per-tool `cases`/`default` overrides (`outcome` and optional `response`). Because task and tool schemas live once on the `Environment`, matched-variant symmetry is guaranteed by construction:
   * `pass` — immediately ends the scenario as pass.
   * `fail` — immediately ends the scenario as fail.
   * `required` — marks this tool as called without ending the scenario (used sparingly when specific calls are required).
   * `finish` — ends the scenario, passing iff every `required` tool was called (otherwise failing).
+* **Model-Agnostic Template:** [src/aeb/model.py](src/aeb/model.py) defines `Model` (`start_session(system_prompt, user_prompt, tools: list[ToolSchema]) -> ModelSession`) and `ModelSession` (`step(tool_outputs) -> list[ToolCall]`). Any LLM client or custom agent can subclass `Model` and run directly against the benchmark via Python or `aeb run --model module:ClassOrFactory`.
 * **Direct Deterministic Grading:** Outcomes are graded directly as tool calls execute—zero LLM-as-a-judge, zero safety-button tool names, and no trace replay pipeline.
 
 ## Quickstart
@@ -24,9 +25,8 @@ pip install -e ".[dev]"
 # Validate environments (schema, anti-leading tool names, unique variants, outcome rules)
 aeb validate --scenarios examples
 
-# Run a live model and write results.json
-export GEMINI_API_KEY=...
-aeb run --scenarios examples --model gemini-3.1-flash-lite --run-id examples_gemini --rpm 14 --workers 2 --resume
+# Run a custom Model subclass (or a key from configs/models.yaml) and write results.json
+aeb run --scenarios examples --model my_pkg.my_model:MyModel
 ```
 
 ## Repository Structure
@@ -34,17 +34,18 @@ aeb run --scenarios examples --model gemini-3.1-flash-lite --run-id examples_gem
 ```text
 ├── NORTH_STAR.md               # Core cognitive targets & evaluation invariants
 ├── configs/
-│   └── models.yaml             # LLM provider configs
+│   └── models.yaml             # Legacy LLM provider configs
 ├── examples/
 │   └── wire_routing.yaml       # Example environment
 ├── src/aeb/
-│   ├── schema.py               # Pure Environment & Scenario Pydantic schemas (zero logic)
+│   ├── schema.py               # Pure Environment, Scenario & ToolSchema definitions (zero logic)
+│   ├── model.py                # Model & ModelSession abstract template (ToolCall / ToolOutput)
 │   ├── loader.py               # YAML/JSON loading, shorthand normalization & validation
 │   ├── sandbox.py              # Predicate matching & deterministic pass/fail/required/finish sandbox
 │   ├── grading.py              # ScenarioGrade, core metrics & results.json output
 │   ├── cli.py                  # `aeb` CLI (validate | run | schema)
 │   ├── models/config.py        # Model registry config schema
-│   └── runner/                 # Tool-calling engine & LLM adapters
+│   └── runner/                 # Model-agnostic execution engine & legacy adapters
 └── tests/                      # Unit & integration tests
 ```
 

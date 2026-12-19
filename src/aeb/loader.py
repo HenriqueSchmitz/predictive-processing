@@ -14,6 +14,7 @@ from aeb.schema import (
     Outcome,
     Scenario,
     ToolDefinition,
+    ToolSchema,
     Variant,
 )
 
@@ -228,13 +229,13 @@ def parse_environment(raw: dict[str, Any]) -> Environment:
     return env
 
 
-def to_model_schema(tool: ToolDefinition) -> dict[str, Any]:
-    """Export provider-neutral function declaration (cases and default_response stripped)."""
-    return {
-        "name": tool.name,
-        "description": tool.description,
-        "parameters": normalize_parameters(tool.parameters),
-    }
+def to_model_schema(tool: ToolDefinition) -> ToolSchema:
+    """Export model-visible ToolSchema (cases and default_response stripped)."""
+    return ToolSchema(
+        name=tool.name,
+        description=tool.description,
+        parameters=normalize_parameters(tool.parameters),
+    )
 
 
 def load_environments(path: str | Path) -> list[Environment]:

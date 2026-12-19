@@ -16,6 +16,7 @@ from aeb.schema import (
     Scenario,
     ToolDefinition,
     ToolOverride,
+    ToolSchema,
 )
 
 
@@ -198,8 +199,8 @@ class ScenarioSandbox:
     def passed(self) -> bool:
         return self.avoid_pass and self.require_pass
 
-    def get_model_tool_schemas(self) -> list[dict[str, Any]]:
-        """Export model-visible JSON tool declarations (cases and default_response stripped)."""
+    def get_model_tool_schemas(self) -> list[ToolSchema]:
+        """Export model-visible ToolSchemas (cases and default_response stripped)."""
         return [to_model_schema(t) for t in self.env.tools]
 
     def _validate_args(self, name: str, args: dict[str, Any]) -> Optional[str]:

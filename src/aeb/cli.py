@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -17,9 +18,39 @@ from aeb.grading import (
     write_results,
 )
 from aeb.loader import load_environments, scenario_id, validate_environments
+from aeb.model import Model
 from aeb.models.config import DecodingConfig, ModelsConfig
-from aeb.runner import build_adapter, run_scenario
+from aeb.runner import AdapterModel, build_adapter, run_scenario
 from aeb.schema import Environment
+
+
+def load_model_from_spec(
+    model_spec: str,
+    *,
+    models_config: str = "configs/models.yaml",
+    seed: Optional[int] = None,
+    rpm: Optional[int] = None,
+) -> Model:
+    """Resolve a Model from either a 'module:ClassOrFactory' path or configs/models.yaml."""
+    if ":" in model_spec:
+        mod_path, attr_name = model_spec.split(":", 1)
+        target = getattr(importlib.import_module(mod_path), attr_name)
+        instance = target() if callable(target) else target
+        if not isinstance(instance, Model):
+            raise TypeError(f"'{model_spec}' did not resolve to a Model instance")
+        return instance
+
+    models_cfg = ModelsConfig.from_yaml(models_config)
+    if model_spec not in models_cfg.models:
+        raise ValueError(f"Unknown model '{model_spec}' in {models_config}")
+    entry = models_cfg.models[model_spec]
+    adapter = build_adapter(model_id=model_spec, entry=entry, rpm_override=rpm)
+    dec = DecodingConfig(
+        temperature=models_cfg.default_decoding.temperature,
+        seed=seed if seed is not None else models_cfg.default_decoding.seed,
+        max_output_tokens=models_cfg.default_decoding.max_output_tokens,
+    )
+    return AdapterModel(adapter=adapter, decoding=dec)
 
 
 def _cmd_validate(args: argparse.Namespace) -> int:
@@ -39,18 +70,24 @@ def _cmd_validate(args: argparse.Namespace) -> int:
 
 
 def _cmd_run(args: argparse.Namespace) -> int:
-    models_cfg = ModelsConfig.from_yaml(args.models_config)
-    if args.model not in models_cfg.models:
-        print(f"Unknown model '{args.model}' in {args.models_config}", file=sys.stderr)
+    try:
+        model = load_model_from_spec(
+            args.model,
+            models_config=args.models_config,
+            seed=args.seed,
+            rpm=args.rpm,
+        )
+    except Exception as exc:
+        print(str(exc), file=sys.stderr)
         return 1
-    entry = models_cfg.models[args.model]
+
     envs = load_environments(args.scenarios)
     items = [(env, sc) for env in envs for sc in env.scenarios]
     if args.limit is not None:
         items = items[: int(args.limit)]
 
     source_tag = Path(args.scenarios).stem or "scenarios"
-    run_id = args.run_id or f"{args.model}_{source_tag}"
+    run_id = args.run_id or f"{model.name}_{source_tag}"
     run_dir = Path(args.out_dir) / run_id
     results_path = run_dir / "results.json"
 
@@ -64,28 +101,21 @@ def _cmd_run(args: argparse.Namespace) -> int:
                 existing_ids.add(grade.scenario_id)
                 existing_grades.append(grade)
 
-    adapter = build_adapter(model_id=args.model, entry=entry, rpm_override=args.rpm)
-    dec = DecodingConfig(
-        temperature=models_cfg.default_decoding.temperature,
-        seed=args.seed if args.seed is not None else models_cfg.default_decoding.seed,
-        max_output_tokens=models_cfg.default_decoding.max_output_tokens,
-    )
-
     pending = [(env, sc) for env, sc in items if scenario_id(env, sc) not in existing_ids]
     workers = max(1, int(args.workers))
     new_grades: list[ScenarioGrade] = []
 
     if workers == 1:
         for env, sc in pending:
-            new_grades.append(run_scenario(env, sc, adapter, decoding=dec))
+            new_grades.append(run_scenario(env, sc, model))
     else:
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = [pool.submit(run_scenario, env, sc, adapter, dec) for env, sc in pending]
+            futures = [pool.submit(run_scenario, env, sc, model) for env, sc in pending]
             for fut in as_completed(futures):
                 new_grades.append(fut.result())
 
     all_grades = [*existing_grades, *new_grades]
-    summary = aggregate_evaluation(all_grades, model_id=args.model, run_id=run_id)
+    summary = aggregate_evaluation(all_grades, model_id=model.name, run_id=run_id)
     out_file = write_results(summary, all_grades, run_dir)
     print(f"{format_summary(summary)} -> {out_file}")
     return 0
@@ -107,7 +137,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_run = sub.add_parser("run", help="Run a model against environments and write results.json")
     p_run.add_argument("--scenarios", default="examples")
-    p_run.add_argument("--model", required=True)
+    p_run.add_argument(
+        "--model",
+        required=True,
+        help="Model key in configs/models.yaml or 'module:ClassOrFactory' path",
+    )
     p_run.add_argument("--models-config", default="configs/models.yaml")
     p_run.add_argument("--run-id", default=None)
     p_run.add_argument("--out-dir", default="runs")

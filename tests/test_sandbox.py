@@ -10,7 +10,14 @@ from aeb.sandbox import (
     match_tool_rule,
     resolve_tool_rules,
 )
-from aeb.schema import ArgPredicate, Environment, Outcome, ToolCaseOverride, ToolOverride
+from aeb.schema import (
+    ArgPredicate,
+    Environment,
+    Outcome,
+    ToolCaseOverride,
+    ToolOverride,
+    ToolSchema,
+)
 
 
 def _make_env() -> Environment:
@@ -140,12 +147,14 @@ def test_enum_and_type_shorthand_validation() -> None:
     sb = ScenarioSandbox(env, env.scenarios[0])
     schemas = sb.get_model_tool_schemas()
 
-    lookup_schema = schemas[0]["parameters"]
+    assert all(type(s) is ToolSchema for s in schemas)
+    assert set(schemas[0].model_dump().keys()) == {"name", "description", "parameters"}
+
+    lookup_schema = schemas[0].parameters
     assert lookup_schema["required"] == ["service"]
     assert lookup_schema["additionalProperties"] is False
-    assert "cases" not in schemas[0] and "default_response" not in schemas[0]
 
-    ticket_schema = schemas[2]["parameters"]
+    ticket_schema = schemas[2].parameters
     assert ticket_schema["properties"]["queue"] == {
         "type": "string",
         "enum": ["ap_verification", "billing", "general"],

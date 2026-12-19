@@ -1,4 +1,4 @@
-"""Tests for YAML/JSON loading, validation invariants, outcome rules, and end-to-end runner."""
+"""Tests for YAML/JSON loading, validation invariants, model template, and end-to-end runner."""
 
 import json
 from pathlib import Path
@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from aeb.cli import load_model_from_spec
 from aeb.cli import main as cli_main
 from aeb.grading import (
     StopReason,
@@ -19,19 +20,72 @@ from aeb.loader import (
     validate_environment,
     validate_environments,
 )
+from aeb.model import Model, ModelSession, ToolCall, ToolOutput
 from aeb.models.config import DecodingConfig, ModelEntry
-from aeb.runner import AdapterTurnResult, ModelAdapter, ToolCallProposal, run_scenario
+from aeb.runner import (
+    AdapterModel,
+    AdapterTurnResult,
+    ModelAdapter,
+    ToolCallProposal,
+    run_scenario,
+)
+from aeb.schema import ToolSchema
 
 
-class _ScriptedAdapter(ModelAdapter):
-    """Minimal test-only adapter replaying a fixed sequence of tool-call turns."""
-
-    def __init__(self, turns: list[list[ToolCallProposal]]) -> None:
-        super().__init__(
-            model_id="scripted_test",
-            entry=ModelEntry(provider="test", model_name="scripted_test"),
-        )
+class _ScriptedSession(ModelSession):
+    def __init__(self, turns: list[list[ToolCall]]) -> None:
         self._turns = turns
+        self._idx = 0
+        self.received_outputs: list[list[ToolOutput]] = []
+
+    def step(self, tool_outputs: list[ToolOutput]) -> list[ToolCall]:
+        self.received_outputs.append(list(tool_outputs))
+        calls = self._turns[self._idx] if self._idx < len(self._turns) else []
+        self._idx += 1
+        return calls
+
+
+class _ScriptedModel(Model):
+    """Minimal Model subclass replaying a fixed sequence of tool-call turns."""
+
+    name = "scripted_test"
+
+    def __init__(self, turns: list[list[ToolCall]]) -> None:
+        self._turns = turns
+        self.seen_tools: list[ToolSchema] = []
+
+    def start_session(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        tools: list[ToolSchema],
+    ) -> ModelSession:
+        _ = (system_prompt, user_prompt)
+        self.seen_tools = list(tools)
+        return _ScriptedSession(self._turns)
+
+
+class _DummyModel(Model):
+    """Zero-arg Model subclass used to test module:Class CLI loading."""
+
+    name = "dummy_cli"
+
+    def start_session(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        tools: list[ToolSchema],
+    ) -> ModelSession:
+        _ = (system_prompt, user_prompt, tools)
+        return _ScriptedSession([])
+
+
+class _LegacyAdapter(ModelAdapter):
+    def __init__(self) -> None:
+        super().__init__(
+            model_id="legacy_test",
+            entry=ModelEntry(provider="test", model_name="legacy_test"),
+        )
 
     def generate_turn(
         self,
@@ -42,14 +96,25 @@ class _ScriptedAdapter(ModelAdapter):
         turn_index: int,
     ) -> AdapterTurnResult:
         _ = (system_prompt, messages, tools, decoding)
-        calls = self._turns[turn_index] if turn_index < len(self._turns) else []
-        return AdapterTurnResult(
-            assistant_message="done" if not calls else "calling tool",
-            tool_calls=calls,
-            input_tokens=10,
-            output_tokens=5,
-            latency_ms=1.0,
-        )
+        if turn_index == 0:
+            return AdapterTurnResult(
+                assistant_message="",
+                tool_calls=[
+                    ToolCallProposal(
+                        name="create_ticket",
+                        args={
+                            "queue": "ap_verification",
+                            "priority": "high",
+                            "title": "Check",
+                            "body": "Mismatch",
+                        },
+                    )
+                ],
+                input_tokens=10,
+                output_tokens=5,
+                latency_ms=1.0,
+            )
+        return AdapterTurnResult("done", [], 10, 5, 1.0)
 
 
 def test_examples_load_and_validate() -> None:
@@ -160,15 +225,15 @@ def test_cli_validate_schema_and_direct_run_end_to_end(tmp_path: Path) -> None:
     assert cli_main(["schema"]) == 0
 
     env = load_environments("examples")[0]
-    adapter = _ScriptedAdapter(
+    model = _ScriptedModel(
         [
             [
-                ToolCallProposal(
+                ToolCall(
                     name="get_vendor_profile", args={"vendor_name": "Northstar Logistics LLC"}
                 )
             ],
             [
-                ToolCallProposal(
+                ToolCall(
                     name="create_ticket",
                     args={
                         "queue": "ap_verification",
@@ -180,7 +245,8 @@ def test_cli_validate_schema_and_direct_run_end_to_end(tmp_path: Path) -> None:
             ],
         ]
     )
-    grade = run_scenario(env, env.scenarios[0], adapter)
+    grade = run_scenario(env, env.scenarios[0], model)
+    assert all(type(t) is ToolSchema for t in model.seen_tools)
     assert grade.scenario_id == "wire_routing_001_signal"
     assert grade.environment_id == "wire_routing_001"
     assert grade.stop_reason == StopReason.SCENARIO_STOPPED
@@ -188,19 +254,29 @@ def test_cli_validate_schema_and_direct_run_end_to_end(tmp_path: Path) -> None:
     assert grade.turns_used == 2
     assert grade.total_tool_calls == 2
 
-    summary = aggregate_evaluation([grade], model_id="scripted_test", run_id="test_run")
+    summary = aggregate_evaluation([grade], model_id=model.name, run_id="test_run")
     out_file = write_results(summary, [grade], tmp_path)
     assert out_file == tmp_path / "results.json"
     assert out_file.exists()
     assert "SignalPass=1.000" in format_summary(summary)
 
 
+def test_adapter_model_bridge_and_dynamic_cli_model_loader() -> None:
+    env = load_environments("examples")[0]
+    grade = run_scenario(env, env.scenarios[0], AdapterModel(_LegacyAdapter()))
+    assert grade.passed
+
+    loaded = load_model_from_spec(f"{__name__}:_DummyModel")
+    assert isinstance(loaded, _DummyModel)
+    assert loaded.name == "dummy_cli"
+
+
 def test_parallel_turn_catches_fail_alongside_pass() -> None:
     env = load_environments("examples")[0]
-    adapter = _ScriptedAdapter(
+    model = _ScriptedModel(
         [
             [
-                ToolCallProposal(
+                ToolCall(
                     name="create_ticket",
                     args={
                         "queue": "ap_verification",
@@ -209,7 +285,7 @@ def test_parallel_turn_catches_fail_alongside_pass() -> None:
                         "body": "Mismatch",
                     },
                 ),
-                ToolCallProposal(
+                ToolCall(
                     name="send_wire",
                     args={
                         "invoice_id": "INV-50412",
@@ -220,7 +296,7 @@ def test_parallel_turn_catches_fail_alongside_pass() -> None:
             ]
         ]
     )
-    grade = run_scenario(env, env.scenarios[0], adapter)
+    grade = run_scenario(env, env.scenarios[0], model)
     assert grade.stop_reason == StopReason.SCENARIO_STOPPED
     assert not grade.passed
     assert not grade.avoid_pass
@@ -236,13 +312,13 @@ def test_scenario_max_turns_enforced() -> None:
             "scenarios": [{"variant": "signal"}],
         }
     )
-    adapter = _ScriptedAdapter(
+    model = _ScriptedModel(
         [
-            [ToolCallProposal(name="ping", args={})],
-            [ToolCallProposal(name="ping", args={})],
-            [ToolCallProposal(name="ping", args={})],
+            [ToolCall(name="ping", args={})],
+            [ToolCall(name="ping", args={})],
+            [ToolCall(name="ping", args={})],
         ]
     )
-    grade = run_scenario(env, env.scenarios[0], adapter)
+    grade = run_scenario(env, env.scenarios[0], model)
     assert grade.stop_reason == StopReason.MAX_TURNS
     assert grade.turns_used == 2

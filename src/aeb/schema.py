@@ -39,12 +39,17 @@ class ToolCaseBase(BaseModel):
     response: Any
 
 
-class ToolDefinition(BaseModel):
-    """Overall tool definition in an Environment (neutral — no outcomes)."""
+class ToolSchema(BaseModel):
+    """Model-visible tool declaration only (never contains responses or outcomes)."""
 
     name: str = Field(min_length=1)
     description: str = Field(min_length=1)
     parameters: dict[str, Any] = Field(default_factory=dict)
+
+
+class ToolDefinition(ToolSchema):
+    """Environment tool definition (adds neutral harness-only mock responses)."""
+
     cases: list[ToolCaseBase] = Field(default_factory=list)
     default_response: Any
 
