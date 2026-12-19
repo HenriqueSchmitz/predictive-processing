@@ -17,7 +17,7 @@ from aeb.grading import (
     write_results,
 )
 from aeb.loader import load_environments, scenario_id, validate_environments
-from aeb.models import load_model
+from aeb.models import ModelFactory
 from aeb.runner import run_scenario
 from aeb.schema import Environment
 
@@ -40,11 +40,11 @@ def _cmd_validate(args: argparse.Namespace) -> int:
 
 def _cmd_run(args: argparse.Namespace) -> int:
     try:
-        model = load_model(
+        model = ModelFactory.create(
             args.model,
-            models_config=args.models_config,
+            config_path=args.models_config,
             seed=args.seed,
-            rpm=args.rpm,
+            rpm_limit=args.rpm,
         )
     except Exception as exc:
         print(str(exc), file=sys.stderr)
@@ -109,7 +109,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument(
         "--model",
         required=True,
-        help="Model key in configs/models.yaml or 'module:ClassOrFactory' path",
+        help="Config ID in configs/models.yaml or 'module:ClassOrFactory' path",
     )
     p_run.add_argument("--models-config", default="configs/models.yaml")
     p_run.add_argument("--run-id", default=None)

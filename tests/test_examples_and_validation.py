@@ -1,4 +1,4 @@
-"""Tests for YAML/JSON loading, validation invariants, model implementations, and end-to-end runner."""
+"""Tests for YAML/JSON loading, validation invariants, ModelFactory, and end-to-end runner."""
 
 import json
 from pathlib import Path
@@ -23,12 +23,12 @@ from aeb.models import (
     AnthropicModel,
     GeminiModel,
     Model,
+    ModelFactory,
     ModelsConfig,
     ModelSession,
     OpenAIModel,
     ToolCall,
     ToolOutput,
-    load_model,
 )
 from aeb.runner import run_scenario
 from aeb.schema import ToolSchema
@@ -68,9 +68,27 @@ class _ScriptedModel(Model):
 
 
 class _DummyModel(Model):
-    """Zero-arg Model subclass used to test module:Class CLI loading."""
+    """Zero-arg Model subclass used to test direct module:Class loading."""
 
     name = "dummy_cli"
+
+    def start_session(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        tools: list[ToolSchema],
+    ) -> ModelSession:
+        _ = (system_prompt, user_prompt, tools)
+        return _ScriptedSession([])
+
+
+class _ParameterizedCustomModel(Model):
+    """Custom Model subclass accepting arbitrary config parameters from YAML."""
+
+    def __init__(self, name: str, threshold: float = 0.5, tag: str = "default") -> None:
+        self.name = name
+        self.threshold = threshold
+        self.tag = tag
 
     def start_session(
         self,
@@ -226,17 +244,55 @@ def test_cli_validate_schema_and_direct_run_end_to_end(tmp_path: Path) -> None:
     assert "SignalPass=1.000" in format_summary(summary)
 
 
-def test_models_yaml_and_dynamic_model_loader() -> None:
+def test_model_factory_configs_custom_params_and_registration(tmp_path: Path) -> None:
     cfg = ModelsConfig.from_yaml("configs/models.yaml")
     assert {"gemini-3.1-flash-lite", "gpt-4o-mini", "claude-3-5-sonnet"}.issubset(cfg.models)
+    assert {"anthropic", "gemini", "openai"}.issubset(ModelFactory.providers())
 
-    assert isinstance(load_model("gemini-3.1-flash-lite"), GeminiModel)
-    assert isinstance(load_model("gpt-4o-mini"), OpenAIModel)
-    assert isinstance(load_model("claude-3-5-sonnet"), AnthropicModel)
+    gem = ModelFactory.create("gemini-3.1-flash-lite", seed=99)
+    assert isinstance(gem, GeminiModel)
+    assert gem.decoding.seed == 99
+    assert isinstance(ModelFactory.create("gpt-4o-mini"), OpenAIModel)
+    assert isinstance(ModelFactory.create("claude-3-5-sonnet"), AnthropicModel)
 
-    loaded = load_model(f"{__name__}:_DummyModel")
+    # Passthrough for already-instantiated Model
+    assert ModelFactory.create(gem) is gem
+
+    # Direct module:Class path
+    loaded = ModelFactory.create(f"{__name__}:_DummyModel")
     assert isinstance(loaded, _DummyModel)
     assert loaded.name == "dummy_cli"
+
+    # Custom YAML config passing arbitrary extra parameters to a custom provider class
+    custom_cfg = tmp_path / "custom_models.yaml"
+    custom_cfg.write_text(
+        f"""
+models:
+  predictive-v1:
+    provider: {__name__}:_ParameterizedCustomModel
+    threshold: 0.85
+    tag: pilot
+  registered-v1:
+    provider: test_registered_provider
+    threshold: 0.42
+""",
+        encoding="utf-8",
+    )
+    m1 = ModelFactory.create("predictive-v1", config_path=custom_cfg)
+    assert isinstance(m1, _ParameterizedCustomModel)
+    assert m1.name == "predictive-v1" and m1.threshold == 0.85 and m1.tag == "pilot"
+
+    # Programmatic registration
+    ModelFactory.register("test_registered_provider", _ParameterizedCustomModel)
+    try:
+        m2 = ModelFactory.create("registered-v1", config_path=custom_cfg)
+        assert isinstance(m2, _ParameterizedCustomModel)
+        assert m2.name == "registered-v1" and m2.threshold == 0.42
+    finally:
+        ModelFactory._registry.pop("test_registered_provider", None)
+
+    with pytest.raises(ValueError, match="Unknown model or config id"):
+        ModelFactory.create("does-not-exist", config_path=custom_cfg)
 
 
 def test_gemini_session_preserves_thought_signature_natively(
@@ -287,7 +343,9 @@ def test_gemini_session_preserves_thought_signature_natively(
         },
     ]
 
-    def _fake_post(url: str, headers: dict[str, str], payload: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
+    def _fake_post(
+        url: str, headers: dict[str, str], payload: dict[str, Any], **kwargs: Any
+    ) -> dict[str, Any]:
         _ = (url, headers, kwargs)
         payloads.append(json.loads(json.dumps(payload)))
         return responses[len(payloads) - 1]
@@ -295,11 +353,10 @@ def test_gemini_session_preserves_thought_signature_natively(
     monkeypatch.setattr("aeb.models.gemini.post_with_retry", _fake_post)
 
     env = load_environments("examples")[0]
-    model = load_model("gemini-3.1-flash-lite")
-    grade = run_scenario(env, env.scenarios[0], model)
+    # Can pass config ID string directly into run_scenario!
+    grade = run_scenario(env, env.scenarios[0], "gemini-3.1-flash-lite")
     assert grade.passed
     assert grade.turns_used == 2
-    # Second request preserves raw model turn including thoughtSignature natively
     second_contents = payloads[1]["contents"]
     assert second_contents[1]["parts"][0]["thoughtSignature"] == "sig_abc123"
     assert second_contents[2]["parts"][0]["functionResponse"]["name"] == "get_vendor_profile"

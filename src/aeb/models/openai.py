@@ -6,7 +6,8 @@ import json
 from typing import Any, Optional
 
 from aeb.models.base import Model, ModelSession, ToolCall, ToolOutput
-from aeb.models.config import DecodingConfig, ModelEntry
+from aeb.models.config import DecodingConfig
+from aeb.models.factory import ModelFactory
 from aeb.models.http import RateLimiter, post_with_retry, require_api_key
 from aeb.schema import ToolSchema
 
@@ -37,17 +38,16 @@ class _OpenAISession(ModelSession):
                 }
             )
 
-        entry = self._model.entry
         dec = self._model.decoding
         payload: dict[str, Any] = {
-            "model": entry.model_name,
+            "model": self._model.model_name,
             "temperature": dec.temperature,
             "max_tokens": dec.max_output_tokens,
             "messages": self._messages,
             "tools": self._tools,
             "tool_choice": "auto",
         }
-        if dec.seed is not None and entry.supports_seed:
+        if dec.seed is not None and self._model.supports_seed:
             payload["seed"] = dec.seed
 
         data = post_with_retry(
@@ -77,25 +77,32 @@ class _OpenAISession(ModelSession):
         return calls
 
 
+@ModelFactory.register("openai")
 class OpenAIModel(Model):
     """OpenAI Chat Completions model using native OpenAI message sessions."""
 
     def __init__(
         self,
         name: str,
-        entry: ModelEntry,
+        model_name: str,
+        *,
         decoding: Optional[DecodingConfig] = None,
-        rate_limiter: Optional[RateLimiter] = None,
+        api_key_env: Optional[str] = None,
+        base_url: Optional[str] = None,
+        supports_seed: bool = True,
+        rpm_limit: Optional[int] = 60,
     ) -> None:
         self.name = name
-        self.entry = entry
+        self.model_name = model_name
         self.decoding = decoding or DecodingConfig()
-        self.rate_limiter = rate_limiter
-        base = (entry.base_url or "https://api.openai.com/v1").rstrip("/")
+        self.api_key_env = api_key_env or "OPENAI_API_KEY"
+        self.supports_seed = supports_seed
+        self.rate_limiter = RateLimiter(rpm_limit)
+        base = (base_url or "https://api.openai.com/v1").rstrip("/")
         self.endpoint = f"{base}/chat/completions"
 
     def headers(self) -> dict[str, str]:
-        api_key = require_api_key(self.entry.api_key_env or "OPENAI_API_KEY")
+        api_key = require_api_key(self.api_key_env)
         return {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
 
     def start_session(

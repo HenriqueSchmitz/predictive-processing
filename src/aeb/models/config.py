@@ -1,4 +1,4 @@
-"""Configuration schemas loaded from configs/models.yaml."""
+"""Extensible configuration schemas loaded from configs/models.yaml."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class DecodingConfig(BaseModel):
@@ -16,12 +16,16 @@ class DecodingConfig(BaseModel):
 
 
 class ModelEntry(BaseModel):
-    provider: str
-    model_name: str
-    api_key_env: Optional[str] = None
-    base_url: Optional[str] = None
-    supports_seed: bool = True
-    rpm_limit: int = Field(default=60, ge=1)
+    """Flexible model entry: requires `provider` and forwards any extra keys as model params."""
+
+    model_config = ConfigDict(extra="allow")
+
+    provider: str = Field(min_length=1)
+    decoding: Optional[DecodingConfig] = None
+
+    def params(self) -> dict[str, Any]:
+        """Return all provider/model-specific config parameters declared on this entry."""
+        return dict(self.model_extra or {})
 
 
 class ModelsConfig(BaseModel):

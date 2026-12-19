@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import json
-from typing import Optional
+from typing import Optional, Union
 
 from aeb.grading import ScenarioGrade, StopReason, grade_sandbox
-from aeb.models.base import Model, ToolOutput
+from aeb.models import Model, ModelFactory, ToolOutput
 from aeb.sandbox import ScenarioSandbox
 from aeb.schema import Environment, Scenario
 
@@ -29,12 +29,13 @@ def render_user_prompt(env: Environment, scenario: Scenario) -> str:
 def run_scenario(
     env: Environment,
     scenario: Scenario,
-    model: Model,
+    model: Union[Model, str],
     system_prompt: str = DEFAULT_SYSTEM_PROMPT,
 ) -> ScenarioGrade:
-    """Execute one Scenario inside its Environment using any Model implementation."""
+    """Execute one Scenario inside its Environment using a Model instance or config ID."""
+    resolved_model = ModelFactory.create(model)
     sandbox = ScenarioSandbox(env, scenario)
-    session = model.start_session(
+    session = resolved_model.start_session(
         system_prompt=system_prompt,
         user_prompt=render_user_prompt(env, scenario),
         tools=sandbox.get_model_tool_schemas(),

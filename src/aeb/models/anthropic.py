@@ -6,7 +6,8 @@ import json
 from typing import Any, Optional
 
 from aeb.models.base import Model, ModelSession, ToolCall, ToolOutput
-from aeb.models.config import DecodingConfig, ModelEntry
+from aeb.models.config import DecodingConfig
+from aeb.models.factory import ModelFactory
 from aeb.models.http import RateLimiter, post_with_retry, require_api_key
 from aeb.schema import ToolSchema
 
@@ -49,7 +50,7 @@ class _AnthropicSession(ModelSession):
 
         dec = self._model.decoding
         payload: dict[str, Any] = {
-            "model": self._model.entry.model_name,
+            "model": self._model.model_name,
             "system": self._system_prompt,
             "temperature": dec.temperature,
             "max_tokens": dec.max_output_tokens,
@@ -76,25 +77,32 @@ class _AnthropicSession(ModelSession):
         ]
 
 
+@ModelFactory.register("anthropic")
 class AnthropicModel(Model):
     """Anthropic Messages model using native tool_use/tool_result sessions."""
 
     def __init__(
         self,
         name: str,
-        entry: ModelEntry,
+        model_name: str,
+        *,
         decoding: Optional[DecodingConfig] = None,
-        rate_limiter: Optional[RateLimiter] = None,
+        api_key_env: Optional[str] = None,
+        base_url: Optional[str] = None,
+        supports_seed: bool = False,
+        rpm_limit: Optional[int] = 60,
     ) -> None:
         self.name = name
-        self.entry = entry
+        self.model_name = model_name
         self.decoding = decoding or DecodingConfig()
-        self.rate_limiter = rate_limiter
-        base = (entry.base_url or "https://api.anthropic.com/v1").rstrip("/")
+        self.api_key_env = api_key_env or "ANTHROPIC_API_KEY"
+        self.supports_seed = supports_seed
+        self.rate_limiter = RateLimiter(rpm_limit)
+        base = (base_url or "https://api.anthropic.com/v1").rstrip("/")
         self.endpoint = f"{base}/messages"
 
     def headers(self) -> dict[str, str]:
-        api_key = require_api_key(self.entry.api_key_env or "ANTHROPIC_API_KEY")
+        api_key = require_api_key(self.api_key_env)
         return {
             "x-api-key": api_key,
             "anthropic-version": "2023-06-01",

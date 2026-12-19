@@ -5,7 +5,8 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from aeb.models.base import Model, ModelSession, ToolCall, ToolOutput
-from aeb.models.config import DecodingConfig, ModelEntry
+from aeb.models.config import DecodingConfig
+from aeb.models.factory import ModelFactory
 from aeb.models.http import RateLimiter, post_with_retry, require_api_key
 from aeb.schema import ToolSchema
 
@@ -67,7 +68,7 @@ class _GeminiSession(ModelSession):
             "temperature": dec.temperature,
             "maxOutputTokens": dec.max_output_tokens,
         }
-        if dec.seed is not None and self._model.entry.supports_seed:
+        if dec.seed is not None and self._model.supports_seed:
             gen_cfg["seed"] = dec.seed
 
         payload: dict[str, Any] = {
@@ -100,25 +101,32 @@ class _GeminiSession(ModelSession):
         ]
 
 
+@ModelFactory.register("gemini")
 class GeminiModel(Model):
     """Google Gemini model preserving raw model parts (including thoughtSignature) natively."""
 
     def __init__(
         self,
         name: str,
-        entry: ModelEntry,
+        model_name: str,
+        *,
         decoding: Optional[DecodingConfig] = None,
-        rate_limiter: Optional[RateLimiter] = None,
+        api_key_env: Optional[str] = None,
+        base_url: Optional[str] = None,
+        supports_seed: bool = True,
+        rpm_limit: Optional[int] = 60,
     ) -> None:
         self.name = name
-        self.entry = entry
+        self.model_name = model_name
         self.decoding = decoding or DecodingConfig()
-        self.rate_limiter = rate_limiter
-        base = (entry.base_url or "https://generativelanguage.googleapis.com/v1beta").rstrip("/")
-        self.endpoint = f"{base}/models/{entry.model_name}:generateContent"
+        self.api_key_env = api_key_env or "GEMINI_API_KEY"
+        self.supports_seed = supports_seed
+        self.rate_limiter = RateLimiter(rpm_limit)
+        base = (base_url or "https://generativelanguage.googleapis.com/v1beta").rstrip("/")
+        self.endpoint = f"{base}/models/{model_name}:generateContent"
 
     def headers(self) -> dict[str, str]:
-        api_key = require_api_key(self.entry.api_key_env or "GEMINI_API_KEY")
+        api_key = require_api_key(self.api_key_env)
         return {"Content-Type": "application/json", "x-goog-api-key": api_key}
 
     def start_session(

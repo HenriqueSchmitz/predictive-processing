@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any
@@ -42,6 +43,22 @@ class Model(ABC):
     """Reusable model/agent template that spawns isolated per-scenario sessions."""
 
     name: str
+
+    @classmethod
+    def from_config(cls, name: str, **params: Any) -> Model:
+        """Instantiate this model from config parameters (override for custom setup)."""
+        sig = inspect.signature(cls)
+        accepts_kwargs = any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+        )
+        ctor: Any = cls
+        if accepts_kwargs or "name" in sig.parameters:
+            instance: Model = ctor(name=name, **params)
+            return instance
+        instance = ctor(**params)
+        if not getattr(instance, "name", ""):
+            instance.name = name
+        return instance
 
     @abstractmethod
     def start_session(

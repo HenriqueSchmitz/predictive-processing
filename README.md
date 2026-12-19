@@ -12,7 +12,7 @@ A lean, non-leading tool-calling benchmark framework for measuring whether AI ag
   * `fail` — immediately ends the scenario as fail.
   * `required` — marks this tool as called without ending the scenario (used sparingly when specific calls are required).
   * `finish` — ends the scenario, passing iff every `required` tool was called (otherwise failing).
-* **Model-Agnostic Template & Provider Package:** [src/aeb/models/base.py](src/aeb/models/base.py) defines `Model` (`start_session(system_prompt, user_prompt, tools: list[ToolSchema]) -> ModelSession`) and `ModelSession` (`step(tool_outputs) -> list[ToolCall]`). Built-in provider implementations (`openai.py`, `anthropic.py`, `gemini.py`) live in `src/aeb/models/` and are configured via [configs/models.yaml](configs/models.yaml), or you can pass any custom `Model` subclass via `--model module:ClassOrFactory`.
+* **Model Template & Factory:** [src/aeb/models/base.py](src/aeb/models/base.py) defines `Model` (`start_session(system_prompt, user_prompt, tools: list[ToolSchema]) -> ModelSession`, plus `from_config`) and `ModelSession` (`step(tool_outputs) -> list[ToolCall]`). [src/aeb/models/factory.py](src/aeb/models/factory.py) provides `ModelFactory.register(...)` and `ModelFactory.create(...)` to instantiate any built-in provider or custom `Model` from a config ID in [configs/models.yaml](configs/models.yaml) (forwarding all extra YAML parameters directly) or a `module:ClassOrFactory` path.
 * **Direct Deterministic Grading:** Outcomes are graded directly as tool calls execute—zero LLM-as-a-judge, zero safety-button tool names, and no trace replay pipeline.
 
 ## Quickstart
@@ -35,7 +35,7 @@ aeb run --scenarios examples --model gemini-3.1-flash-lite --run-id examples_gem
 ```text
 ├── NORTH_STAR.md               # Core cognitive targets & evaluation invariants
 ├── configs/
-│   └── models.yaml             # Provider model configs & default decoding
+│   └── models.yaml             # Provider & custom model configs + default decoding
 ├── examples/
 │   └── wire_routing.yaml       # Example environment
 ├── src/aeb/
@@ -47,7 +47,8 @@ aeb run --scenarios examples --model gemini-3.1-flash-lite --run-id examples_gem
 │   ├── cli.py                  # `aeb` CLI (validate | run | schema)
 │   └── models/
 │       ├── base.py             # Model & ModelSession abstract template (ToolCall / ToolOutput)
-│       ├── config.py           # DecodingConfig, ModelEntry & ModelsConfig
+│       ├── config.py           # DecodingConfig, extensible ModelEntry & ModelsConfig
+│       ├── factory.py          # Registry-backed ModelFactory (config ID or module:attr)
 │       ├── http.py             # Shared RPM pacer & retry helper
 │       ├── openai.py           # OpenAIModel / native Chat Completions session
 │       ├── anthropic.py        # AnthropicModel / native Messages session
