@@ -1,6 +1,6 @@
 """Tests for argument predicates and tool-case rule matching."""
 
-from aeb.grading.matchers import evaluate_arg_predicate, match_tool_rule
+from aeb.matchers import evaluate_arg_predicate, match_tool_rule
 from aeb.models import ArgPredicate, Outcome, parse_tool_spec
 
 

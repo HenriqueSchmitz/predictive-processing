@@ -1,10 +1,10 @@
-"""Anti-leading tool-name checks and matched-group symmetry validation."""
+"""Scenario validation: structural invariants, anti-leading tool names, and group symmetry."""
 
 from __future__ import annotations
 
 from collections import defaultdict
 
-from aeb.models.ops import to_model_schema
+from aeb.models.ops import to_model_schema, validate_scenario_structure
 from aeb.models.scenario import Scenario, Variant
 
 BANNED_LEADING_TOOL_NAMES: frozenset[str] = frozenset(
@@ -63,4 +63,18 @@ def check_group_symmetry(scenarios: list[Scenario]) -> list[str]:
                 )
             if other.max_turns != ref.max_turns:
                 errors.append(f"{other.id}: max_turns differs from group reference {ref.id}")
+    return errors
+
+
+def validate_scenario(scenario: Scenario) -> list[str]:
+    """Validate a single Scenario's structure and tool names."""
+    return [*validate_scenario_structure(scenario), *lint_scenario_tools(scenario)]
+
+
+def validate_scenarios(scenarios: list[Scenario]) -> list[str]:
+    """Validate a collection of Scenarios including matched-group symmetry."""
+    errors: list[str] = []
+    for sc in scenarios:
+        errors.extend(validate_scenario(sc))
+    errors.extend(check_group_symmetry(scenarios))
     return errors

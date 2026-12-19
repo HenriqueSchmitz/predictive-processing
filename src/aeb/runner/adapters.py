@@ -13,8 +13,7 @@ from typing import Any
 
 import httpx
 
-from aeb.models.config import ModelEntry
-from aeb.models.trace import DecodingParams
+from aeb.models.config import DecodingConfig, ModelEntry
 
 
 @dataclass
@@ -32,7 +31,6 @@ class AdapterTurnResult:
     input_tokens: int
     output_tokens: int
     latency_ms: float
-    seed_ignored: bool = False
 
 
 class RateLimiter:
@@ -123,7 +121,7 @@ class ModelAdapter(ABC):
         system_prompt: str,
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]],
-        decoding: DecodingParams,
+        decoding: DecodingConfig,
         turn_index: int,
     ) -> AdapterTurnResult:
         """Generate one assistant turn with zero or more tool calls."""
@@ -144,9 +142,10 @@ class OpenAIAdapter(ModelAdapter):
         system_prompt: str,
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]],
-        decoding: DecodingParams,
+        decoding: DecodingConfig,
         turn_index: int,
     ) -> AdapterTurnResult:
+        _ = turn_index
         url = f"{(self.entry.base_url or 'https://api.openai.com/v1').rstrip('/')}/chat/completions"
         api_messages = [{"role": "system", "content": system_prompt}, *messages]
         api_tools = [{"type": "function", "function": t} for t in tools]
@@ -187,7 +186,6 @@ class OpenAIAdapter(ModelAdapter):
             input_tokens=int(usage.get("prompt_tokens", 0)),
             output_tokens=int(usage.get("completion_tokens", 0)),
             latency_ms=elapsed_ms,
-            seed_ignored=not self.entry.supports_seed,
         )
 
 
@@ -210,9 +208,10 @@ class AnthropicAdapter(ModelAdapter):
         system_prompt: str,
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]],
-        decoding: DecodingParams,
+        decoding: DecodingConfig,
         turn_index: int,
     ) -> AdapterTurnResult:
+        _ = turn_index
         url = f"{(self.entry.base_url or 'https://api.anthropic.com/v1').rstrip('/')}/messages"
         anthropic_tools = [
             {
@@ -291,7 +290,6 @@ class AnthropicAdapter(ModelAdapter):
             input_tokens=int(usage.get("input_tokens", 0)),
             output_tokens=int(usage.get("output_tokens", 0)),
             latency_ms=elapsed_ms,
-            seed_ignored=True,
         )
 
 
@@ -330,7 +328,7 @@ class GeminiAdapter(ModelAdapter):
         system_prompt: str,
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]],
-        decoding: DecodingParams,
+        decoding: DecodingConfig,
         turn_index: int,
     ) -> AdapterTurnResult:
         contents: list[dict[str, Any]] = []
@@ -429,7 +427,6 @@ class GeminiAdapter(ModelAdapter):
             input_tokens=int(usage.get("promptTokenCount", 0)),
             output_tokens=int(usage.get("candidatesTokenCount", 0)),
             latency_ms=elapsed_ms,
-            seed_ignored=not self.entry.supports_seed,
         )
 
 

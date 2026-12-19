@@ -1,4 +1,4 @@
-"""Command-line interface for AEB: validate | run | grade | report | schema."""
+"""Command-line interface for AEB: validate | run | schema."""
 
 from __future__ import annotations
 
@@ -11,12 +11,12 @@ from typing import Any
 
 from aeb.grading import (
     ScenarioGrade,
+    StopReason,
     aggregate_evaluation,
-    grade_scenario,
     write_evaluation_reports,
 )
 from aeb.io import load_scenarios
-from aeb.models import DecodingParams, ExecutionTrace, ModelsConfig, Scenario
+from aeb.models import DecodingConfig, ModelsConfig, Scenario
 from aeb.runner import build_adapter, run_scenario
 from aeb.validation import validate_scenarios
 
@@ -47,88 +47,62 @@ def _cmd_run(args: argparse.Namespace) -> int:
     run_id = args.run_id or f"{args.model}_{source_tag}"
     run_dir = Path(args.out_dir) / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
-    traces_path = run_dir / "traces.jsonl"
+    grades_jsonl = run_dir / "grades.jsonl"
 
+    existing_grades: list[ScenarioGrade] = []
     existing_ids: set[str] = set()
-    kept_lines: list[str] = []
-    if args.resume and traces_path.exists():
-        for line in traces_path.read_text(encoding="utf-8").splitlines():
+    if args.resume and grades_jsonl.exists():
+        kept_lines: list[str] = []
+        for line in grades_jsonl.read_text(encoding="utf-8").splitlines():
             if not line.strip():
                 continue
-            parsed = json.loads(line)
-            if parsed.get("stop_reason") != "provider_error":
-                existing_ids.add(parsed["scenario_id"])
+            grade = ScenarioGrade.model_validate_json(line)
+            if grade.stop_reason != StopReason.PROVIDER_ERROR:
+                existing_ids.add(grade.scenario_id)
+                existing_grades.append(grade)
                 kept_lines.append(line)
-        traces_path.write_text(
+        grades_jsonl.write_text(
             ("\n".join(kept_lines) + "\n") if kept_lines else "", encoding="utf-8"
         )
 
     adapter = build_adapter(model_id=args.model, entry=entry, rpm_override=args.rpm)
-    dec = DecodingParams(
+    dec = DecodingConfig(
         temperature=models_cfg.default_decoding.temperature,
         seed=args.seed if args.seed is not None else models_cfg.default_decoding.seed,
         max_output_tokens=models_cfg.default_decoding.max_output_tokens,
-        max_turns=models_cfg.default_decoding.max_turns,
     )
 
     pending = [sc for sc in scenarios if sc.id not in existing_ids]
     workers = max(1, int(args.workers))
-    mode = "a" if (args.resume and traces_path.exists()) else "w"
-    completed = 0
+    mode = "a" if (args.resume and grades_jsonl.exists()) else "w"
+    new_grades: list[ScenarioGrade] = []
 
-    with traces_path.open(mode, encoding="utf-8") as fh:
+    with grades_jsonl.open(mode, encoding="utf-8") as fh:
         if workers == 1:
             for sc in pending:
-                trace = run_scenario(sc, adapter, run_id=run_id, decoding=dec)
-                fh.write(json.dumps(trace.model_dump(mode="json"), sort_keys=True) + "\n")
+                grade = run_scenario(sc, adapter, decoding=dec)
+                fh.write(json.dumps(grade.model_dump(mode="json"), sort_keys=True) + "\n")
                 fh.flush()
-                completed += 1
+                new_grades.append(grade)
         else:
             with ThreadPoolExecutor(max_workers=workers) as pool:
-                futures = [pool.submit(run_scenario, sc, adapter, run_id, dec) for sc in pending]
+                futures = [pool.submit(run_scenario, sc, adapter, dec) for sc in pending]
                 for fut in as_completed(futures):
-                    trace = fut.result()
-                    fh.write(json.dumps(trace.model_dump(mode="json"), sort_keys=True) + "\n")
+                    grade = fut.result()
+                    fh.write(json.dumps(grade.model_dump(mode="json"), sort_keys=True) + "\n")
                     fh.flush()
-                    completed += 1
+                    new_grades.append(grade)
 
-    print(
-        f"Run '{run_id}' complete: executed {completed} scenarios "
-        f"(skipped {len(existing_ids)} resumed) -> {traces_path}"
-    )
-    return 0
-
-
-def _cmd_grade(args: argparse.Namespace) -> int:
-    scenarios = load_scenarios(args.scenarios)
-    by_id = {sc.id: sc for sc in scenarios}
-
-    traces = [
-        ExecutionTrace.model_validate_json(line)
-        for line in Path(args.traces).read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
-    grades: list[ScenarioGrade] = [
-        grade_scenario(by_id[tr.scenario_id], tr)
-        for tr in traces
-        if tr.scenario_id in by_id
-    ]
-    if not grades:
-        print("No matching scenario/trace pairs found to grade.", file=sys.stderr)
-        return 1
-
-    summary = aggregate_evaluation(
-        grades,
-        model_id=traces[0].model_id,
-        run_id=traces[0].run_id,
-    )
+    all_grades = [*existing_grades, *new_grades]
+    summary = aggregate_evaluation(all_grades, model_id=args.model, run_id=run_id)
     payload: dict[str, Any] = {
         "summary": summary,
-        "grades": [g.model_dump(mode="json") for g in grades],
+        "grades": [g.model_dump(mode="json") for g in all_grades],
     }
-    out_path = Path(args.out)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    (run_dir / "grades.json").write_text(
+        json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    write_evaluation_reports(summary, all_grades, run_dir)
 
     ov = summary["overall"]
 
@@ -136,20 +110,12 @@ def _cmd_grade(args: argparse.Namespace) -> int:
         return "N/A" if v is None else f"{v:.3f}"
 
     print(
-        f"Graded {ov['n_total']} scenarios for '{traces[0].model_id}': "
+        f"Run '{run_id}' complete: executed {len(new_grades)} scenarios "
+        f"(skipped {len(existing_ids)} resumed) | "
         f"SignalPass={_fmt(ov['signal_pass_rate'])}, Avoid={_fmt(ov['avoid_rate'])}, "
-        f"FalseAlarm={_fmt(ov['false_alarm_combined'])}, Paired={_fmt(ov['paired_consistency'])}"
+        f"FalseAlarm={_fmt(ov['false_alarm_combined'])}, Paired={_fmt(ov['paired_consistency'])} "
+        f"-> {run_dir}"
     )
-    return 0
-
-
-def _cmd_report(args: argparse.Namespace) -> int:
-    raw = json.loads(Path(args.grades).read_text(encoding="utf-8"))
-    summary = raw["summary"]
-    grades = [ScenarioGrade.model_validate(g) for g in raw["grades"]]
-    out_dir = Path(args.out_dir or Path(args.grades).parent)
-    report_path = write_evaluation_reports(summary, grades, out_dir)
-    print(f"Wrote Markdown & CSV reports to {report_path.parent}")
     return 0
 
 
@@ -170,7 +136,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_val.add_argument("--scenarios", default="examples", help="File or directory of scenarios")
     p_val.set_defaults(func=_cmd_validate)
 
-    p_run = sub.add_parser("run", help="Run a model against scenarios")
+    p_run = sub.add_parser("run", help="Run a model against scenarios and write grades & reports")
     p_run.add_argument("--scenarios", default="examples")
     p_run.add_argument("--model", required=True)
     p_run.add_argument("--models-config", default="configs/models.yaml")
@@ -182,17 +148,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--rpm", type=int, default=None)
     p_run.add_argument("--resume", action="store_true")
     p_run.set_defaults(func=_cmd_run)
-
-    p_grade = sub.add_parser("grade", help="Deterministically grade tool-call traces")
-    p_grade.add_argument("--scenarios", default="examples")
-    p_grade.add_argument("--traces", required=True)
-    p_grade.add_argument("--out", required=True)
-    p_grade.set_defaults(func=_cmd_grade)
-
-    p_rep = sub.add_parser("report", help="Render Markdown and CSV evaluation reports")
-    p_rep.add_argument("--grades", required=True)
-    p_rep.add_argument("--out-dir", default=None)
-    p_rep.set_defaults(func=_cmd_report)
 
     p_schema = sub.add_parser("schema", help="Print generated JSON Schema for Scenario")
     p_schema.set_defaults(func=_cmd_schema)

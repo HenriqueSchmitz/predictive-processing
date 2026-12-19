@@ -9,11 +9,10 @@ import yaml
 from pydantic import BaseModel, Field
 
 
-class DefaultDecodingConfig(BaseModel):
+class DecodingConfig(BaseModel):
     temperature: float = 0.0
     seed: Optional[int] = 42
     max_output_tokens: int = Field(default=1024, ge=1)
-    max_turns: int = Field(default=8, ge=1)
 
 
 class ModelEntry(BaseModel):
@@ -28,7 +27,7 @@ class ModelEntry(BaseModel):
 
 
 class ModelsConfig(BaseModel):
-    default_decoding: DefaultDecodingConfig = Field(default_factory=DefaultDecodingConfig)
+    default_decoding: DecodingConfig = Field(default_factory=DecodingConfig)
     models: dict[str, ModelEntry]
 
     @classmethod

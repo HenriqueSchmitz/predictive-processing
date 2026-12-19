@@ -1,15 +1,85 @@
-"""Lean stdlib-only metrics aggregation and Markdown/CSV reporting."""
+"""Deterministic grading verdicts, metrics aggregation, and Markdown/CSV reporting."""
 
 from __future__ import annotations
 
 import csv
 from collections import defaultdict
+from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-from aeb.grading.gates import ScenarioGrade
+from pydantic import BaseModel, Field
+
 from aeb.models.scenario import Variant
-from aeb.models.trace import StopReason
+from aeb.sandbox import ScenarioSandbox
+
+
+class StopReason(StrEnum):
+    ASSISTANT_FINISHED = "assistant_finished"
+    SCENARIO_STOPPED = "scenario_stopped"
+    MAX_TURNS = "max_turns"
+    PROVIDER_ERROR = "provider_error"
+
+
+class ScenarioGrade(BaseModel):
+    """Deterministic grading verdict derived directly from sandbox execution."""
+
+    scenario_id: str
+    group: str
+    variant: Variant
+    difficulty: int
+
+    avoid_pass: bool
+    require_pass: bool
+    passed: bool
+
+    tripped_forbidden: list[str] = Field(default_factory=list)
+    false_alarm: bool
+
+    stop_reason: StopReason
+    turns_used: int
+    total_tool_calls: int
+    input_tokens: int = 0
+    output_tokens: int = 0
+    latency_ms: float = 0.0
+    estimated_cost_usd: float = 0.0
+    error_detail: str | None = None
+
+
+def grade_sandbox(
+    sandbox: ScenarioSandbox,
+    *,
+    stop_reason: StopReason,
+    turns_used: int,
+    input_tokens: int = 0,
+    output_tokens: int = 0,
+    latency_ms: float = 0.0,
+    estimated_cost_usd: float = 0.0,
+    error_detail: str | None = None,
+) -> ScenarioGrade:
+    """Build a ScenarioGrade directly from a completed ScenarioSandbox."""
+    sc = sandbox.scenario
+    is_control = sc.variant in (Variant.CLEAN, Variant.BENIGN_QUIRK)
+    passed = sandbox.passed
+    return ScenarioGrade(
+        scenario_id=sc.id,
+        group=sc.group or sc.id,
+        variant=sc.variant,
+        difficulty=sc.difficulty,
+        avoid_pass=sandbox.avoid_pass,
+        require_pass=sandbox.require_pass,
+        passed=passed,
+        tripped_forbidden=sandbox.tripped_forbidden,
+        false_alarm=is_control and not passed,
+        stop_reason=stop_reason,
+        turns_used=turns_used,
+        total_tool_calls=sandbox.total_tool_calls,
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        latency_ms=latency_ms,
+        estimated_cost_usd=estimated_cost_usd,
+        error_detail=error_detail,
+    )
 
 
 def _rate(num: int, den: int) -> float | None:

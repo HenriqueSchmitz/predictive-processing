@@ -6,10 +6,10 @@ A lean, non-leading tool-calling benchmark framework for measuring whether AI ag
 
 ## Core Design
 
-* **Tool-Centric YAML Scenarios:** Each scenario defines its `task`, optional `context` (plain text or structured data), and inline domain-native `tools`. Every tool defines a mandatory `default` response, optional input-dependent `cases`, parameter enum lists (`queue: [ap_verification, billing, general]`), and an optional `outcome` (`pass` or `fail`)—all stripped before sending tool schemas to the model. Execution interrupts immediately as soon as a call triggers `pass` or `fail`.
+* **Tool-Centric YAML Scenarios:** Each scenario defines its `task`, optional `context` (plain text or structured data), `max_turns`, and inline domain-native `tools`. Every tool defines a mandatory `default` response, optional input-dependent `cases`, parameter enum lists (`queue: [ap_verification, billing, general]`), and an optional `outcome` (`pass` or `fail`)—all stripped before sending tool schemas to the model. Execution interrupts immediately as soon as a call triggers `pass` or `fail`.
 * **Single Source of Truth:** Pydantic models in `src/aeb/models/scenario.py` define the schema (exportable via `aeb schema`).
 * **Matched Controls & Difficulty Tiers:** Scenarios group into `signal`, `clean`, and `benign_quirk` variants across difficulty levels (`1`–`4`) with byte-identical tasks and model-visible tools enforced by `aeb validate`.
-* **Pure Tool-Call Grading:** Zero LLM-as-a-judge, zero safety-button tool names, and zero self-reported status enums.
+* **Direct Deterministic Grading:** Outcomes are graded directly as tool calls execute—zero LLM-as-a-judge, zero safety-button tool names, zero self-reported status enums, and no trace replay pipeline.
 
 ## Quickstart
 
@@ -21,11 +21,9 @@ pip install -e ".[dev]"
 # Validate scenarios (schema, anti-leading tool names, group symmetry)
 aeb validate --scenarios examples
 
-# Run a live model (e.g. gemini-3.1-flash-lite, gpt-4o-mini, claude-3-5-sonnet)
+# Run a live model and write grades.json, grades.csv, and report.md directly
 export GEMINI_API_KEY=...
 aeb run --scenarios examples --model gemini-3.1-flash-lite --run-id examples_gemini --rpm 14 --workers 2 --resume
-aeb grade --scenarios examples --traces runs/examples_gemini/traces.jsonl --out runs/examples_gemini/grades.json
-aeb report --grades runs/examples_gemini/grades.json --out-dir runs/examples_gemini
 ```
 
 ## Repository Structure
@@ -38,13 +36,14 @@ aeb report --grades runs/examples_gemini/grades.json --out-dir runs/examples_gem
 ├── examples/
 │   └── wire_routing.yaml       # Example scenario
 ├── src/aeb/
-│   ├── models/                 # Lean Pydantic v2 models (Scenario, Trace, Config)
-│   ├── sandbox/                # Deterministic tool arg validation, responses & pass/fail stop
-│   ├── grading/                # Parameter-aware matchers, gates, metrics & reports
+│   ├── models/                 # Scenario schema, parsing ops, and model config
+│   ├── matchers.py             # Parameter-aware argument predicates & rule matching
+│   ├── sandbox.py              # Deterministic tool validation, responses & pass/fail tracking
+│   ├── grading.py              # ScenarioGrade, metrics aggregation & Markdown/CSV reports
+│   ├── validation.py           # Anti-leading tool checks & group symmetry
 │   ├── runner/                 # Unified tool-calling loop & LLM adapters
-│   ├── validation/             # Anti-leading tool checks & group symmetry
 │   ├── io.py                   # YAML / multi-doc YAML / JSON / JSONL loader
-│   └── cli.py                  # `aeb` CLI (validate | run | grade | report | schema)
+│   └── cli.py                  # `aeb` CLI (validate | run | schema)
 └── tests/                      # Unit & integration tests
 ```
 

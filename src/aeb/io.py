@@ -1,4 +1,4 @@
-"""Scenario loading and saving utilities (YAML, multi-doc YAML, JSON, JSONL)."""
+"""Scenario loading utilities (YAML, multi-doc YAML, JSON, JSONL)."""
 
 from __future__ import annotations
 
@@ -50,17 +50,3 @@ def load_scenarios(path: str | Path) -> list[Scenario]:
             return [parse_scenario(x) for x in obj]
         return [parse_scenario(obj)]
     raise ValueError(f"Unsupported scenario file format: {p}")
-
-
-def save_scenarios_jsonl(scenarios: list[Scenario], path: str | Path) -> Path:
-    """Write scenarios deterministically as sorted-key JSONL."""
-    out = Path(path)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    lines = [
-        json.dumps(
-            s.model_dump(mode="json", exclude_unset=True), sort_keys=True, ensure_ascii=False
-        )
-        for s in scenarios
-    ]
-    out.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
-    return out
