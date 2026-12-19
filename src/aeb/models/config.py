@@ -1,4 +1,4 @@
-"""Configuration models loaded from configs/models.yaml and validation settings."""
+"""Configuration models loaded from configs/models.yaml."""
 
 from __future__ import annotations
 
@@ -9,23 +9,13 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
 
-class TokenBudgetConfig(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    encoding: str = "cl100k_base"
-    min_tokens: int = 300
-    target_max_tokens: int = 6000
-    hard_max_tokens: int = 8000
-    control_symmetry_tolerance: float = 0.15
-
-
 class DefaultDecodingConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     temperature: float = 0.0
-    seed: int = 42
-    max_output_tokens: int = 1024
-    max_turns: int = 8
+    seed: int | None = 42
+    max_output_tokens: int = Field(default=1024, ge=1)
+    max_turns: int = Field(default=8, ge=1)
 
 
 class ModelEntry(BaseModel):

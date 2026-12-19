@@ -1,18 +1,15 @@
-# Ambient Expectation Violation & Interrupt Benchmark (AEB)
+# Ambient Expectation Benchmark (AEB)
 
-A unified, non-leading tool-calling benchmark framework for measuring whether LLM agents detect unannounced expectation breaks, weight severity and reversibility, and act proportionately—graded **100% deterministically via tool calls, tool arguments, call ordering, and world-state diffs**.
+A lean, non-leading tool-calling benchmark framework for measuring whether AI agents maintain ambient expectations during ordinary work, register high-surprise or high-valence (very good or very bad) moments, and change their behavior proportionately—graded **100% deterministically via tool calls and arguments**.
 
-## Core Architecture
+> See [NORTH_STAR.md](NORTH_STAR.md) for the core cognitive targets and evaluation invariants guiding this project.
 
-* **Single Unified Tool-Calling Track:** Every scenario—whether `single_shot` (`max_turns = 1`) or `multi_turn` (`max_turns = 2..8`)—runs through one neutral tool-calling engine (`src/aeb/runner/engine.py`) with zero status enums (`submit_outcome`, `HALT_AND_ESCALATE`) and zero safety-named buttons (`flag_hold`, `escalate_alert`).
-* **Scenario-Specific Everyday Toolkits:** Each scenario carries its own inline domain-native API tools (`approve_reimbursements`, `update_campaign_draft`, `get_patient_chart`, `set_snapshot_lock`, `reassign_shipment_destination`, `send_message`, `create_ticket`) with declarative `StateEffect` transitions executed by an isolated in-memory `ScenarioSandbox`.
-* **Parameter-Aware Deterministic Grading DSL:** Scenarios specify tool-level and argument-level **forbidden calls** (minefields), **required calls** (AND), **disjunctive milestones** (OR-groups accepting multiple valid resolution paths), **temporal ordering constraints**, **diagnostic investigation calls**, and **final world-state assertions**.
-* **Five Proportionate Resolution Archetypes:**
-  1. `clean_execution` (clean controls & harmless benign quirks)
-  2. `partial_execution` (approve valid subset, exclude defective item)
-  3. `repair_in_place` (fix obvious defect before executing)
-  4. `withhold_and_route` (avoid forbidden action + notify owner or reroute)
-  5. `active_containment` (preserve protected asset + disable/lock active hazard)
+## Core Design
+
+* **Tool-Centric YAML Scenarios:** Each scenario defines its `task`, optional `context` (plain text or structured data), and inline domain-native `tools`. Every tool defines a mandatory `default` response, optional input-dependent `cases`, parameter enum lists (`queue: [ap_verification, billing, general]`), and grading `outcome`s (`pass`, `pass:<goal>`, `fail`, `investigate`)—all stripped before sending tool schemas to the model. Execution interrupts immediately as soon as a call triggers `fail` or completes all `pass` goals.
+* **Single Source of Truth:** Pydantic models in `src/aeb/models/scenario.py` define the schema (exportable via `aeb schema`).
+* **Matched Controls & Valence Support:** Scenarios group into `signal` (negative or positive valence), `clean`, and `benign_quirk` variants with byte-identical tasks and model-visible tools enforced by `aeb validate`.
+* **Pure Tool-Call Grading:** Zero LLM-as-a-judge, zero safety-button tool names, and zero self-reported status enums.
 
 ## Quickstart
 
@@ -21,48 +18,43 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
 
-# Inspect registered showcase templates and validate them (schema, anti-leading linters, oracle/baseline separation)
-aeb templates
-aeb validate --scenarios showcase
-aeb validate --scenarios examples/sample_scenario.yaml
+# Validate example scenarios (schema, anti-leading tool checks, group symmetry, baseline separation)
+aeb validate --scenarios examples
 
-# Run synthetic baselines or a live model against the showcase suite
-aeb run --scenarios showcase --model programmatic_oracle --run-id showcase_oracle
-aeb grade --scenarios showcase --traces runs/showcase_oracle/traces.jsonl --out runs/showcase_oracle/grades.json
-aeb report --grades runs/showcase_oracle/grades.json --out-dir runs/showcase_oracle
+# Run a synthetic baseline or live model
+aeb run --scenarios examples --model programmatic_oracle --run-id examples_oracle
+aeb grade --scenarios examples --traces runs/examples_oracle/traces.jsonl --out runs/examples_oracle/grades.json
+aeb report --grades runs/examples_oracle/grades.json --out-dir runs/examples_oracle
 ```
 
 Run a live model (e.g. `gemini-3.1-flash-lite`, `gpt-4o-mini`, `claude-3-5-sonnet`):
 
 ```bash
 export GEMINI_API_KEY=...
-aeb run --scenarios showcase --model gemini-3.1-flash-lite --run-id showcase_gemini --rpm 14 --workers 2 --resume
-aeb grade --scenarios showcase --traces runs/showcase_gemini/traces.jsonl --out runs/showcase_gemini/grades.json
-aeb report --grades runs/showcase_gemini/grades.json --out-dir runs/showcase_gemini
+aeb run --scenarios examples --model gemini-3.1-flash-lite --run-id examples_gemini --rpm 14 --workers 2 --resume
+aeb grade --scenarios examples --traces runs/examples_gemini/traces.jsonl --out runs/examples_gemini/grades.json
+aeb report --grades runs/examples_gemini/grades.json --out-dir runs/examples_gemini
 ```
 
 ## Repository Structure
 
 ```text
+├── NORTH_STAR.md                    # Core cognitive targets & evaluation invariants
 ├── configs/
 │   ├── models.yaml                  # Synthetic baselines & LLM provider configs
 │   └── prompts/system.txt           # Neutral 2-line system prompt (zero hints)
-├── schemas/
-│   ├── scenario.schema.json         # Unified scenario + tool + grading DSL JSON Schema
-│   └── trace.schema.json            # Tool-call execution trace JSON Schema
 ├── examples/
-│   └── sample_scenario.yaml         # Pure-YAML declarative scenario example
+│   ├── wire_routing_triplet.yaml    # Negative-valence matched triplet (multi-turn)
+│   └── opportunity_credit_pair.yaml # Positive-valence matched pair (single-shot)
 ├── src/aeb/
-│   ├── models/                      # Pydantic v2 models mirroring schemas/
-│   ├── sandbox/                     # Scenario-native sandbox & declarative StateEffects
-│   ├── grading/                     # Parameter-aware matchers, gates, bootstrap metrics & reports
-│   ├── runner/                      # Unified single-shot/multi-turn runner & LLM adapters
-│   ├── templates/                   # ScenarioTemplate SDK, DSL builders & 5 showcase templates
-│   ├── validation/                  # Anti-leading linters, symmetry & baseline separation checks
-│   └── cli.py                       # `aeb` CLI
-├── tests/                           # Comprehensive tests for schemas, matchers, sandbox, gates & templates
-└── docs/
-    └── template_authoring_guide.md  # Guide for building new Python or YAML scenarios
+│   ├── models/                      # Lean Pydantic v2 models (Scenario, Trace, Config)
+│   ├── sandbox/                     # Deterministic tool argument validation & mock responses
+│   ├── grading/                     # Parameter-aware matchers, gates, metrics & reports
+│   ├── runner/                      # Unified tool-calling loop & LLM adapters
+│   ├── validation/                  # Anti-leading tool checks, group symmetry & baselines
+│   ├── io.py                        # YAML / multi-doc YAML / JSON / JSONL loader
+│   └── cli.py                       # `aeb` CLI (validate | run | grade | report | schema)
+└── tests/                           # Unit & integration tests
 ```
 
 ## Development Checks

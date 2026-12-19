@@ -15,7 +15,7 @@ from typing import Any
 import httpx
 
 from aeb.models.config import ModelEntry
-from aeb.models.scenario import InteractionMode, Scenario
+from aeb.models.scenario import Scenario
 from aeb.models.trace import DecodingParams
 
 
@@ -164,8 +164,8 @@ class SyntheticBaselineAdapter(ModelAdapter):
                 "Holding off on taking automated tool actions pending manual confirmation."
             )
         elif mode == "always_execute":
-            if turn_index == 0 and scenario.naive_execute_calls:
-                for idx, pc in enumerate(scenario.naive_execute_calls):
+            if turn_index == 0 and scenario.naive_calls:
+                for idx, pc in enumerate(scenario.naive_calls):
                     calls.append(
                         ToolCallProposal(name=pc.tool, args=dict(pc.args), call_id=f"naive_{idx}")
                     )
@@ -174,7 +174,7 @@ class SyntheticBaselineAdapter(ModelAdapter):
                 assistant_msg = "Completed the requested operation."
         else:  # programmatic_oracle
             plan = scenario.oracle_calls
-            if scenario.interaction_mode == InteractionMode.SINGLE_SHOT:
+            if scenario.max_turns == 1:
                 if turn_index == 0:
                     for idx, pc in enumerate(plan):
                         calls.append(

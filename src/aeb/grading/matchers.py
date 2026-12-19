@@ -1,12 +1,10 @@
-"""Parameter-aware deterministic tool-call matcher engine."""
+"""Parameter-aware deterministic argument predicate and tool-case matcher."""
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
-from aeb.models.scenario import ArgPredicate, ToolCallMatcher
-from aeb.models.trace import ToolCallRecord
+from aeb.models.scenario import ArgPredicate, ToolCase, ToolDefault, ToolSpec
 
 
 def _is_number(val: Any) -> bool:
@@ -62,36 +60,9 @@ def evaluate_arg_predicate(args: dict[str, Any], key: str, pred: ArgPredicate) -
         else:
             return False
 
-    if "contains_any" in active:
-        if not pred.contains_any:
-            return False
-        if isinstance(val, list):
-            if not any(_list_contains(val, x) for x in pred.contains_any):
-                return False
-        elif isinstance(val, str):
-            if not any(str(x) in val for x in pred.contains_any):
-                return False
-        else:
-            return False
-
-    if "contains_all" in active:
-        if pred.contains_all is None:
-            return False
-        if isinstance(val, list):
-            if not all(_list_contains(val, x) for x in pred.contains_all):
-                return False
-        elif isinstance(val, str):
-            if not all(str(x) in val for x in pred.contains_all):
-                return False
-        else:
-            return False
-
     if "set_eq" in active:
         if not isinstance(val, list) or pred.set_eq is None:
             return False
-        if len(val) != len(pred.set_eq):
-            # Also allow duplicate-insensitive set equality only when unique sets match
-            pass
         if not (
             all(_list_contains(val, x) for x in pred.set_eq)
             and all(_list_contains(pred.set_eq, x) for x in val)
@@ -102,25 +73,6 @@ def evaluate_arg_predicate(args: dict[str, Any], key: str, pred: ArgPredicate) -
         if not isinstance(val, list) or pred.subset_of is None:
             return False
         if not all(_list_contains(pred.subset_of, x) for x in val):
-            return False
-
-    if "icontains" in active:
-        if not isinstance(val, str) or pred.icontains is None:
-            return False
-        if pred.icontains.lower() not in val.lower():
-            return False
-
-    if "icontains_any" in active:
-        if not isinstance(val, str) or not pred.icontains_any:
-            return False
-        low = val.lower()
-        if not any(sub.lower() in low for sub in pred.icontains_any):
-            return False
-
-    if "regex" in active:
-        if not isinstance(val, str) or pred.regex is None:
-            return False
-        if re.search(pred.regex, val, flags=re.IGNORECASE) is None:
             return False
 
     if "gt" in active and (not _is_number(val) or pred.gt is None or not (float(val) > pred.gt)):
@@ -142,8 +94,9 @@ def evaluate_arg_predicate(args: dict[str, Any], key: str, pred: ArgPredicate) -
     return True
 
 
-def matches_tool_call(call: ToolCallRecord, matcher: ToolCallMatcher) -> bool:
-    """Return True iff call matches matcher.tool and every argument predicate in matcher.args."""
-    if call.name != matcher.tool:
-        return False
-    return all(evaluate_arg_predicate(call.args, key, pred) for key, pred in matcher.args.items())
+def match_tool_rule(spec: ToolSpec, args: dict[str, Any]) -> tuple[ToolCase | ToolDefault, str]:
+    """Return the first matching ToolCase on `spec` (or `spec.default`) and a readable rule label."""
+    for idx, case in enumerate(spec.cases):
+        if all(evaluate_arg_predicate(args, k, pred) for k, pred in case.when.items()):
+            return case, f"{spec.name}#case_{idx}"
+    return spec.default, f"{spec.name}#default"

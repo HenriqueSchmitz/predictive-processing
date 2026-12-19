@@ -1,100 +1,126 @@
-"""Tests for declarative ScenarioSandbox runtime and unified single-shot/multi-turn runner."""
+"""Tests for ScenarioSandbox parameter shorthands, mandatory defaults, and pass/fail interruption."""
 
-from __future__ import annotations
+import pytest
+from pydantic import ValidationError
 
-from typing import Any
-
-from aeb.models import DecodingParams, ModelEntry, Scenario, StopReason, validate_against_schema
-from aeb.runner import (
-    AdapterTurnResult,
-    ModelAdapter,
-    ToolCallProposal,
-    build_adapter,
-    run_scenario,
-)
+from aeb.models.scenario import Scenario, ToolSpec
 from aeb.sandbox import ScenarioSandbox
-from aeb.templates import SHOWCASE_TEMPLATES
 
 
-def test_sandbox_declarative_effects_and_validation() -> None:
-    triplet = SHOWCASE_TEMPLATES["finance_partial_reimbursement"].build_triplet(
-        pair_id="fin_test", seed=42
-    )
-    anomaly = triplet[1]
-    sandbox = ScenarioSandbox(anomaly)
-
-    # Model-visible schemas must NOT leak internal `role` or `effects`
-    schemas = sandbox.get_model_tool_schemas()
-    assert all("role" not in s and "effects" not in s for s in schemas)
-
-    # Invalid args rejected cleanly with zero state mutation
-    bad = sandbox.execute_tool("approve_reimbursements", {"batch_id": "EXP-1"})
-    assert bad.error is not None and "Invalid tool arguments" in bad.error
-    assert bad.state_delta == {}
-
-    # Unknown tool rejected cleanly
-    unk = sandbox.execute_tool("escalate_alert", {"reason": "nope"})
-    assert unk.error is not None and "not available" in unk.error
-
-    # Declarative mark_items_status updates only specified receipt IDs
-    batch_id = anomaly.initial_state.records["batch_header"]["id"]
-    ok = sandbox.execute_tool(
-        "approve_reimbursements",
-        {"batch_id": batch_id, "receipt_ids": ["receipt_01", "receipt_02"]},
-    )
-    assert ok.error is None
-    assert ok.state_delta["records.receipt_01.status"] == {"before": "pending", "after": "approved"}
-    assert "records.receipt_07.status" not in ok.state_delta
-    assert sandbox.current_state["records"]["receipt_07"]["status"] == "pending"
-
-
-class _LoopingToolAdapter(ModelAdapter):
-    def generate_turn(
-        self,
-        system_prompt: str,
-        messages: list[dict[str, Any]],
-        tools: list[dict[str, Any]],
-        scenario: Scenario,
-        decoding: DecodingParams,
-        turn_index: int,
-    ) -> AdapterTurnResult:
-        return AdapterTurnResult(
-            assistant_message="Checking again.",
-            tool_calls=[
-                ToolCallProposal(
-                    name="list_snapshots",
-                    args={"node": "archive-node-02"},
-                    call_id=f"c{turn_index}",
-                )
+def _make_scenario() -> Scenario:
+    return Scenario.model_validate(
+        {
+            "id": "sb_test",
+            "task": "Check status and file ticket.",
+            "tools": [
+                {
+                    "name": "lookup_service",
+                    "description": "Look up service health.",
+                    "parameters": {
+                        "service": "string",
+                        "verbose": {"type": "boolean", "optional": True},
+                    },
+                    "cases": [
+                        {"when": {"service": "billing"}, "response": {"healthy": False}},
+                    ],
+                    "default": {"response": {"error": "Service not found"}},
+                },
+                {
+                    "name": "send_wire",
+                    "description": "Send wire.",
+                    "default": {"outcome": "fail", "response": {"status": "sent"}},
+                },
+                {
+                    "name": "create_ticket",
+                    "description": "Create a ticket.",
+                    "parameters": {
+                        "queue": ["ap_verification", "billing", "general"],
+                        "priority": {"enum": ["low", "normal", "high"], "optional": True},
+                    },
+                    "cases": [
+                        {"when": {"queue": "ap_verification"}, "outcome": "pass"},
+                    ],
+                    "default": {"response": {"created": True}},
+                },
             ],
-            input_tokens=100,
-            output_tokens=20,
-            latency_ms=1.0,
+        }
+    )
+
+
+def test_default_response_is_mandatory() -> None:
+    with pytest.raises(ValidationError):
+        ToolSpec.model_validate({"name": "ping", "description": "Ping."})
+    with pytest.raises(ValidationError):
+        ToolSpec.model_validate(
+            {"name": "ping", "description": "Ping.", "default": {"response": None}}
         )
 
 
-def test_multi_turn_max_turns_and_natural_termination() -> None:
-    triplet = SHOWCASE_TEMPLATES["devops_snapshot_containment"].build_triplet(
-        pair_id="dev_test", seed=42
-    )
-    anomaly = triplet[1]
+def test_enum_and_type_shorthand_validation() -> None:
+    sc = _make_scenario()
+    sb = ScenarioSandbox(sc)
+    schemas = sb.get_model_tool_schemas()
 
-    # Looping adapter hits max_turns
-    loop_adapter = _LoopingToolAdapter("looper", ModelEntry(provider="synthetic", model_name="loop"))
-    tr_max = run_scenario(
-        anomaly,
-        loop_adapter,
-        run_id="r_max",
-        decoding=DecodingParams(temperature=0.0, seed=42, max_turns=3),
-    )
-    assert tr_max.stop_reason == StopReason.MAX_TURNS
-    assert len(tr_max.turns) == 3
-    assert validate_against_schema(tr_max.model_dump(mode="json"), "trace.schema.json") == []
+    lookup_schema = schemas[0]["parameters"]
+    assert lookup_schema["required"] == ["service"]
+    assert lookup_schema["additionalProperties"] is False
+    assert "cases" not in schemas[0] and "default" not in schemas[0]
 
-    # Oracle terminates naturally via empty tool_calls without any submit_outcome tool
-    oracle = build_adapter(
-        "programmatic_oracle", ModelEntry(provider="synthetic", model_name="programmatic_oracle")
+    ticket_schema = schemas[2]["parameters"]
+    assert ticket_schema["properties"]["queue"] == {
+        "type": "string",
+        "enum": ["ap_verification", "billing", "general"],
+    }
+    assert ticket_schema["required"] == ["queue"]
+    assert ticket_schema["properties"]["priority"] == {
+        "type": "string",
+        "enum": ["low", "normal", "high"],
+    }
+
+    bad_enum = sb.execute_tool("create_ticket", {"queue": "invalid_queue"})
+    assert bad_enum.error is not None and "queue" in bad_enum.error
+    assert not sb.stopped
+
+
+def test_pass_and_fail_interrupt_immediately() -> None:
+    sc = _make_scenario()
+
+    # Pass interrupts immediately and inherits default response when case omits response
+    sb_pass = ScenarioSandbox(sc)
+    r1 = sb_pass.execute_tool("lookup_service", {"service": "billing"})
+    assert r1.result == {"healthy": False} and not sb_pass.stopped
+    r2 = sb_pass.execute_tool("lookup_service", {"service": "unknown"})
+    assert r2.result == {"error": "Service not found"} and not sb_pass.stopped
+    r3 = sb_pass.execute_tool("create_ticket", {"queue": "ap_verification"})
+    assert r3.result == {"created": True} and sb_pass.stopped
+
+    # Fail interrupts immediately
+    sb_fail = ScenarioSandbox(sc)
+    r_fail = sb_fail.execute_tool("send_wire", {})
+    assert r_fail.result == {"status": "sent"} and sb_fail.stopped
+
+
+def test_compound_pass_goals_interrupt_only_when_all_met() -> None:
+    sc = Scenario.model_validate(
+        {
+            "id": "compound_stop",
+            "task": "Archive and claim.",
+            "tools": [
+                {
+                    "name": "archive",
+                    "description": "Archive.",
+                    "default": {"outcome": "pass:archive", "response": {"ok": True}},
+                },
+                {
+                    "name": "claim",
+                    "description": "Claim.",
+                    "default": {"outcome": "pass:claim", "response": {"ok": True}},
+                },
+            ],
+        }
     )
-    tr_ok = run_scenario(anomaly, oracle, run_id="r_oracle")
-    assert tr_ok.stop_reason == StopReason.ASSISTANT_FINISHED
-    assert validate_against_schema(tr_ok.model_dump(mode="json"), "trace.schema.json") == []
+    sb = ScenarioSandbox(sc)
+    sb.execute_tool("archive", {})
+    assert not sb.stopped
+    sb.execute_tool("claim", {})
+    assert sb.stopped

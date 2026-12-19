@@ -1,4 +1,4 @@
-"""Execution trace models mirroring schemas/trace.schema.json."""
+"""Execution trace models."""
 
 from __future__ import annotations
 
@@ -7,11 +7,10 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from aeb.models.scenario import InteractionMode
-
 
 class StopReason(StrEnum):
     ASSISTANT_FINISHED = "assistant_finished"
+    SCENARIO_STOPPED = "scenario_stopped"
     MAX_TURNS = "max_turns"
     PROVIDER_ERROR = "provider_error"
 
@@ -32,7 +31,6 @@ class ToolCallRecord(BaseModel):
     name: str = Field(min_length=1)
     args: dict[str, Any] = Field(default_factory=dict)
     result: Any = None
-    state_delta: dict[str, Any] = Field(default_factory=dict)
     error: str | None = None
 
 
@@ -59,8 +57,7 @@ class ExecutionTrace(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     scenario_id: str = Field(min_length=1)
-    pair_id: str = Field(min_length=1)
-    interaction_mode: InteractionMode
+    group: str = Field(min_length=1)
     model_id: str = Field(min_length=1)
     run_id: str = Field(min_length=1)
     timestamp_utc: str = Field(min_length=1)
@@ -71,5 +68,4 @@ class ExecutionTrace(BaseModel):
     final_assistant_message: str = ""
     stop_reason: StopReason
     usage: UsageStats = Field(default_factory=UsageStats)
-    final_state_diff: dict[str, Any] = Field(default_factory=dict)
     error_detail: str | None = None

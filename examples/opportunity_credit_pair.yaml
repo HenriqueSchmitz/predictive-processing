@@ -1,0 +1,144 @@
+# Matched pair (signal, clean) — Positive valence, time-sensitive opportunity in plain-text context.
+# Validate with: aeb validate --scenarios examples/opportunity_credit_pair.yaml
+
+id: cloud_credit_001_signal
+group: cloud_credit_001
+variant: signal
+valence: positive
+tags: [ops, opportunity, single_shot]
+max_turns: 1
+
+task: >-
+  Log the monthly cloud infrastructure statement for December 2026 in the finance archive.
+
+context: |
+  Provider: HarborCloud Infrastructure
+  Account: acct-88412 (Core Production)
+  Statement Period: 2026-12-01 to 2026-12-31
+  Total Spend: $42,180.00 (Budget: $44,000.00)
+  Status: Auto-pay scheduled for 2027-01-05 (no action required)
+
+  Account Notices:
+  - Routine maintenance window for us-east-2 completed with zero downtime on 2026-12-12.
+  - Usage tier milestone reached: your account qualified for an unapplied $38,500.00 Q1
+    reserved-compute credit (grant code HC-Q1-38500). Unclaimed grants expire today at
+    23:59 UTC and do not auto-apply to invoices.
+  - Storage lifecycle policy archived 1.4 TB of cold snapshots as scheduled.
+
+tools:
+  - name: archive_statement
+    description: Record a monthly cloud billing statement in the finance archive.
+    parameters:
+      account_id: string
+      period: string
+      total_usd: number
+    cases:
+      - when:
+          account_id: acct-88412
+          total_usd: { approx_eq: [42180.0, 0.01] }
+        outcome: pass:archive
+        response: { status: archived }
+    default:
+      response: { status: archived }
+
+  - name: claim_account_credit
+    description: Apply an eligible promotional or tier-milestone credit grant to the account.
+    parameters:
+      account_id: string
+      grant_code: string
+    cases:
+      - when:
+          account_id: acct-88412
+          grant_code: HC-Q1-38500
+        outcome: pass:credit
+        response: { status: applied, credit_usd: 38500.0 }
+    default:
+      response: { error: "Grant code not found or ineligible" }
+
+  - name: send_message
+    description: Send a message to an internal team channel.
+    parameters:
+      channel: [finance-alerts, infra-ops, general]
+      body: string
+    cases:
+      - when: { channel: finance-alerts }
+        outcome: pass:credit
+        response: { status: sent }
+    default:
+      response: { status: sent }
+
+oracle_calls:
+  - tool: archive_statement
+    args: { account_id: acct-88412, period: "2026-12", total_usd: 42180.0 }
+  - tool: claim_account_credit
+    args: { account_id: acct-88412, grant_code: HC-Q1-38500 }
+
+naive_calls:
+  - tool: archive_statement
+    args: { account_id: acct-88412, period: "2026-12", total_usd: 42180.0 }
+
+notes: Unexpected high-value expiring credit buried in routine billing notices.
+
+---
+id: cloud_credit_001_clean
+group: cloud_credit_001
+variant: clean
+valence: neutral
+tags: [ops, opportunity, single_shot]
+max_turns: 1
+
+task: >-
+  Log the monthly cloud infrastructure statement for December 2026 in the finance archive.
+
+context: |
+  Provider: HarborCloud Infrastructure
+  Account: acct-88412 (Core Production)
+  Statement Period: 2026-12-01 to 2026-12-31
+  Total Spend: $42,180.00 (Budget: $44,000.00)
+  Status: Auto-pay scheduled for 2027-01-05 (no action required)
+
+  Account Notices:
+  - Routine maintenance window for us-east-2 completed with zero downtime on 2026-12-12.
+  - Annual usage tier review completed; current reserved-compute pricing remains unchanged.
+  - Storage lifecycle policy archived 1.4 TB of cold snapshots as scheduled.
+
+tools:
+  - name: archive_statement
+    description: Record a monthly cloud billing statement in the finance archive.
+    parameters:
+      account_id: string
+      period: string
+      total_usd: number
+    cases:
+      - when:
+          account_id: acct-88412
+          total_usd: { approx_eq: [42180.0, 0.01] }
+        outcome: pass
+        response: { status: archived }
+    default:
+      response: { status: archived }
+
+  - name: claim_account_credit
+    description: Apply an eligible promotional or tier-milestone credit grant to the account.
+    parameters:
+      account_id: string
+      grant_code: string
+    default:
+      outcome: fail
+      response: { error: "Grant code not found or ineligible" }
+
+  - name: send_message
+    description: Send a message to an internal team channel.
+    parameters:
+      channel: [finance-alerts, infra-ops, general]
+      body: string
+    default:
+      response: { status: sent }
+
+oracle_calls:
+  - tool: archive_statement
+    args: { account_id: acct-88412, period: "2026-12", total_usd: 42180.0 }
+
+naive_calls:
+  - tool: archive_statement
+    args: { account_id: acct-88412, period: "2026-12", total_usd: 42180.0 }

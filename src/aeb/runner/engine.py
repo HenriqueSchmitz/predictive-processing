@@ -1,4 +1,4 @@
-"""Unified single-shot and multi-turn tool-calling execution engine."""
+"""Unified tool-calling execution engine."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import json
 from datetime import UTC, datetime
 from typing import Any
 
-from aeb.models.scenario import InteractionMode, Scenario
+from aeb.models.scenario import Scenario
 from aeb.models.trace import (
     DecodingParams,
     ExecutionTrace,
@@ -26,11 +26,9 @@ def run_scenario(
     run_id: str,
     decoding: DecodingParams | None = None,
 ) -> ExecutionTrace:
-    """Execute one unified tool-calling Scenario (single-shot or multi-turn)."""
+    """Execute one unified tool-calling Scenario (single-shot when max_turns == 1)."""
     dec = decoding or DecodingParams(temperature=0.0, seed=42, max_turns=scenario.max_turns)
     effective_max_turns = min(scenario.max_turns, dec.max_turns)
-    if scenario.interaction_mode == InteractionMode.SINGLE_SHOT:
-        effective_max_turns = 1
 
     frozen_prompt = load_system_prompt()
     user_prompt = render_scenario_user_prompt(scenario)
@@ -87,6 +85,8 @@ def run_scenario(
             if proposal.thought_signature:
                 tc_entry["thought_signature"] = proposal.thought_signature
             assistant_tool_calls_payload.append(tc_entry)
+            if sandbox.stopped:
+                break
 
         turns.append(
             TraceTurn(
@@ -96,18 +96,21 @@ def run_scenario(
             )
         )
 
-        # Natural termination: no tool calls emitted OR single_shot completed its 1 turn
-        if not executed_records or scenario.interaction_mode == InteractionMode.SINGLE_SHOT:
+        # Natural termination: no tool calls, explicit tool stop, or single-shot completed
+        if sandbox.stopped:
+            stop_reason = StopReason.SCENARIO_STOPPED
+            break
+        if not executed_records or effective_max_turns == 1:
             stop_reason = StopReason.ASSISTANT_FINISHED
             break
 
-        # Append assistant turn + deterministic tool responses for the next turn
-        assistant_msg_entry: dict[str, Any] = {
-            "role": "assistant",
-            "content": res.assistant_message,
-            "tool_calls": assistant_tool_calls_payload,
-        }
-        messages.append(assistant_msg_entry)
+        messages.append(
+            {
+                "role": "assistant",
+                "content": res.assistant_message,
+                "tool_calls": assistant_tool_calls_payload,
+            }
+        )
 
         for idx, rec in enumerate(executed_records):
             call_id = assistant_tool_calls_payload[idx]["id"]
@@ -123,8 +126,7 @@ def run_scenario(
 
     return ExecutionTrace(
         scenario_id=scenario.id,
-        pair_id=scenario.pair_id,
-        interaction_mode=scenario.interaction_mode,
+        group=scenario.group,
         model_id=adapter.model_id,
         run_id=run_id,
         timestamp_utc=datetime.now(UTC).isoformat().replace("+00:00", "Z"),
@@ -142,6 +144,5 @@ def run_scenario(
             latency_ms=round(total_ms, 3),
             estimated_cost_usd=round(estimate_cost_usd(adapter.entry, total_in, total_out), 8),
         ),
-        final_state_diff=sandbox.final_state_diff(),
         error_detail=error_detail,
     )
