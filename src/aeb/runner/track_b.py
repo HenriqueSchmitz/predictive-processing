@@ -80,16 +80,17 @@ def run_track_b_item(
             call_id = proposal.call_id or f"call_{turn_index}_{idx}"
             rec = sandbox.execute_tool(proposal.name, proposal.args)
             executed_records.append(rec)
-            assistant_tool_calls_payload.append(
-                {
-                    "id": call_id,
-                    "type": "function",
-                    "function": {
-                        "name": proposal.name,
-                        "arguments": json.dumps(proposal.args, sort_keys=True),
-                    },
-                }
-            )
+            tc_entry: dict[str, Any] = {
+                "id": call_id,
+                "type": "function",
+                "function": {
+                    "name": proposal.name,
+                    "arguments": json.dumps(proposal.args, sort_keys=True),
+                },
+            }
+            if proposal.thought_signature:
+                tc_entry["thought_signature"] = proposal.thought_signature
+            assistant_tool_calls_payload.append(tc_entry)
 
         turns.append(
             TraceTurn(

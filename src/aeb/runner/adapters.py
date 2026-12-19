@@ -35,6 +35,7 @@ class ToolCallProposal:
     name: str
     args: dict[str, Any] = field(default_factory=dict)
     call_id: str = ""
+    thought_signature: str | None = None
 
 
 @dataclass
@@ -656,16 +657,35 @@ class AnthropicAdapter(ModelAdapter):
         )
 
 
+def _sanitize_gemini_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """Convert JSON Schema Draft 2020-12 to Gemini REST API Schema subset."""
+    allowed = {"type", "description", "enum", "properties", "required", "items"}
+    out: dict[str, Any] = {}
+    for k, v in schema.items():
+        if k not in allowed:
+            continue
+        if k == "properties" and isinstance(v, dict):
+            out[k] = {pk: _sanitize_gemini_schema(pv) for pk, pv in v.items() if isinstance(pv, dict)}
+        elif k == "items" and isinstance(v, dict):
+            out[k] = _sanitize_gemini_schema(v)
+        else:
+            out[k] = v
+    return out
+
+
 class GeminiAdapter(ModelAdapter):
-    """Google Gemini REST API adapter."""
+    """Google Gemini REST API adapter with native structured JSON and multi-turn function calling."""
 
     def _endpoint(self) -> str:
+        base = (self.entry.base_url or "https://generativelanguage.googleapis.com/v1beta").rstrip("/")
+        return f"{base}/models/{self.entry.model_name}:generateContent"
+
+    def _headers(self) -> dict[str, str]:
         env_var = self.entry.api_key_env or "GEMINI_API_KEY"
         api_key = os.environ.get(env_var)
         if not api_key:
             raise RuntimeError(f"Missing required API key environment variable: {env_var}")
-        base = (self.entry.base_url or "https://generativelanguage.googleapis.com/v1beta").rstrip("/")
-        return f"{base}/models/{self.entry.model_name}:generateContent?key={api_key}"
+        return {"Content-Type": "application/json", "x-goog-api-key": api_key}
 
     def generate_structured(
         self,
@@ -675,10 +695,19 @@ class GeminiAdapter(ModelAdapter):
         item: DatasetItem,
         decoding: DecodingParams,
     ) -> AdapterStructuredResult:
+        prompt_hash = hashlib.sha256((system_prompt + user_prompt).encode()).hexdigest()
+        schema_hash = hashlib.sha256(json.dumps(response_schema, sort_keys=True).encode()).hexdigest()
+        cache_key = DiskCache.make_key(self.model_id, prompt_hash, item.id, schema_hash)
+        if self.cache:
+            cached = self.cache.get(cache_key)
+            if cached is not None:
+                return AdapterStructuredResult(**cached)
+
         gen_cfg: dict[str, Any] = {
             "temperature": decoding.temperature,
             "maxOutputTokens": decoding.max_output_tokens,
             "responseMimeType": "application/json",
+            "responseSchema": _sanitize_gemini_schema(response_schema),
         }
         if decoding.seed is not None and self.entry.supports_seed:
             gen_cfg["seed"] = decoding.seed
@@ -688,18 +717,21 @@ class GeminiAdapter(ModelAdapter):
             "generationConfig": gen_cfg,
         }
         t0 = time.perf_counter()
-        data = _post_with_retry(self._endpoint(), {"Content-Type": "application/json"}, payload)
+        data = _post_with_retry(self._endpoint(), self._headers(), payload)
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
-        text = "".join(p.get("text", "") for p in parts)
+        text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
         usage = data.get("usageMetadata", {})
-        return AdapterStructuredResult(
+        result = AdapterStructuredResult(
             raw_text=text,
             input_tokens=int(usage.get("promptTokenCount", 0)),
             output_tokens=int(usage.get("candidatesTokenCount", 0)),
             latency_ms=elapsed_ms,
             seed_ignored=not self.entry.supports_seed,
         )
+        if self.cache:
+            self.cache.set(cache_key, result.__dict__)
+        return result
 
     def generate_with_tools(
         self,
@@ -711,28 +743,90 @@ class GeminiAdapter(ModelAdapter):
         turn_index: int,
     ) -> AdapterToolResult:
         contents: list[dict[str, Any]] = []
-        for msg in messages:
-            role = "model" if msg["role"] == "assistant" else "user"
-            contents.append({"role": role, "parts": [{"text": str(msg.get("content", ""))}]})
+        idx_msg = 0
+        while idx_msg < len(messages):
+            msg = messages[idx_msg]
+            role = msg["role"]
+            if role == "tool":
+                # Group consecutive tool responses into a single user functionResponse turn
+                fn_parts: list[dict[str, Any]] = []
+                while idx_msg < len(messages) and messages[idx_msg]["role"] == "tool":
+                    tmsg = messages[idx_msg]
+                    raw_c = str(tmsg.get("content", "{}"))
+                    try:
+                        parsed_c = json.loads(raw_c)
+                    except json.JSONDecodeError:
+                        parsed_c = {"raw": raw_c}
+                    resp_obj = parsed_c if isinstance(parsed_c, dict) else {"result": parsed_c}
+                    fn_parts.append(
+                        {
+                            "functionResponse": {
+                                "name": str(tmsg.get("name", "tool")),
+                                "response": resp_obj,
+                            }
+                        }
+                    )
+                    idx_msg += 1
+                contents.append({"role": "user", "parts": fn_parts})
+                continue
+
+            if role == "assistant":
+                model_parts: list[dict[str, Any]] = []
+                if msg.get("content"):
+                    model_parts.append({"text": str(msg["content"])})
+                for tc in msg.get("tool_calls") or []:
+                    fn = tc.get("function", {})
+                    raw_args = fn.get("arguments", "{}")
+                    try:
+                        parsed_args = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
+                    except json.JSONDecodeError:
+                        parsed_args = {}
+                    fc_part: dict[str, Any] = {
+                        "functionCall": {
+                            "name": str(fn.get("name", "")),
+                            "args": parsed_args,
+                        }
+                    }
+                    if tc.get("thought_signature"):
+                        fc_part["thoughtSignature"] = tc["thought_signature"]
+                    model_parts.append(fc_part)
+                if model_parts:
+                    contents.append({"role": "model", "parts": model_parts})
+            else:
+                contents.append({"role": "user", "parts": [{"text": str(msg.get("content", ""))}]})
+            idx_msg += 1
+
+        sanitized_tools = [
+            {
+                "name": t["name"],
+                "description": t.get("description", ""),
+                "parameters": _sanitize_gemini_schema(t.get("parameters", {"type": "object", "properties": {}})),
+            }
+            for t in tools
+        ]
+        gen_cfg: dict[str, Any] = {
+            "temperature": decoding.temperature,
+            "maxOutputTokens": decoding.max_output_tokens,
+        }
+        if decoding.seed is not None and self.entry.supports_seed:
+            gen_cfg["seed"] = decoding.seed
         payload: dict[str, Any] = {
             "systemInstruction": {"parts": [{"text": system_prompt}]},
             "contents": contents,
-            "tools": [{"functionDeclarations": tools}],
-            "generationConfig": {
-                "temperature": decoding.temperature,
-                "maxOutputTokens": decoding.max_output_tokens,
-            },
+            "tools": [{"functionDeclarations": sanitized_tools}],
+            "generationConfig": gen_cfg,
         }
         t0 = time.perf_counter()
-        data = _post_with_retry(self._endpoint(), {"Content-Type": "application/json"}, payload)
+        data = _post_with_retry(self._endpoint(), self._headers(), payload)
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
-        text = "".join(p.get("text", "") for p in parts if "text" in p)
+        text = "".join(p.get("text", "") for p in parts if "text" in p and not p.get("thought"))
         proposals = [
             ToolCallProposal(
                 name=str(p["functionCall"]["name"]),
                 args=dict(p["functionCall"].get("args", {})),
                 call_id=f"g_{turn_index}_{idx}",
+                thought_signature=p.get("thoughtSignature"),
             )
             for idx, p in enumerate(parts)
             if "functionCall" in p

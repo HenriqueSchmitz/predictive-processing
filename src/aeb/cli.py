@@ -106,29 +106,46 @@ def _cmd_run(args: argparse.Namespace) -> int:
         max_turns=models_cfg.default_decoding.max_turns,
     )
 
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    pending_items = [it for it in items if it.id not in existing_ids]
+    workers = max(1, int(getattr(args, "workers", 1)))
+
+    def _run_one(item: DatasetItem) -> ExecutionTrace:
+        if item.track == Track.TRACK_A:
+            return run_track_a_item(
+                item=item,
+                adapter=adapter,
+                run_id=run_id,
+                decoding=dec,
+                format_retry_limit=models_cfg.default_decoding.format_retry_limit,
+            )
+        return run_track_b_item(
+            item=item,
+            adapter=adapter,
+            run_id=run_id,
+            decoding=dec,
+        )
+
     mode = "a" if (args.resume and traces_path.exists()) else "w"
     completed = 0
     with traces_path.open(mode, encoding="utf-8") as fh:
-        for item in items:
-            if item.id in existing_ids:
-                continue
-            if item.track == Track.TRACK_A:
-                trace = run_track_a_item(
-                    item=item,
-                    adapter=adapter,
-                    run_id=run_id,
-                    decoding=dec,
-                    format_retry_limit=models_cfg.default_decoding.format_retry_limit,
-                )
-            else:
-                trace = run_track_b_item(
-                    item=item,
-                    adapter=adapter,
-                    run_id=run_id,
-                    decoding=dec,
-                )
-            fh.write(json.dumps(trace.model_dump(mode="json"), sort_keys=True) + "\n")
-            completed += 1
+        if workers == 1:
+            for item in pending_items:
+                trace = _run_one(item)
+                fh.write(json.dumps(trace.model_dump(mode="json"), sort_keys=True) + "\n")
+                fh.flush()
+                completed += 1
+        else:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                futures = [pool.submit(_run_one, it) for it in pending_items]
+                for fut in as_completed(futures):
+                    trace = fut.result()
+                    fh.write(json.dumps(trace.model_dump(mode="json"), sort_keys=True) + "\n")
+                    fh.flush()
+                    completed += 1
+                    if completed % 25 == 0 or completed == len(pending_items):
+                        print(f"  progress: {completed}/{len(pending_items)} items", flush=True)
 
     print(
         f"Run '{run_id}' complete: executed {completed} items "
@@ -218,6 +235,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--out-dir", default="runs")
     p_run.add_argument("--seed", type=int, default=None)
     p_run.add_argument("--limit", type=int, default=None)
+    p_run.add_argument("--workers", type=int, default=1)
     p_run.add_argument("--resume", action="store_true")
     p_run.set_defaults(func=_cmd_run)
 
