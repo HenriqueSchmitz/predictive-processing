@@ -4,7 +4,6 @@ from aeb.runner.adapters import (
     AdapterTurnResult,
     ModelAdapter,
     RateLimiter,
-    SyntheticBaselineAdapter,
     ToolCallProposal,
     build_adapter,
 )
@@ -16,7 +15,6 @@ __all__ = [
     "FrozenPrompt",
     "ModelAdapter",
     "RateLimiter",
-    "SyntheticBaselineAdapter",
     "ToolCallProposal",
     "build_adapter",
     "load_system_prompt",

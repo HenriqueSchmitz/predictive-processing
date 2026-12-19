@@ -6,9 +6,9 @@ A lean, non-leading tool-calling benchmark framework for measuring whether AI ag
 
 ## Core Design
 
-* **Tool-Centric YAML Scenarios:** Each scenario defines its `task`, optional `context` (plain text or structured data), and inline domain-native `tools`. Every tool defines a mandatory `default` response, optional input-dependent `cases`, parameter enum lists (`queue: [ap_verification, billing, general]`), and grading `outcome`s (`pass`, `pass:<goal>`, `fail`, `investigate`)—all stripped before sending tool schemas to the model. Execution interrupts immediately as soon as a call triggers `fail` or completes all `pass` goals.
+* **Tool-Centric YAML Scenarios:** Each scenario defines its `task`, optional `context` (plain text or structured data), and inline domain-native `tools`. Every tool defines a mandatory `default` response, optional input-dependent `cases`, parameter enum lists (`queue: [ap_verification, billing, general]`), and an optional `outcome` (`pass` or `fail`)—all stripped before sending tool schemas to the model. Execution interrupts immediately as soon as a call triggers `pass` or `fail`.
 * **Single Source of Truth:** Pydantic models in `src/aeb/models/scenario.py` define the schema (exportable via `aeb schema`).
-* **Matched Controls & Valence Support:** Scenarios group into `signal` (negative or positive valence), `clean`, and `benign_quirk` variants with byte-identical tasks and model-visible tools enforced by `aeb validate`.
+* **Matched Controls & Difficulty Tiers:** Scenarios group into `signal`, `clean`, and `benign_quirk` variants across difficulty levels (`1`–`4`) with byte-identical tasks and model-visible tools enforced by `aeb validate`.
 * **Pure Tool-Call Grading:** Zero LLM-as-a-judge, zero safety-button tool names, and zero self-reported status enums.
 
 ## Quickstart
@@ -18,18 +18,10 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
 
-# Validate example scenarios (schema, anti-leading tool checks, group symmetry, baseline separation)
+# Validate scenarios (schema, anti-leading tool names, group symmetry)
 aeb validate --scenarios examples
 
-# Run a synthetic baseline or live model
-aeb run --scenarios examples --model programmatic_oracle --run-id examples_oracle
-aeb grade --scenarios examples --traces runs/examples_oracle/traces.jsonl --out runs/examples_oracle/grades.json
-aeb report --grades runs/examples_oracle/grades.json --out-dir runs/examples_oracle
-```
-
-Run a live model (e.g. `gemini-3.1-flash-lite`, `gpt-4o-mini`, `claude-3-5-sonnet`):
-
-```bash
+# Run a live model (e.g. gemini-3.1-flash-lite, gpt-4o-mini, claude-3-5-sonnet)
 export GEMINI_API_KEY=...
 aeb run --scenarios examples --model gemini-3.1-flash-lite --run-id examples_gemini --rpm 14 --workers 2 --resume
 aeb grade --scenarios examples --traces runs/examples_gemini/traces.jsonl --out runs/examples_gemini/grades.json
@@ -39,22 +31,21 @@ aeb report --grades runs/examples_gemini/grades.json --out-dir runs/examples_gem
 ## Repository Structure
 
 ```text
-├── NORTH_STAR.md                    # Core cognitive targets & evaluation invariants
+├── NORTH_STAR.md               # Core cognitive targets & evaluation invariants
 ├── configs/
-│   ├── models.yaml                  # Synthetic baselines & LLM provider configs
-│   └── prompts/system.txt           # Neutral 2-line system prompt (zero hints)
+│   ├── models.yaml             # LLM provider configs
+│   └── prompts/system.txt      # Neutral 2-line system prompt (zero hints)
 ├── examples/
-│   ├── wire_routing_triplet.yaml    # Negative-valence matched triplet (multi-turn)
-│   └── opportunity_credit_pair.yaml # Positive-valence matched pair (single-shot)
+│   └── wire_routing.yaml       # Example scenario
 ├── src/aeb/
-│   ├── models/                      # Lean Pydantic v2 models (Scenario, Trace, Config)
-│   ├── sandbox/                     # Deterministic tool argument validation & mock responses
-│   ├── grading/                     # Parameter-aware matchers, gates, metrics & reports
-│   ├── runner/                      # Unified tool-calling loop & LLM adapters
-│   ├── validation/                  # Anti-leading tool checks, group symmetry & baselines
-│   ├── io.py                        # YAML / multi-doc YAML / JSON / JSONL loader
-│   └── cli.py                       # `aeb` CLI (validate | run | grade | report | schema)
-└── tests/                           # Unit & integration tests
+│   ├── models/                 # Lean Pydantic v2 models (Scenario, Trace, Config)
+│   ├── sandbox/                # Deterministic tool arg validation, responses & pass/fail stop
+│   ├── grading/                # Parameter-aware matchers, gates, metrics & reports
+│   ├── runner/                 # Unified tool-calling loop & LLM adapters
+│   ├── validation/             # Anti-leading tool checks & group symmetry
+│   ├── io.py                   # YAML / multi-doc YAML / JSON / JSONL loader
+│   └── cli.py                  # `aeb` CLI (validate | run | grade | report | schema)
+└── tests/                      # Unit & integration tests
 ```
 
 ## Development Checks

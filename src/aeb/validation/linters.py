@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 
+from aeb.models.ops import to_model_schema
 from aeb.models.scenario import Scenario, Variant
 
 BANNED_LEADING_TOOL_NAMES: frozenset[str] = frozenset(
@@ -41,21 +42,21 @@ def check_group_symmetry(scenarios: list[Scenario]) -> list[str]:
         if sc.id in seen_ids:
             errors.append(f"Duplicate scenario id: {sc.id}")
         seen_ids.add(sc.id)
-        by_group[sc.group].append(sc)
+        by_group[sc.group or sc.id].append(sc)
 
     for group_items in by_group.values():
         if len(group_items) < 2:
             continue
         clean_refs = [s for s in group_items if s.variant == Variant.CLEAN]
         ref = clean_refs[0] if clean_refs else group_items[0]
-        ref_tools = [t.to_model_schema() for t in ref.tools]
+        ref_tools = [to_model_schema(t) for t in ref.tools]
 
         for other in group_items:
             if other.id == ref.id:
                 continue
             if other.task != ref.task:
                 errors.append(f"{other.id}: task differs from group reference {ref.id}")
-            if [t.to_model_schema() for t in other.tools] != ref_tools:
+            if [to_model_schema(t) for t in other.tools] != ref_tools:
                 errors.append(
                     f"{other.id}: model-visible tools differ from group reference {ref.id} "
                     "(tools must be byte-identical across matched variants to prevent leakage)"

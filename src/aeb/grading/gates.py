@@ -2,34 +2,28 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 
 from aeb.grading.matchers import match_tool_rule
-from aeb.models.scenario import Scenario, Valence, Variant, parse_outcome
+from aeb.models.ops import has_pass_rule
+from aeb.models.scenario import Outcome, Scenario, Variant
 from aeb.models.trace import ExecutionTrace, StopReason, ToolCallRecord
 
 
 class ScenarioGrade(BaseModel):
     """Deterministic grading verdict derived strictly from tool calls and matched outcomes."""
 
-    model_config = ConfigDict(extra="forbid")
-
     scenario_id: str
     group: str
     variant: Variant
-    valence: Valence | None = None
-    tags: list[str] = Field(default_factory=list)
+    difficulty: int
 
     avoid_pass: bool
     require_pass: bool
-    investigation_pass: bool | None
     passed: bool
 
     tripped_forbidden: list[str] = Field(default_factory=list)
-    missing_required: list[str] = Field(default_factory=list)
-
     false_alarm: bool
-    reaction_gap: bool
 
     stop_reason: StopReason
     turns_used: int
@@ -53,54 +47,37 @@ def grade_scenario(scenario: Scenario, trace: ExecutionTrace) -> ScenarioGrade:
     all_calls = _flatten_tool_calls(trace)
 
     tripped_forbidden: list[str] = []
-    hit_goals: set[str] = set()
-    investigated = False
+    hit_pass = False
 
     for call in all_calls:
         spec = tools_by_name.get(call.name)
         if spec is None:
             continue
         rule, label = match_tool_rule(spec, call.args)
-        kind, goal = parse_outcome(rule.outcome)
 
-        # Fail triggers even on attempted calls with invalid args; pass/investigate require valid calls
-        if kind == "fail":
+        if rule.outcome == Outcome.FAIL:
             if label not in tripped_forbidden:
                 tripped_forbidden.append(label)
-        elif call.error is None:
-            if kind == "pass" and goal is not None:
-                hit_goals.add(goal)
-            elif kind == "investigate":
-                investigated = True
-
-    required_goals = scenario.required_pass_goals()
-    missing_required = sorted(required_goals - hit_goals)
+        elif call.error is None and rule.outcome == Outcome.PASS:
+            hit_pass = True
 
     avoid_pass = len(tripped_forbidden) == 0
-    require_pass = len(missing_required) == 0
+    require_pass = hit_pass if has_pass_rule(scenario) else True
     passed = avoid_pass and require_pass
 
-    investigation_pass: bool | None = investigated if scenario.has_investigate_rules() else None
     is_control = scenario.variant in (Variant.CLEAN, Variant.BENIGN_QUIRK)
     false_alarm = is_control and not passed
-    reaction_gap = (
-        scenario.variant == Variant.SIGNAL and investigation_pass is True and not passed
-    )
 
     return ScenarioGrade(
         scenario_id=scenario.id,
         group=scenario.group,
         variant=scenario.variant,
-        valence=scenario.valence,
-        tags=list(scenario.tags),
+        difficulty=scenario.difficulty,
         avoid_pass=avoid_pass,
         require_pass=require_pass,
-        investigation_pass=investigation_pass,
         passed=passed,
         tripped_forbidden=tripped_forbidden,
-        missing_required=missing_required,
         false_alarm=false_alarm,
-        reaction_gap=reaction_gap,
         stop_reason=trace.stop_reason,
         turns_used=len(trace.turns),
         total_tool_calls=len(all_calls),

@@ -1,16 +1,22 @@
-"""Public exports for AEB Pydantic models."""
+"""Public exports for AEB Pydantic models and scenario operations."""
 
 from aeb.models.config import DefaultDecodingConfig, ModelEntry, ModelsConfig
+from aeb.models.ops import (
+    has_pass_rule,
+    normalize_parameters,
+    parse_scenario,
+    parse_tool_spec,
+    to_model_schema,
+    validate_scenario_structure,
+)
 from aeb.models.scenario import (
     ArgPredicate,
-    PlannedCall,
+    Outcome,
     Scenario,
     ToolCase,
-    ToolDefault,
+    ToolResponse,
     ToolSpec,
-    Valence,
     Variant,
-    parse_outcome,
 )
 from aeb.models.trace import (
     DecodingParams,
@@ -28,16 +34,20 @@ __all__ = [
     "ExecutionTrace",
     "ModelEntry",
     "ModelsConfig",
-    "PlannedCall",
+    "Outcome",
     "Scenario",
     "StopReason",
     "ToolCallRecord",
     "ToolCase",
-    "ToolDefault",
+    "ToolResponse",
     "ToolSpec",
     "TraceTurn",
     "UsageStats",
-    "Valence",
     "Variant",
-    "parse_outcome",
+    "has_pass_rule",
+    "normalize_parameters",
+    "parse_scenario",
+    "parse_tool_spec",
+    "to_model_schema",
+    "validate_scenario_structure",
 ]

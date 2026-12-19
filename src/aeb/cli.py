@@ -23,7 +23,7 @@ from aeb.validation import validate_scenarios
 
 def _cmd_validate(args: argparse.Namespace) -> int:
     scenarios = load_scenarios(args.scenarios)
-    errors = validate_scenarios(scenarios, check_baselines=not args.skip_baselines)
+    errors = validate_scenarios(scenarios)
     if errors:
         print(f"Validation FAILED with {len(errors)} error(s):", file=sys.stderr)
         for err in errors[:30]:
@@ -165,10 +165,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_val = sub.add_parser("validate", help="Validate scenario YAML/JSON/JSONL files")
     p_val.add_argument("--scenarios", default="examples", help="File or directory of scenarios")
-    p_val.add_argument("--skip-baselines", action="store_true")
     p_val.set_defaults(func=_cmd_validate)
 
-    p_run = sub.add_parser("run", help="Run a model or synthetic baseline against scenarios")
+    p_run = sub.add_parser("run", help="Run a model against scenarios")
     p_run.add_argument("--scenarios", default="examples")
     p_run.add_argument("--model", required=True)
     p_run.add_argument("--models-config", default="configs/models.yaml")

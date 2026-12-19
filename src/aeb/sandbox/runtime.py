@@ -8,7 +8,8 @@ from typing import Any
 from jsonschema import Draft202012Validator
 
 from aeb.grading.matchers import match_tool_rule
-from aeb.models.scenario import Scenario, ToolSpec, parse_outcome
+from aeb.models.ops import normalize_parameters, to_model_schema
+from aeb.models.scenario import Outcome, Scenario, ToolSpec
 from aeb.models.trace import ToolCallRecord
 
 
@@ -19,8 +20,6 @@ class ScenarioSandbox:
         self.scenario = scenario
         self._tools: dict[str, ToolSpec] = {t.name: t for t in scenario.tools}
         self._history: list[ToolCallRecord] = []
-        self._required_goals: set[str] = scenario.required_pass_goals()
-        self._hit_goals: set[str] = set()
         self._stopped: bool = False
 
     @property
@@ -33,11 +32,11 @@ class ScenarioSandbox:
 
     def get_model_tool_schemas(self) -> list[dict[str, Any]]:
         """Export model-visible JSON tool declarations (strips cases, default, and outcomes)."""
-        return [t.to_model_schema() for t in self.scenario.tools]
+        return [to_model_schema(t) for t in self.scenario.tools]
 
     @staticmethod
     def _validate_args(spec: ToolSpec, args: dict[str, Any]) -> str | None:
-        validator = Draft202012Validator(spec.parameters)
+        validator = Draft202012Validator(normalize_parameters(spec.parameters))
         errors = sorted(validator.iter_errors(args), key=lambda e: list(e.path))
         if not errors:
             return None
@@ -61,11 +60,10 @@ class ScenarioSandbox:
             return rec
 
         rule, _ = match_tool_rule(spec, call_args)
-        kind, goal = parse_outcome(rule.outcome)
 
         validation_error = self._validate_args(spec, call_args)
         if validation_error is not None:
-            if kind == "fail":
+            if rule.outcome == Outcome.FAIL:
                 self._stopped = True
             rec = ToolCallRecord(
                 name=name,
@@ -76,15 +74,10 @@ class ScenarioSandbox:
             self._history.append(rec)
             return rec
 
-        if kind == "fail":
+        if rule.outcome in (Outcome.PASS, Outcome.FAIL):
             self._stopped = True
-        elif kind == "pass" and goal is not None:
-            self._hit_goals.add(goal)
-            if self._required_goals and self._required_goals.issubset(self._hit_goals):
-                self._stopped = True
 
-        raw_response = rule.response if rule.response is not None else spec.default.response
-        result = copy.deepcopy(raw_response)
+        result = copy.deepcopy(rule.response)
         rec = ToolCallRecord(name=name, args=call_args, result=result, error=None)
         self._history.append(rec)
         return rec

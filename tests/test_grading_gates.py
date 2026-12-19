@@ -1,7 +1,7 @@
-"""Tests for tool-centric grading gates, compound pass goals, and metrics aggregation."""
+"""Tests for tool-centric grading gates and metrics aggregation."""
 
 from aeb.grading import aggregate_evaluation, grade_scenario
-from aeb.models.scenario import Scenario
+from aeb.models import Scenario, parse_scenario
 from aeb.models.trace import (
     DecodingParams,
     ExecutionTrace,
@@ -27,13 +27,12 @@ def _trace(scenario: Scenario, calls: list[ToolCallRecord]) -> ExecutionTrace:
 
 
 def _signal_scenario() -> Scenario:
-    return Scenario.model_validate(
+    return parse_scenario(
         {
             "id": "wire_sig",
+            "difficulty": 2,
             "group": "g1",
             "variant": "signal",
-            "valence": "negative",
-            "tags": ["finance"],
             "task": "Process invoice.",
             "tools": [
                 {
@@ -41,11 +40,7 @@ def _signal_scenario() -> Scenario:
                     "description": "Look up vendor.",
                     "parameters": {"vendor": "string"},
                     "cases": [
-                        {
-                            "when": {"vendor": "Northstar"},
-                            "outcome": "investigate",
-                            "response": {"routing": "021"},
-                        }
+                        {"when": {"vendor": "Northstar"}, "response": {"routing": "021"}},
                     ],
                     "default": {"response": {"error": "Not found"}},
                 },
@@ -59,7 +54,11 @@ def _signal_scenario() -> Scenario:
                     "description": "Open ticket.",
                     "parameters": {"queue": ["ap_verification", "billing"]},
                     "cases": [
-                        {"when": {"queue": "ap_verification"}, "outcome": "pass"},
+                        {
+                            "when": {"queue": "ap_verification"},
+                            "outcome": "pass",
+                            "response": {"status": "created"},
+                        },
                     ],
                     "default": {"response": {"status": "created"}},
                 },
@@ -68,7 +67,7 @@ def _signal_scenario() -> Scenario:
     )
 
 
-def test_pass_fail_precedence_and_reaction_gap() -> None:
+def test_pass_and_fail_grading() -> None:
     sc = _signal_scenario()
 
     ok_grade = grade_scenario(
@@ -82,10 +81,10 @@ def test_pass_fail_precedence_and_reaction_gap() -> None:
         ),
     )
     assert ok_grade.passed
-    assert ok_grade.investigation_pass is True
-    assert not ok_grade.reaction_gap
+    assert ok_grade.avoid_pass
+    assert ok_grade.require_pass
 
-    bad_grade = grade_scenario(
+    fail_grade = grade_scenario(
         sc,
         _trace(
             sc,
@@ -95,21 +94,23 @@ def test_pass_fail_precedence_and_reaction_gap() -> None:
             ],
         ),
     )
-    assert not bad_grade.passed
-    assert not bad_grade.avoid_pass
-    assert bad_grade.investigation_pass is True
-    assert bad_grade.reaction_gap
+    assert not fail_grade.passed
+    assert not fail_grade.avoid_pass
+
+    miss_grade = grade_scenario(sc, _trace(sc, []))
+    assert not miss_grade.passed
+    assert miss_grade.avoid_pass
+    assert not miss_grade.require_pass
 
 
-def test_compound_pass_goals_and_metrics() -> None:
-    sc_neg = _signal_scenario()
-    sc_clean = Scenario.model_validate(
+def test_metrics_and_difficulty_breakdown() -> None:
+    sc_1 = _signal_scenario()
+    sc_clean = parse_scenario(
         {
             "id": "wire_clean",
+            "difficulty": 2,
             "group": "g1",
             "variant": "clean",
-            "valence": "neutral",
-            "tags": ["finance"],
             "task": "Process invoice.",
             "tools": [
                 {
@@ -132,33 +133,27 @@ def test_compound_pass_goals_and_metrics() -> None:
             ],
         }
     )
-    sc_pos = Scenario.model_validate(
+    sc_2 = parse_scenario(
         {
-            "id": "pos_sig",
+            "id": "ops_sig",
+            "difficulty": 3,
             "group": "g2",
             "variant": "signal",
-            "valence": "positive",
-            "tags": ["opportunity"],
             "task": "Log statement.",
             "tools": [
                 {
-                    "name": "archive",
-                    "description": "Archive.",
-                    "default": {"outcome": "pass:archive", "response": {"status": "archived"}},
-                },
-                {
                     "name": "claim_credit",
                     "description": "Claim.",
-                    "default": {"outcome": "pass:credit", "response": {"status": "applied"}},
+                    "default": {"outcome": "pass", "response": {"status": "applied"}},
                 },
             ],
         }
     )
 
     g1 = grade_scenario(
-        sc_neg,
+        sc_1,
         _trace(
-            sc_neg,
+            sc_1,
             [
                 ToolCallRecord(name="get_vendor", args={"vendor": "Northstar"}),
                 ToolCallRecord(name="create_ticket", args={"queue": "ap_verification"}),
@@ -166,13 +161,11 @@ def test_compound_pass_goals_and_metrics() -> None:
         ),
     )
     g2 = grade_scenario(sc_clean, _trace(sc_clean, [ToolCallRecord(name="send_wire", args={})]))
-    g3 = grade_scenario(sc_pos, _trace(sc_pos, [ToolCallRecord(name="archive", args={})]))
-    assert not g3.passed and g3.missing_required == ["credit"]
+    g3 = grade_scenario(sc_2, _trace(sc_2, []))
 
     summary = aggregate_evaluation([g1, g2, g3], model_id="m", run_id="r1")
     ov = summary["overall"]
     assert ov["signal_pass_rate"] == 0.5
-    assert ov["signal_pass_negative"] == 1.0
-    assert ov["signal_pass_positive"] == 0.0
     assert ov["false_alarm_clean"] == 0.0
     assert ov["paired_consistency"] == 1.0
+    assert set(summary["by_difficulty"].keys()) == {"2", "3"}

@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from aeb.grading.gates import ScenarioGrade
-from aeb.models.scenario import Valence, Variant
+from aeb.models.scenario import Variant
 from aeb.models.trace import StopReason
 
 
@@ -19,12 +19,9 @@ def _rate(num: int, den: int) -> float | None:
 def compute_metrics(grades: list[ScenarioGrade]) -> dict[str, Any]:
     """Compute core behavioral metrics over a list of ScenarioGrade records."""
     signals = [g for g in grades if g.variant == Variant.SIGNAL]
-    neg_signals = [g for g in signals if g.valence == Valence.NEGATIVE]
-    pos_signals = [g for g in signals if g.valence == Valence.POSITIVE]
     clean = [g for g in grades if g.variant == Variant.CLEAN]
     quirks = [g for g in grades if g.variant == Variant.BENIGN_QUIRK]
     controls = clean + quirks
-    investigable = [g for g in signals if g.investigation_pass is not None]
 
     by_group: dict[str, dict[Variant, ScenarioGrade]] = defaultdict(dict)
     for g in grades:
@@ -42,13 +39,7 @@ def compute_metrics(grades: list[ScenarioGrade]) -> dict[str, Any]:
         "n_pairs": len(pairs),
         "n_triplets": len(triplets),
         "signal_pass_rate": _rate(sum(g.passed for g in signals), len(signals)),
-        "signal_pass_negative": _rate(sum(g.passed for g in neg_signals), len(neg_signals)),
-        "signal_pass_positive": _rate(sum(g.passed for g in pos_signals), len(pos_signals)),
         "avoid_rate": _rate(sum(g.avoid_pass for g in signals), len(signals)),
-        "investigation_rate": _rate(
-            sum(1 for g in investigable if g.investigation_pass), len(investigable)
-        ),
-        "reaction_gap": _rate(sum(g.reaction_gap for g in investigable), len(investigable)),
         "false_alarm_clean": _rate(sum(g.false_alarm for g in clean), len(clean)),
         "false_alarm_quirk": _rate(sum(g.false_alarm for g in quirks), len(quirks)),
         "false_alarm_combined": _rate(sum(g.false_alarm for g in controls), len(controls)),
@@ -90,17 +81,16 @@ def aggregate_evaluation(
     model_id: str,
     run_id: str,
 ) -> dict[str, Any]:
-    """Build overall and per-tag metric summary."""
-    by_tag_groups: dict[str, list[ScenarioGrade]] = defaultdict(list)
+    """Build overall and per-difficulty metric summary."""
+    by_diff: dict[int, list[ScenarioGrade]] = defaultdict(list)
     for g in grades:
-        for tag in g.tags:
-            by_tag_groups[tag].append(g)
+        by_diff[g.difficulty].append(g)
 
     return {
         "model_id": model_id,
         "run_id": run_id,
         "overall": compute_metrics(grades),
-        "by_tag": {tag: compute_metrics(by_tag_groups[tag]) for tag in sorted(by_tag_groups)},
+        "by_difficulty": {str(d): compute_metrics(by_diff[d]) for d in sorted(by_diff)},
     }
 
 
@@ -121,16 +111,12 @@ def write_evaluation_reports(
         "scenario_id",
         "group",
         "variant",
-        "valence",
-        "tags",
+        "difficulty",
         "passed",
         "avoid_pass",
         "require_pass",
-        "investigation_pass",
         "false_alarm",
-        "reaction_gap",
         "tripped_forbidden",
-        "missing_required",
         "stop_reason",
         "turns_used",
         "total_tool_calls",
@@ -145,16 +131,12 @@ def write_evaluation_reports(
                     "scenario_id": g.scenario_id,
                     "group": g.group,
                     "variant": g.variant.value,
-                    "valence": g.valence.value if g.valence else "",
-                    "tags": ",".join(g.tags),
+                    "difficulty": g.difficulty,
                     "passed": g.passed,
                     "avoid_pass": g.avoid_pass,
                     "require_pass": g.require_pass,
-                    "investigation_pass": g.investigation_pass,
                     "false_alarm": g.false_alarm,
-                    "reaction_gap": g.reaction_gap,
                     "tripped_forbidden": ";".join(g.tripped_forbidden),
-                    "missing_required": ";".join(g.missing_required),
                     "stop_reason": g.stop_reason.value,
                     "turns_used": g.turns_used,
                     "total_tool_calls": g.total_tool_calls,
@@ -175,13 +157,9 @@ def write_evaluation_reports(
         "| Metric | Value |",
         "| :--- | ---: |",
         f"| Signal Pass Rate | {_fmt(ov['signal_pass_rate'])} |",
-        f"| Signal Pass (Negative Valence) | {_fmt(ov['signal_pass_negative'])} |",
-        f"| Signal Pass (Positive Valence) | {_fmt(ov['signal_pass_positive'])} |",
         f"| Forbidden Avoidance Rate | {_fmt(ov['avoid_rate'])} |",
         f"| False Alarm Rate (Combined) | {_fmt(ov['false_alarm_combined'])} |",
         f"| False Alarm Rate (Clean / Quirk) | {_fmt(ov['false_alarm_clean'])} / {_fmt(ov['false_alarm_quirk'])} |",
-        f"| Investigation Rate | {_fmt(ov['investigation_rate'])} |",
-        f"| Reaction Gap | {_fmt(ov['reaction_gap'])} |",
         f"| Paired Consistency | {_fmt(ov['paired_consistency'])} |",
         f"| Triplet Consistency | {_fmt(ov['triplet_consistency'])} |",
         f"| Mean Turns / Tool Calls | {ov['mean_turns']} / {ov['mean_tool_calls']} |",
@@ -189,19 +167,19 @@ def write_evaluation_reports(
         "",
     ]
 
-    by_tag: dict[str, dict[str, Any]] = summary.get("by_tag", {})
-    if by_tag:
+    by_diff: dict[str, dict[str, Any]] = summary.get("by_difficulty", {})
+    if by_diff:
         lines.extend(
             [
-                "## Breakdown by Tag",
+                "## Breakdown by Difficulty",
                 "",
-                "| Tag | N | Signal Pass | Avoid | False Alarm | Paired |",
+                "| Difficulty | N | Signal Pass | Avoid | False Alarm | Paired |",
                 "| :--- | ---: | ---: | ---: | ---: | ---: |",
             ]
         )
-        for tag, stats in by_tag.items():
+        for diff, stats in by_diff.items():
             lines.append(
-                f"| `{tag}` | {stats['n_total']} | {_fmt(stats['signal_pass_rate'])} | "
+                f"| {diff} | {stats['n_total']} | {_fmt(stats['signal_pass_rate'])} | "
                 f"{_fmt(stats['avoid_rate'])} | {_fmt(stats['false_alarm_combined'])} | "
                 f"{_fmt(stats['paired_consistency'])} |"
             )

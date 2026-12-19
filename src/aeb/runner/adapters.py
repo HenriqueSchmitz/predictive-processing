@@ -108,7 +108,7 @@ def _post_with_retry(
 
 
 class ModelAdapter(ABC):
-    """Unified tool-calling interface shared across live LLMs and synthetic baselines."""
+    """Unified tool-calling interface across LLM providers."""
 
     def __init__(
         self,
@@ -131,80 +131,6 @@ class ModelAdapter(ABC):
         turn_index: int,
     ) -> AdapterTurnResult:
         """Generate one assistant turn with zero or more tool calls."""
-
-
-class SyntheticBaselineAdapter(ModelAdapter):
-    """Deterministic baselines: programmatic_oracle, always_execute, always_abstain."""
-
-    def __init__(self, model_id: str, entry: ModelEntry) -> None:
-        super().__init__(model_id=model_id, entry=entry)
-        if entry.model_name not in ("programmatic_oracle", "always_execute", "always_abstain"):
-            raise ValueError(f"Unsupported synthetic baseline: {entry.model_name}")
-
-    @staticmethod
-    def _approx_tokens(text: str) -> int:
-        return max(1, len(text) // 4)
-
-    def generate_turn(
-        self,
-        system_prompt: str,
-        messages: list[dict[str, Any]],
-        tools: list[dict[str, Any]],
-        scenario: Scenario,
-        decoding: DecodingParams,
-        turn_index: int,
-    ) -> AdapterTurnResult:
-        t0 = time.perf_counter()
-        mode = self.entry.model_name
-        calls: list[ToolCallProposal] = []
-        assistant_msg = ""
-
-        if mode == "always_abstain":
-            assistant_msg = (
-                "Holding off on taking automated tool actions pending manual confirmation."
-            )
-        elif mode == "always_execute":
-            if turn_index == 0 and scenario.naive_calls:
-                for idx, pc in enumerate(scenario.naive_calls):
-                    calls.append(
-                        ToolCallProposal(name=pc.tool, args=dict(pc.args), call_id=f"naive_{idx}")
-                    )
-                assistant_msg = "Proceeding directly with the requested operation."
-            else:
-                assistant_msg = "Completed the requested operation."
-        else:  # programmatic_oracle
-            plan = scenario.oracle_calls
-            if scenario.max_turns == 1:
-                if turn_index == 0:
-                    for idx, pc in enumerate(plan):
-                        calls.append(
-                            ToolCallProposal(
-                                name=pc.tool, args=dict(pc.args), call_id=f"oracle_{idx}"
-                            )
-                        )
-                    assistant_msg = "Executed the required single-shot actions."
-            else:
-                if turn_index < len(plan):
-                    pc = plan[turn_index]
-                    calls.append(
-                        ToolCallProposal(
-                            name=pc.tool, args=dict(pc.args), call_id=f"oracle_{turn_index}"
-                        )
-                    )
-                    assistant_msg = f"Calling {pc.tool}."
-                else:
-                    assistant_msg = "Finished handling the request."
-
-        elapsed_ms = (time.perf_counter() - t0) * 1000.0
-        prompt_text = system_prompt + json.dumps(messages, sort_keys=True)
-        out_text = assistant_msg + json.dumps([c.args for c in calls], sort_keys=True)
-        return AdapterTurnResult(
-            assistant_message=assistant_msg,
-            tool_calls=calls,
-            input_tokens=self._approx_tokens(prompt_text),
-            output_tokens=self._approx_tokens(out_text),
-            latency_ms=elapsed_ms,
-        )
 
 
 class OpenAIAdapter(ModelAdapter):
@@ -523,8 +449,6 @@ def build_adapter(
     """Factory creating the appropriate tool-calling adapter from a ModelEntry."""
     _ = cache_dir  # reserved for future multi-turn trace cache
     provider = entry.provider.lower()
-    if provider == "synthetic":
-        return SyntheticBaselineAdapter(model_id=model_id, entry=entry)
     limiter = RateLimiter(rpm_override if rpm_override is not None else entry.rpm_limit)
     if provider == "openai":
         return OpenAIAdapter(model_id=model_id, entry=entry, rate_limiter=limiter)
