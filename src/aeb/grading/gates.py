@@ -70,7 +70,7 @@ def grade_scenario(scenario: Scenario, trace: ExecutionTrace) -> ScenarioGrade:
 
     return ScenarioGrade(
         scenario_id=scenario.id,
-        group=scenario.group,
+        group=scenario.group or scenario.id,
         variant=scenario.variant,
         difficulty=scenario.difficulty,
         avoid_pass=avoid_pass,

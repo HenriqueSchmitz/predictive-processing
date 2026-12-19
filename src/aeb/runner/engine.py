@@ -51,7 +51,6 @@ def run_scenario(
                 system_prompt=frozen_prompt.content,
                 messages=messages,
                 tools=tool_schemas,
-                scenario=scenario,
                 decoding=dec,
                 turn_index=turn_index,
             )
@@ -126,7 +125,7 @@ def run_scenario(
 
     return ExecutionTrace(
         scenario_id=scenario.id,
-        group=scenario.group,
+        group=scenario.group or scenario.id,
         model_id=adapter.model_id,
         run_id=run_id,
         timestamp_utc=datetime.now(UTC).isoformat().replace("+00:00", "Z"),

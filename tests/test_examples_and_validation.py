@@ -6,7 +6,7 @@ from typing import Any
 
 from aeb.cli import main as cli_main
 from aeb.io import load_scenarios, save_scenarios_jsonl
-from aeb.models import Scenario, parse_scenario
+from aeb.models import parse_scenario
 from aeb.models.config import ModelEntry
 from aeb.models.trace import DecodingParams, StopReason
 from aeb.runner import AdapterTurnResult, ModelAdapter, ToolCallProposal, run_scenario
@@ -28,11 +28,10 @@ class _ScriptedAdapter(ModelAdapter):
         system_prompt: str,
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]],
-        scenario: Scenario,
         decoding: DecodingParams,
         turn_index: int,
     ) -> AdapterTurnResult:
-        _ = (system_prompt, messages, tools, scenario, decoding)
+        _ = (system_prompt, messages, tools, decoding)
         calls = self._turns[turn_index] if turn_index < len(self._turns) else []
         return AdapterTurnResult(
             assistant_message="done" if not calls else "calling tool",

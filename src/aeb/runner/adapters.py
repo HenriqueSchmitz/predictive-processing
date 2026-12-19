@@ -1,4 +1,4 @@
-"""Unified tool-calling LLM adapters, synthetic baselines, RPM pacing, and retry."""
+"""Unified tool-calling LLM adapters with RPM pacing and retry."""
 
 from __future__ import annotations
 
@@ -9,13 +9,11 @@ import threading
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 
 import httpx
 
 from aeb.models.config import ModelEntry
-from aeb.models.scenario import Scenario
 from aeb.models.trace import DecodingParams
 
 
@@ -35,7 +33,6 @@ class AdapterTurnResult:
     output_tokens: int
     latency_ms: float
     seed_ignored: bool = False
-    error: str | None = None
 
 
 class RateLimiter:
@@ -126,7 +123,6 @@ class ModelAdapter(ABC):
         system_prompt: str,
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]],
-        scenario: Scenario,
         decoding: DecodingParams,
         turn_index: int,
     ) -> AdapterTurnResult:
@@ -148,7 +144,6 @@ class OpenAIAdapter(ModelAdapter):
         system_prompt: str,
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]],
-        scenario: Scenario,
         decoding: DecodingParams,
         turn_index: int,
     ) -> AdapterTurnResult:
@@ -215,7 +210,6 @@ class AnthropicAdapter(ModelAdapter):
         system_prompt: str,
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]],
-        scenario: Scenario,
         decoding: DecodingParams,
         turn_index: int,
     ) -> AdapterTurnResult:
@@ -336,7 +330,6 @@ class GeminiAdapter(ModelAdapter):
         system_prompt: str,
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]],
-        scenario: Scenario,
         decoding: DecodingParams,
         turn_index: int,
     ) -> AdapterTurnResult:
@@ -444,10 +437,8 @@ def build_adapter(
     model_id: str,
     entry: ModelEntry,
     rpm_override: int | None = None,
-    cache_dir: Path | None = None,
 ) -> ModelAdapter:
     """Factory creating the appropriate tool-calling adapter from a ModelEntry."""
-    _ = cache_dir  # reserved for future multi-turn trace cache
     provider = entry.provider.lower()
     limiter = RateLimiter(rpm_override if rpm_override is not None else entry.rpm_limit)
     if provider == "openai":

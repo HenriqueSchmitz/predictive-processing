@@ -3,30 +3,24 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 
 
 class DefaultDecodingConfig(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
     temperature: float = 0.0
-    seed: int | None = 42
+    seed: Optional[int] = 42
     max_output_tokens: int = Field(default=1024, ge=1)
     max_turns: int = Field(default=8, ge=1)
 
 
 class ModelEntry(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
     provider: str
     model_name: str
-    api_key_env: str | None = None
-    base_url: str | None = None
-    context_window: int = Field(default=128000, ge=1)
-    supports_tool_calling: bool = True
+    api_key_env: Optional[str] = None
+    base_url: Optional[str] = None
     supports_seed: bool = True
     rpm_limit: int = Field(default=60, ge=1)
     input_cost_per_1m_usd: float = Field(default=0.0, ge=0.0)
@@ -34,8 +28,6 @@ class ModelEntry(BaseModel):
 
 
 class ModelsConfig(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
     default_decoding: DefaultDecodingConfig = Field(default_factory=DefaultDecodingConfig)
     models: dict[str, ModelEntry]
 

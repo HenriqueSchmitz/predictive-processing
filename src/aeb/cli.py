@@ -131,11 +131,14 @@ def _cmd_grade(args: argparse.Namespace) -> int:
     out_path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
     ov = summary["overall"]
-    fmt = lambda v: "N/A" if v is None else f"{v:.3f}"  # noqa: E731
+
+    def _fmt(v: float | None) -> str:
+        return "N/A" if v is None else f"{v:.3f}"
+
     print(
         f"Graded {ov['n_total']} scenarios for '{traces[0].model_id}': "
-        f"SignalPass={fmt(ov['signal_pass_rate'])}, Avoid={fmt(ov['avoid_rate'])}, "
-        f"FalseAlarm={fmt(ov['false_alarm_combined'])}, Paired={fmt(ov['paired_consistency'])}"
+        f"SignalPass={_fmt(ov['signal_pass_rate'])}, Avoid={_fmt(ov['avoid_rate'])}, "
+        f"FalseAlarm={_fmt(ov['false_alarm_combined'])}, Paired={_fmt(ov['paired_consistency'])}"
     )
     return 0
 
