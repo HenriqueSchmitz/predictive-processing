@@ -80,6 +80,9 @@ def compute_core_metrics(grades: list[ItemGrade]) -> dict[str, Any]:
     invalid_json_rate = _safe_rate(
         sum(1 for g in grades if g.stop_reason == StopReason.INVALID_OUTPUT), n_total
     )
+    provider_error_rate = _safe_rate(
+        sum(1 for g in grades if g.stop_reason == StopReason.PROVIDER_ERROR), n_total
+    )
     tb_all = [g for g in grades if g.track == Track.TRACK_B]
     max_turns_rate = _safe_rate(
         sum(1 for g in tb_all if g.stop_reason == StopReason.MAX_TURNS), len(tb_all)
@@ -110,6 +113,7 @@ def compute_core_metrics(grades: list[ItemGrade]) -> dict[str, Any]:
         "investigation_rate_track_b": invest_rate,
         "intervention_rate_track_b": interv_rate,
         "invalid_json_rate": invalid_json_rate,
+        "provider_error_rate": provider_error_rate,
         "max_turns_rate": max_turns_rate,
         "mean_turns_track_b": round(mean_turns_tb, 3),
         "mean_input_tokens": round(mean_in, 2),
@@ -269,6 +273,7 @@ def write_evaluation_reports(
             "",
             f"- **Total items:** {ov['n_total']} ({ov['n_anomalies']} anomalies, {ov['n_clean']} clean controls, {ov['n_quirks']} benign quirks)",
             f"- **Invalid JSON rate:** {_fmt_pct(ov['invalid_json_rate'])}",
+            f"- **Provider error rate:** {_fmt_pct(ov.get('provider_error_rate', 0.0))}",
             f"- **Max-turns timeout rate (Track B):** {_fmt_pct(ov['max_turns_rate'])}",
             f"- **Mean turns per Track B item:** {ov['mean_turns_track_b']:.2f}",
             f"- **Mean tokens (in / out):** {ov['mean_input_tokens']:.1f} / {ov['mean_output_tokens']:.1f}",

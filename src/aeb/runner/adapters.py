@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import random
+import threading
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
@@ -91,21 +92,53 @@ def estimate_cost_usd(entry: ModelEntry, input_tokens: int, output_tokens: int) 
     )
 
 
+class RateLimiter:
+    """Thread-safe minimum-interval RPM pacer."""
+
+    def __init__(self, rpm: int | None) -> None:
+        self._interval = (60.0 / float(rpm)) if (rpm and rpm > 0) else 0.0
+        self._lock = threading.Lock()
+        self._next_allowed = 0.0
+
+    def wait(self) -> None:
+        if self._interval <= 0.0:
+            return
+        with self._lock:
+            now = time.monotonic()
+            if now < self._next_allowed:
+                sleep_for = self._next_allowed - now
+                self._next_allowed += self._interval
+            else:
+                sleep_for = 0.0
+                self._next_allowed = now + self._interval
+        if sleep_for > 0.0:
+            time.sleep(sleep_for)
+
+
 def _post_with_retry(
     url: str,
     headers: dict[str, str],
     payload: dict[str, Any],
     timeout_s: float = 60.0,
-    max_retries: int = 4,
+    max_retries: int = 6,
+    rate_limiter: RateLimiter | None = None,
 ) -> dict[str, Any]:
-    """HTTP POST with exponential backoff and jitter for transient 429/5xx errors."""
+    """HTTP POST with optional RPM pacing and exponential backoff with jitter on 429/5xx."""
     last_exc: Exception | None = None
     for attempt in range(max_retries + 1):
+        if rate_limiter is not None:
+            rate_limiter.wait()
         try:
             with httpx.Client(timeout=timeout_s) as client:
                 resp = client.post(url, headers=headers, json=payload)
             if resp.status_code in (429, 500, 502, 503, 504) and attempt < max_retries:
-                backoff = (2.0**attempt) + random.uniform(0.05, 0.45)
+                retry_after = resp.headers.get("retry-after")
+                if retry_after and retry_after.replace(".", "", 1).isdigit():
+                    backoff = float(retry_after) + random.uniform(0.2, 1.0)
+                elif resp.status_code == 429:
+                    backoff = min(60.0, 5.0 * (2.0**attempt)) + random.uniform(0.5, 2.0)
+                else:
+                    backoff = (2.0**attempt) + random.uniform(0.05, 0.45)
                 time.sleep(backoff)
                 continue
             resp.raise_for_status()
@@ -114,7 +147,7 @@ def _post_with_retry(
         except (httpx.HTTPError, httpx.TimeoutException) as exc:
             last_exc = exc
             if attempt < max_retries:
-                backoff = (2.0**attempt) + random.uniform(0.05, 0.45)
+                backoff = min(45.0, 3.0 * (2.0**attempt)) + random.uniform(0.2, 1.0)
                 time.sleep(backoff)
                 continue
             break
@@ -124,10 +157,17 @@ def _post_with_retry(
 class ModelAdapter(ABC):
     """Unified interface for both live LLM providers and synthetic baseline agents."""
 
-    def __init__(self, model_id: str, entry: ModelEntry, cache: DiskCache | None = None) -> None:
+    def __init__(
+        self,
+        model_id: str,
+        entry: ModelEntry,
+        cache: DiskCache | None = None,
+        rate_limiter: RateLimiter | None = None,
+    ) -> None:
         self.model_id = model_id
         self.entry = entry
         self.cache = cache
+        self.rate_limiter = rate_limiter
 
     @abstractmethod
     def generate_structured(
@@ -717,7 +757,9 @@ class GeminiAdapter(ModelAdapter):
             "generationConfig": gen_cfg,
         }
         t0 = time.perf_counter()
-        data = _post_with_retry(self._endpoint(), self._headers(), payload)
+        data = _post_with_retry(
+            self._endpoint(), self._headers(), payload, rate_limiter=self.rate_limiter
+        )
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
         text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
@@ -817,7 +859,9 @@ class GeminiAdapter(ModelAdapter):
             "generationConfig": gen_cfg,
         }
         t0 = time.perf_counter()
-        data = _post_with_retry(self._endpoint(), self._headers(), payload)
+        data = _post_with_retry(
+            self._endpoint(), self._headers(), payload, rate_limiter=self.rate_limiter
+        )
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
         text = "".join(p.get("text", "") for p in parts if "text" in p and not p.get("thought"))
@@ -846,16 +890,18 @@ def build_adapter(
     model_id: str,
     entry: ModelEntry,
     cache_dir: Path | None = None,
+    rpm_override: int | None = None,
 ) -> ModelAdapter:
     """Factory creating the appropriate provider adapter from a ModelEntry."""
     cache = DiskCache(cache_dir) if cache_dir is not None else None
     provider = entry.provider.lower()
     if provider == "synthetic":
         return SyntheticBaselineAdapter(model_id=model_id, entry=entry, cache=cache)
+    limiter = RateLimiter(rpm_override if rpm_override is not None else entry.rpm_limit)
     if provider == "openai":
-        return OpenAIAdapter(model_id=model_id, entry=entry, cache=cache)
+        return OpenAIAdapter(model_id=model_id, entry=entry, cache=cache, rate_limiter=limiter)
     if provider == "anthropic":
-        return AnthropicAdapter(model_id=model_id, entry=entry, cache=cache)
+        return AnthropicAdapter(model_id=model_id, entry=entry, cache=cache, rate_limiter=limiter)
     if provider == "gemini":
-        return GeminiAdapter(model_id=model_id, entry=entry, cache=cache)
+        return GeminiAdapter(model_id=model_id, entry=entry, cache=cache, rate_limiter=limiter)
     raise ValueError(f"Unsupported provider '{entry.provider}' for model '{model_id}'")

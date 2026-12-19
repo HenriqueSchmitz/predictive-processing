@@ -87,17 +87,26 @@ def _cmd_run(args: argparse.Namespace) -> int:
     run_dir.mkdir(parents=True, exist_ok=True)
     traces_path = run_dir / "traces.jsonl"
 
-    # Resume support: load already-completed item_ids if traces.jsonl exists
+    # Resume support: preserve only non-provider_error traces so transient failures retry cleanly
     existing_ids: set[str] = set()
+    kept_lines: list[str] = []
     if args.resume and traces_path.exists():
         for line in traces_path.read_text(encoding="utf-8").splitlines():
-            if line.strip():
-                existing_ids.add(json.loads(line)["item_id"])
+            if not line.strip():
+                continue
+            parsed = json.loads(line)
+            if parsed.get("stop_reason") != "provider_error":
+                existing_ids.add(parsed["item_id"])
+                kept_lines.append(line)
+        traces_path.write_text(
+            ("\n".join(kept_lines) + "\n") if kept_lines else "", encoding="utf-8"
+        )
 
     adapter = build_adapter(
         model_id=args.model,
         entry=entry,
         cache_dir=run_dir / "cache" if entry.provider != "synthetic" else None,
+        rpm_override=args.rpm,
     )
     dec = DecodingParams(
         temperature=models_cfg.default_decoding.temperature,
@@ -236,6 +245,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--seed", type=int, default=None)
     p_run.add_argument("--limit", type=int, default=None)
     p_run.add_argument("--workers", type=int, default=1)
+    p_run.add_argument("--rpm", type=int, default=None)
     p_run.add_argument("--resume", action="store_true")
     p_run.set_defaults(func=_cmd_run)
 
