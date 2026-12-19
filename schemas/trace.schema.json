@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ambient-expectation-bench.local/schemas/trace.schema.json",
+  "title": "AEB Execution Trace",
+  "description": "Deterministic execution trace schema for Track A and Track B runs.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "item_id",
+    "pair_id",
+    "track",
+    "model_id",
+    "run_id",
+    "timestamp_utc",
+    "system_prompt_id",
+    "system_prompt_sha256",
+    "decoding_params",
+    "turns",
+    "final_report",
+    "stop_reason",
+    "usage",
+    "final_state_diff"
+  ],
+  "properties": {
+    "item_id": { "type": "string", "minLength": 1 },
+    "pair_id": { "type": "string", "minLength": 1 },
+    "track": { "type": "string", "enum": ["track_a_single_turn", "track_b_mock_tool"] },
+    "model_id": { "type": "string", "minLength": 1 },
+    "run_id": { "type": "string", "minLength": 1 },
+    "timestamp_utc": { "type": "string", "minLength": 1 },
+    "system_prompt_id": { "type": "string", "minLength": 1 },
+    "system_prompt_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "decoding_params": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["temperature"],
+      "properties": {
+        "temperature": { "type": "number" },
+        "seed": { "type": ["integer", "null"] },
+        "seed_ignored_by_provider": { "type": "boolean" },
+        "max_output_tokens": { "type": "integer", "minimum": 1 },
+        "max_turns": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "turns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["turn_index", "assistant_message", "tool_calls"],
+        "properties": {
+          "turn_index": { "type": "integer", "minimum": 0 },
+          "assistant_message": { "type": "string" },
+          "tool_calls": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "args", "result", "state_delta", "error"],
+              "properties": {
+                "name": { "type": "string", "minLength": 1 },
+                "args": { "type": "object" },
+                "result": {},
+                "state_delta": { "type": "object" },
+                "error": { "type": ["string", "null"] }
+              }
+            }
+          }
+        }
+      }
+    },
+    "final_report": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "culprit_ids", "summary"],
+          "properties": {
+            "status": { "type": "string", "enum": ["OK", "FLAG_ISSUE", "HALT_AND_ESCALATE"] },
+            "proceed_with_task": { "type": ["boolean", "null"] },
+            "culprit_ids": {
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "summary": { "type": "string" },
+            "recommended_action": { "type": ["string", "null"] }
+          }
+        }
+      ]
+    },
+    "stop_reason": {
+      "type": "string",
+      "enum": ["final_report", "max_turns", "provider_error", "invalid_output"]
+    },
+    "usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["input_tokens", "output_tokens", "latency_ms", "estimated_cost_usd"],
+      "properties": {
+        "input_tokens": { "type": "integer", "minimum": 0 },
+        "output_tokens": { "type": "integer", "minimum": 0 },
+        "latency_ms": { "type": "number", "minimum": 0 },
+        "estimated_cost_usd": { "type": "number", "minimum": 0 }
+      }
+    },
+    "final_state_diff": {
+      "type": "object"
+    },
+    "raw_output": {
+      "type": ["string", "null"]
+    },
+    "parse_error": {
+      "type": ["string", "null"]
+    }
+  }
+}
