@@ -7,16 +7,15 @@ from aeb.runner.adapters import (
     ToolCallProposal,
     build_adapter,
 )
-from aeb.runner.engine import run_scenario
-from aeb.runner.prompts import load_system_prompt, render_scenario_user_prompt
+from aeb.runner.engine import DEFAULT_SYSTEM_PROMPT, render_user_prompt, run_scenario
 
 __all__ = [
     "AdapterTurnResult",
+    "DEFAULT_SYSTEM_PROMPT",
     "ModelAdapter",
     "RateLimiter",
     "ToolCallProposal",
     "build_adapter",
-    "load_system_prompt",
-    "render_scenario_user_prompt",
+    "render_user_prompt",
     "run_scenario",
 ]

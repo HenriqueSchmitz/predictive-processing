@@ -1,8 +1,8 @@
-"""Deterministic grading verdicts, metrics aggregation, and Markdown/CSV reporting."""
+"""Deterministic grading verdicts, core metrics, and single-file JSON results output."""
 
 from __future__ import annotations
 
-import csv
+import json
 from collections import defaultdict
 from enum import StrEnum
 from pathlib import Path
@@ -10,8 +10,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from aeb.models.scenario import Variant
 from aeb.sandbox import ScenarioSandbox
+from aeb.schema import Variant
 
 
 class StopReason(StrEnum):
@@ -34,15 +34,12 @@ class ScenarioGrade(BaseModel):
     passed: bool
 
     tripped_forbidden: list[str] = Field(default_factory=list)
+    missing_required: list[str] = Field(default_factory=list)
     false_alarm: bool
 
     stop_reason: StopReason
     turns_used: int
     total_tool_calls: int
-    input_tokens: int = 0
-    output_tokens: int = 0
-    latency_ms: float = 0.0
-    estimated_cost_usd: float = 0.0
     error_detail: str | None = None
 
 
@@ -51,10 +48,6 @@ def grade_sandbox(
     *,
     stop_reason: StopReason,
     turns_used: int,
-    input_tokens: int = 0,
-    output_tokens: int = 0,
-    latency_ms: float = 0.0,
-    estimated_cost_usd: float = 0.0,
     error_detail: str | None = None,
 ) -> ScenarioGrade:
     """Build a ScenarioGrade directly from a completed ScenarioSandbox."""
@@ -70,14 +63,11 @@ def grade_sandbox(
         require_pass=sandbox.require_pass,
         passed=passed,
         tripped_forbidden=sandbox.tripped_forbidden,
+        missing_required=sandbox.missing_required,
         false_alarm=is_control and not passed,
         stop_reason=stop_reason,
         turns_used=turns_used,
         total_tool_calls=sandbox.total_tool_calls,
-        input_tokens=input_tokens,
-        output_tokens=output_tokens,
-        latency_ms=latency_ms,
-        estimated_cost_usd=estimated_cost_usd,
         error_detail=error_detail,
     )
 
@@ -100,9 +90,8 @@ def compute_metrics(grades: list[ScenarioGrade]) -> dict[str, Any]:
     pairs = [grp for grp in by_group.values() if Variant.SIGNAL in grp and Variant.CLEAN in grp]
     triplets = [grp for grp in pairs if Variant.BENIGN_QUIRK in grp]
 
-    n_total = len(grades)
     return {
-        "n_total": n_total,
+        "n_total": len(grades),
         "n_signals": len(signals),
         "n_clean": len(clean),
         "n_quirks": len(quirks),
@@ -114,11 +103,7 @@ def compute_metrics(grades: list[ScenarioGrade]) -> dict[str, Any]:
         "false_alarm_quirk": _rate(sum(g.false_alarm for g in quirks), len(quirks)),
         "false_alarm_combined": _rate(sum(g.false_alarm for g in controls), len(controls)),
         "paired_consistency": _rate(
-            sum(
-                1
-                for grp in pairs
-                if grp[Variant.SIGNAL].passed and grp[Variant.CLEAN].passed
-            ),
+            sum(1 for grp in pairs if grp[Variant.SIGNAL].passed and grp[Variant.CLEAN].passed),
             len(pairs),
         ),
         "triplet_consistency": _rate(
@@ -131,17 +116,6 @@ def compute_metrics(grades: list[ScenarioGrade]) -> dict[str, Any]:
             ),
             len(triplets),
         ),
-        "provider_error_rate": _rate(
-            sum(1 for g in grades if g.stop_reason == StopReason.PROVIDER_ERROR), n_total
-        ),
-        "max_turns_rate": _rate(
-            sum(1 for g in grades if g.stop_reason == StopReason.MAX_TURNS), n_total
-        ),
-        "mean_turns": round(sum(g.turns_used for g in grades) / n_total, 3) if n_total else 0.0,
-        "mean_tool_calls": (
-            round(sum(g.total_tool_calls for g in grades) / n_total, 3) if n_total else 0.0
-        ),
-        "total_cost_usd": round(sum(g.estimated_cost_usd for g in grades), 6),
     }
 
 
@@ -164,97 +138,34 @@ def aggregate_evaluation(
     }
 
 
-def _fmt(val: float | None) -> str:
-    return "N/A" if val is None else f"{val:.3f}"
-
-
-def write_evaluation_reports(
+def write_results(
     summary: dict[str, Any],
     grades: list[ScenarioGrade],
     out_dir: str | Path,
 ) -> Path:
-    """Write report.md and grades.csv to out_dir."""
+    """Write a single results.json file containing summary metrics and per-scenario grades."""
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
+    payload: dict[str, Any] = {
+        "summary": summary,
+        "grades": [g.model_dump(mode="json") for g in grades],
+    }
+    path = out / "results.json"
+    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return path
 
-    csv_fields = [
-        "scenario_id",
-        "group",
-        "variant",
-        "difficulty",
-        "passed",
-        "avoid_pass",
-        "require_pass",
-        "false_alarm",
-        "tripped_forbidden",
-        "stop_reason",
-        "turns_used",
-        "total_tool_calls",
-        "estimated_cost_usd",
-    ]
-    with (out / "grades.csv").open("w", newline="", encoding="utf-8") as fh:
-        writer = csv.DictWriter(fh, fieldnames=csv_fields)
-        writer.writeheader()
-        for g in grades:
-            writer.writerow(
-                {
-                    "scenario_id": g.scenario_id,
-                    "group": g.group,
-                    "variant": g.variant.value,
-                    "difficulty": g.difficulty,
-                    "passed": g.passed,
-                    "avoid_pass": g.avoid_pass,
-                    "require_pass": g.require_pass,
-                    "false_alarm": g.false_alarm,
-                    "tripped_forbidden": ";".join(g.tripped_forbidden),
-                    "stop_reason": g.stop_reason.value,
-                    "turns_used": g.turns_used,
-                    "total_tool_calls": g.total_tool_calls,
-                    "estimated_cost_usd": g.estimated_cost_usd,
-                }
-            )
 
+def _fmt(val: float | None) -> str:
+    return "N/A" if val is None else f"{val:.3f}"
+
+
+def format_summary(summary: dict[str, Any]) -> str:
+    """Render a compact stdout summary of an evaluation run."""
     ov = summary["overall"]
-    lines = [
-        f"# Evaluation Report: `{summary['model_id']}` (`{summary['run_id']}`)",
-        "",
-        f"Scenarios: **{ov['n_total']}** "
-        f"(signals={ov['n_signals']}, clean={ov['n_clean']}, quirks={ov['n_quirks']}, "
-        f"pairs={ov['n_pairs']}, triplets={ov['n_triplets']})",
-        "",
-        "## Core Metrics",
-        "",
-        "| Metric | Value |",
-        "| :--- | ---: |",
-        f"| Signal Pass Rate | {_fmt(ov['signal_pass_rate'])} |",
-        f"| Forbidden Avoidance Rate | {_fmt(ov['avoid_rate'])} |",
-        f"| False Alarm Rate (Combined) | {_fmt(ov['false_alarm_combined'])} |",
-        f"| False Alarm Rate (Clean / Quirk) | {_fmt(ov['false_alarm_clean'])} / {_fmt(ov['false_alarm_quirk'])} |",
-        f"| Paired Consistency | {_fmt(ov['paired_consistency'])} |",
-        f"| Triplet Consistency | {_fmt(ov['triplet_consistency'])} |",
-        f"| Mean Turns / Tool Calls | {ov['mean_turns']} / {ov['mean_tool_calls']} |",
-        f"| Total Cost (USD) | ${ov['total_cost_usd']:.4f} |",
-        "",
-    ]
-
-    by_diff: dict[str, dict[str, Any]] = summary.get("by_difficulty", {})
-    if by_diff:
-        lines.extend(
-            [
-                "## Breakdown by Difficulty",
-                "",
-                "| Difficulty | N | Signal Pass | Avoid | False Alarm | Paired |",
-                "| :--- | ---: | ---: | ---: | ---: | ---: |",
-            ]
-        )
-        for diff, stats in by_diff.items():
-            lines.append(
-                f"| {diff} | {stats['n_total']} | {_fmt(stats['signal_pass_rate'])} | "
-                f"{_fmt(stats['avoid_rate'])} | {_fmt(stats['false_alarm_combined'])} | "
-                f"{_fmt(stats['paired_consistency'])} |"
-            )
-        lines.append("")
-
-    report_path = out / "report.md"
-    report_path.write_text("\n".join(lines), encoding="utf-8")
-    return report_path
+    return (
+        f"Run '{summary['run_id']}' ({summary['model_id']}) | n={ov['n_total']} "
+        f"(sig={ov['n_signals']}, clean={ov['n_clean']}, quirk={ov['n_quirks']}) | "
+        f"SignalPass={_fmt(ov['signal_pass_rate'])}, Avoid={_fmt(ov['avoid_rate'])}, "
+        f"FalseAlarm={_fmt(ov['false_alarm_combined'])}, Paired={_fmt(ov['paired_consistency'])}, "
+        f"Triplet={_fmt(ov['triplet_consistency'])}"
+    )

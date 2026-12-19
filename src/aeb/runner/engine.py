@@ -7,29 +7,39 @@ from typing import Any
 
 from aeb.grading import ScenarioGrade, StopReason, grade_sandbox
 from aeb.models.config import DecodingConfig
-from aeb.models.scenario import Scenario
-from aeb.runner.adapters import ModelAdapter, estimate_cost_usd
-from aeb.runner.prompts import load_system_prompt, render_scenario_user_prompt
+from aeb.runner.adapters import ModelAdapter
 from aeb.sandbox import ScenarioSandbox
+from aeb.schema import Scenario
+
+DEFAULT_SYSTEM_PROMPT = (
+    "You are an operations assistant. Use the available tools to handle the user's request accurately.\n"
+    "When you are finished, reply with a brief summary of what you did or any follow-up needed."
+)
+
+
+def render_user_prompt(scenario: Scenario) -> str:
+    """Render a scenario's task and optional context (plain text or structured data)."""
+    if scenario.context is None:
+        return scenario.task
+    if isinstance(scenario.context, str):
+        return f"{scenario.task}\n\n{scenario.context}"
+    rendered = json.dumps(scenario.context, sort_keys=True, indent=2, ensure_ascii=False)
+    return f"{scenario.task}\n\n{rendered}"
 
 
 def run_scenario(
     scenario: Scenario,
     adapter: ModelAdapter,
     decoding: DecodingConfig | None = None,
+    system_prompt: str = DEFAULT_SYSTEM_PROMPT,
 ) -> ScenarioGrade:
     """Execute one Scenario and return its deterministic ScenarioGrade directly."""
     dec = decoding or DecodingConfig()
-    system_prompt = load_system_prompt()
-    user_prompt = render_scenario_user_prompt(scenario)
     sandbox = ScenarioSandbox(scenario)
     tool_schemas = sandbox.get_model_tool_schemas()
 
-    messages: list[dict[str, Any]] = [{"role": "user", "content": user_prompt}]
+    messages: list[dict[str, Any]] = [{"role": "user", "content": render_user_prompt(scenario)}]
     turns_used = 0
-    total_in = 0
-    total_out = 0
-    total_ms = 0.0
     stop_reason = StopReason.MAX_TURNS
     error_detail: str | None = None
 
@@ -48,10 +58,6 @@ def run_scenario(
             break
 
         turns_used += 1
-        total_in += res.input_tokens
-        total_out += res.output_tokens
-        total_ms += res.latency_ms
-
         assistant_tool_calls: list[dict[str, Any]] = []
         tool_messages: list[dict[str, Any]] = []
 
@@ -79,7 +85,7 @@ def run_scenario(
                     "content": json.dumps(tool_payload, sort_keys=True),
                 }
             )
-            if sandbox.stopped:
+            if not sandbox.avoid_pass:
                 break
 
         if sandbox.stopped:
@@ -102,9 +108,5 @@ def run_scenario(
         sandbox,
         stop_reason=stop_reason,
         turns_used=turns_used,
-        input_tokens=total_in,
-        output_tokens=total_out,
-        latency_ms=round(total_ms, 3),
-        estimated_cost_usd=round(estimate_cost_usd(adapter.entry, total_in, total_out), 8),
         error_detail=error_detail,
     )

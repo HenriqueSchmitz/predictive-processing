@@ -3,8 +3,9 @@
 from typing import Any
 
 from aeb.grading import ScenarioGrade, StopReason, aggregate_evaluation, grade_sandbox
-from aeb.models import Scenario, parse_scenario
+from aeb.loader import parse_scenario
 from aeb.sandbox import ScenarioSandbox
+from aeb.schema import Scenario
 
 
 def _grade_calls(scenario: Scenario, calls: list[tuple[str, dict[str, Any]]]) -> ScenarioGrade:

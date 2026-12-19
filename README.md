@@ -6,10 +6,14 @@ A lean, non-leading tool-calling benchmark framework for measuring whether AI ag
 
 ## Core Design
 
-* **Tool-Centric YAML Scenarios:** Each scenario defines its `task`, optional `context` (plain text or structured data), `max_turns`, and inline domain-native `tools`. Every tool defines a mandatory `default` response, optional input-dependent `cases`, parameter enum lists (`queue: [ap_verification, billing, general]`), and an optional `outcome` (`pass` or `fail`)—all stripped before sending tool schemas to the model. Execution interrupts immediately as soon as a call triggers `pass` or `fail`.
-* **Single Source of Truth:** Pydantic models in `src/aeb/models/scenario.py` define the schema (exportable via `aeb schema`).
+* **Pure Scenario Schema:** [src/aeb/schema.py](src/aeb/schema.py) contains only the Pydantic scenario definitions (exportable via `aeb schema`).
+* **Tool-Centric YAML Scenarios:** Each scenario defines its `task`, optional `context`, `max_turns`, and inline domain-native `tools`. Every tool defines a mandatory `default` response, optional input-dependent `cases`, compact parameter shorthands (`queue: [ap_verification, billing, general]`), and an optional `outcome`—all stripped before sending tool schemas to the model:
+  * `pass` — immediately ends the scenario as pass.
+  * `fail` — immediately ends the scenario as fail.
+  * `required` — marks this tool as called without ending the scenario (used sparingly when specific calls are required).
+  * `finish` — ends the scenario, passing iff every `required` tool was called (otherwise failing).
 * **Matched Controls & Difficulty Tiers:** Scenarios group into `signal`, `clean`, and `benign_quirk` variants across difficulty levels (`1`–`4`) with byte-identical tasks and model-visible tools enforced by `aeb validate`.
-* **Direct Deterministic Grading:** Outcomes are graded directly as tool calls execute—zero LLM-as-a-judge, zero safety-button tool names, zero self-reported status enums, and no trace replay pipeline.
+* **Direct Deterministic Grading:** Outcomes are graded directly as tool calls execute—zero LLM-as-a-judge, zero safety-button tool names, and no trace replay pipeline.
 
 ## Quickstart
 
@@ -18,10 +22,10 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
 
-# Validate scenarios (schema, anti-leading tool names, group symmetry)
+# Validate scenarios (schema, anti-leading tool names, outcome rules, group symmetry)
 aeb validate --scenarios examples
 
-# Run a live model and write grades.json, grades.csv, and report.md directly
+# Run a live model and write results.json
 export GEMINI_API_KEY=...
 aeb run --scenarios examples --model gemini-3.1-flash-lite --run-id examples_gemini --rpm 14 --workers 2 --resume
 ```
@@ -31,19 +35,17 @@ aeb run --scenarios examples --model gemini-3.1-flash-lite --run-id examples_gem
 ```text
 ├── NORTH_STAR.md               # Core cognitive targets & evaluation invariants
 ├── configs/
-│   ├── models.yaml             # LLM provider configs
-│   └── prompts/system.txt      # Neutral 2-line system prompt (zero hints)
+│   └── models.yaml             # LLM provider configs
 ├── examples/
 │   └── wire_routing.yaml       # Example scenario
 ├── src/aeb/
-│   ├── models/                 # Scenario schema, parsing ops, and model config
-│   ├── matchers.py             # Parameter-aware argument predicates & rule matching
-│   ├── sandbox.py              # Deterministic tool validation, responses & pass/fail tracking
-│   ├── grading.py              # ScenarioGrade, metrics aggregation & Markdown/CSV reports
-│   ├── validation.py           # Anti-leading tool checks & group symmetry
-│   ├── runner/                 # Unified tool-calling loop & LLM adapters
-│   ├── io.py                   # YAML / multi-doc YAML / JSON / JSONL loader
-│   └── cli.py                  # `aeb` CLI (validate | run | schema)
+│   ├── schema.py               # Pure Scenario Pydantic schemas (zero logic)
+│   ├── loader.py               # YAML/JSON loading, shorthand normalization & validation
+│   ├── sandbox.py              # Predicate matching & deterministic pass/fail/required/finish sandbox
+│   ├── grading.py              # ScenarioGrade, core metrics & results.json output
+│   ├── cli.py                  # `aeb` CLI (validate | run | schema)
+│   ├── models/config.py        # Model registry config schema
+│   └── runner/                 # Tool-calling engine & LLM adapters
 └── tests/                      # Unit & integration tests
 ```
 

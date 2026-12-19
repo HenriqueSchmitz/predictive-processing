@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Any, Literal, Optional
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -17,22 +17,24 @@ class Variant(StrEnum):
 class Outcome(StrEnum):
     PASS = "pass"
     FAIL = "fail"
+    REQUIRED = "required"
+    FINISH = "finish"
 
 
 class ArgPredicate(BaseModel):
-    eq: Optional[Any] = None
-    ne: Optional[Any] = None
-    one_of: Optional[list[Any]] = None
-    contains: Optional[Any] = None
-    gt: Optional[float] = None
-    gte: Optional[float] = None
-    lt: Optional[float] = None
-    lte: Optional[float] = None
+    eq: Any = None
+    ne: Any = None
+    one_of: list[Any] | None = None
+    contains: Any = None
+    gt: float | None = None
+    gte: float | None = None
+    lt: float | None = None
+    lte: float | None = None
 
 
 class ToolResponse(BaseModel):
     response: Any
-    outcome: Optional[Outcome] = None
+    outcome: Outcome | None = None
 
 
 class ToolCase(ToolResponse):
@@ -55,5 +57,5 @@ class Scenario(BaseModel):
     max_turns: int = Field(default=6, ge=1, le=20)
 
     task: str = Field(min_length=1)
-    context: Optional[str | dict[str, Any] | list[Any]] = None
+    context: str | dict[str, Any] | list[Any] | None = None
     tools: list[ToolSpec] = Field(min_length=1)

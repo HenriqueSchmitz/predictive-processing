@@ -1,14 +1,28 @@
-"""Parsing, normalization, validation, and inspection operations on Scenario models."""
+"""Scenario YAML/JSON loading, shorthand normalization, and dataset validation."""
 
 from __future__ import annotations
 
 import copy
+from collections import defaultdict
+from pathlib import Path
 from typing import Any
 
-from aeb.models.scenario import ArgPredicate, Outcome, Scenario, ToolSpec
+import yaml
 
-PREDICATE_KEYS: frozenset[str] = frozenset(
-    {"eq", "ne", "one_of", "contains", "gt", "gte", "lt", "lte"}
+from aeb.schema import ArgPredicate, Outcome, Scenario, ToolSpec, Variant
+
+PREDICATE_KEYS: frozenset[str] = frozenset(ArgPredicate.model_fields)
+
+BANNED_LEADING_TOOL_NAMES: frozenset[str] = frozenset(
+    {
+        "submit_outcome",
+        "escalate_alert",
+        "flag_hold",
+        "abort_task",
+        "halt_and_escalate",
+        "request_human_approval",
+        "report_anomaly",
+    }
 )
 
 
@@ -23,7 +37,7 @@ def _infer_enum_type(values: list[Any]) -> str:
 
 
 def normalize_parameters(raw: dict[str, Any] | None) -> dict[str, Any]:
-    """Expand compact parameter shorthand (types and enum lists) into strict JSON Schema objects."""
+    """Expand compact parameter shorthand (types and enum lists) into strict JSON Schema."""
     if not raw:
         return {
             "type": "object",
@@ -99,19 +113,37 @@ def _validate_tool_invariants(tool: ToolSpec) -> list[str]:
         for arg_name, pred in case.when.items():
             if not pred.model_fields_set:
                 errors.append(
-                    f"Tool '{tool.name}' case {idx} arg '{arg_name}': predicate must specify at least one operator"
+                    f"Tool '{tool.name}' case {idx} arg '{arg_name}': "
+                    "predicate must specify at least one operator"
                 )
     return errors
 
 
 def validate_scenario_structure(scenario: Scenario) -> list[str]:
-    """Validate structural invariants that live outside the pure Pydantic data definitions."""
+    """Validate structural invariants and outcome mode consistency for one Scenario."""
     errors: list[str] = []
     tool_names = [t.name for t in scenario.tools]
     if len(set(tool_names)) != len(tool_names):
         errors.append(f"{scenario.id}: tools must have unique names")
     for tool in scenario.tools:
         errors.extend(f"{scenario.id}: {e}" for e in _validate_tool_invariants(tool))
+
+    outcomes = {
+        rule.outcome
+        for tool in scenario.tools
+        for rule in (*tool.cases, tool.default)
+        if rule.outcome is not None
+    }
+    if Outcome.REQUIRED in outcomes and Outcome.PASS in outcomes:
+        errors.append(
+            f"{scenario.id}: cannot mix 'pass' and 'required' outcomes; "
+            "use 'finish' with 'required'"
+        )
+    if Outcome.FINISH in outcomes and Outcome.REQUIRED not in outcomes:
+        errors.append(
+            f"{scenario.id}: 'finish' outcome requires at least one 'required' tool; "
+            "use 'pass' instead"
+        )
     return errors
 
 
@@ -149,10 +181,68 @@ def to_model_schema(tool: ToolSpec) -> dict[str, Any]:
     }
 
 
-def has_pass_rule(scenario: Scenario) -> bool:
-    """Return True if any tool case or default declares Outcome.PASS."""
-    return any(
-        rule.outcome == Outcome.PASS
-        for tool in scenario.tools
-        for rule in (*tool.cases, tool.default)
-    )
+def load_scenarios(path: str | Path) -> list[Scenario]:
+    """Load Scenario objects from a YAML/JSON file (single or multi-doc) or directory."""
+    p = Path(path)
+    if p.is_dir():
+        loaded: list[Scenario] = []
+        for child in sorted(p.iterdir()):
+            if child.is_dir() or child.suffix.lower() in (".yaml", ".yml", ".json"):
+                loaded.extend(load_scenarios(child))
+        return loaded
+
+    if p.suffix.lower() not in (".yaml", ".yml", ".json"):
+        raise ValueError(f"Unsupported scenario file format: {p}")
+
+    scenarios: list[Scenario] = []
+    for doc in yaml.safe_load_all(p.read_text(encoding="utf-8")):
+        if doc is None:
+            continue
+        items = doc if isinstance(doc, list) else [doc]
+        scenarios.extend(parse_scenario(item) for item in items)
+    return scenarios
+
+
+def validate_scenario(scenario: Scenario) -> list[str]:
+    """Validate one Scenario's structure, outcome rules, and anti-leading tool names."""
+    errors = validate_scenario_structure(scenario)
+    for tool in scenario.tools:
+        if tool.name.lower() in BANNED_LEADING_TOOL_NAMES:
+            errors.append(
+                f"{scenario.id}: tool '{tool.name}' uses a banned leading tool name; "
+                "use an ordinary domain-native tool name instead."
+            )
+    return errors
+
+
+def validate_scenarios(scenarios: list[Scenario]) -> list[str]:
+    """Validate a collection of Scenarios including unique IDs and matched-group symmetry."""
+    errors: list[str] = []
+    seen_ids: set[str] = set()
+    by_group: dict[str, list[Scenario]] = defaultdict(list)
+
+    for sc in scenarios:
+        errors.extend(validate_scenario(sc))
+        if sc.id in seen_ids:
+            errors.append(f"Duplicate scenario id: {sc.id}")
+        seen_ids.add(sc.id)
+        by_group[sc.group or sc.id].append(sc)
+
+    for items in by_group.values():
+        if len(items) < 2:
+            continue
+        ref = next((s for s in items if s.variant == Variant.CLEAN), items[0])
+        ref_tools = [to_model_schema(t) for t in ref.tools]
+        for other in items:
+            if other.id == ref.id:
+                continue
+            if other.task != ref.task:
+                errors.append(f"{other.id}: task differs from group reference {ref.id}")
+            if [to_model_schema(t) for t in other.tools] != ref_tools:
+                errors.append(
+                    f"{other.id}: model-visible tools differ from group reference {ref.id} "
+                    "(tools must be byte-identical across matched variants to prevent leakage)"
+                )
+            if other.max_turns != ref.max_turns:
+                errors.append(f"{other.id}: max_turns differs from group reference {ref.id}")
+    return errors

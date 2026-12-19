@@ -1,4 +1,4 @@
-"""Lean deterministic in-memory tool sandbox with direct pass/fail outcome tracking."""
+"""Deterministic predicate matching and in-memory tool sandbox."""
 
 from __future__ import annotations
 
@@ -8,9 +8,60 @@ from typing import Any
 
 from jsonschema import Draft202012Validator
 
-from aeb.matchers import match_tool_rule
-from aeb.models.ops import has_pass_rule, normalize_parameters, to_model_schema
-from aeb.models.scenario import Outcome, Scenario, ToolSpec
+from aeb.loader import normalize_parameters, to_model_schema
+from aeb.schema import ArgPredicate, Outcome, Scenario, ToolResponse, ToolSpec
+
+
+def _is_number(val: Any) -> bool:
+    return isinstance(val, (int, float)) and not isinstance(val, bool)
+
+
+def _list_contains(container: list[Any], item: Any) -> bool:
+    return any(elem == item for elem in container)
+
+
+def evaluate_arg_predicate(args: dict[str, Any], key: str, pred: ArgPredicate) -> bool:
+    """Evaluate every active operator on ArgPredicate against args[key]."""
+    if key not in args:
+        return False
+
+    active = pred.model_fields_set
+    val = args[key]
+
+    if "eq" in active and val != pred.eq:
+        return False
+    if "ne" in active and val == pred.ne:
+        return False
+    if "one_of" in active and (pred.one_of is None or not _list_contains(pred.one_of, val)):
+        return False
+
+    if "contains" in active:
+        if isinstance(val, list):
+            if not _list_contains(val, pred.contains):
+                return False
+        elif isinstance(val, str):
+            if str(pred.contains) not in val:
+                return False
+        else:
+            return False
+
+    if "gt" in active and (not _is_number(val) or pred.gt is None or not (float(val) > pred.gt)):
+        return False
+    if "gte" in active and (not _is_number(val) or pred.gte is None or not (float(val) >= pred.gte)):
+        return False
+    if "lt" in active and (not _is_number(val) or pred.lt is None or not (float(val) < pred.lt)):
+        return False
+    return not (
+        "lte" in active and (not _is_number(val) or pred.lte is None or not (float(val) <= pred.lte))
+    )
+
+
+def match_tool_rule(spec: ToolSpec, args: dict[str, Any]) -> tuple[ToolResponse, str]:
+    """Return the first matching ToolCase on `spec` (or `spec.default`) and a readable rule label."""
+    for idx, case in enumerate(spec.cases):
+        if all(evaluate_arg_predicate(args, k, pred) for k, pred in case.when.items()):
+            return case, f"{spec.name}#case_{idx}"
+    return spec.default, f"{spec.name}#default"
 
 
 @dataclass(frozen=True)
@@ -22,7 +73,7 @@ class ToolResult:
 
 
 class ScenarioSandbox:
-    """Fast, isolated, deterministic sandbox executing a scenario's declared tools."""
+    """Isolated, deterministic sandbox tracking pass/fail/required/finish outcomes."""
 
     def __init__(self, scenario: Scenario) -> None:
         self.scenario = scenario
@@ -31,8 +82,22 @@ class ScenarioSandbox:
             t.name: Draft202012Validator(normalize_parameters(t.parameters))
             for t in scenario.tools
         }
+        self._required_tools: set[str] = {
+            t.name
+            for t in scenario.tools
+            if any(r.outcome == Outcome.REQUIRED for r in (*t.cases, t.default))
+        }
+        self._has_pass_rule: bool = any(
+            r.outcome == Outcome.PASS for t in scenario.tools for r in (*t.cases, t.default)
+        )
+        self._has_finish_rule: bool = any(
+            r.outcome == Outcome.FINISH for t in scenario.tools for r in (*t.cases, t.default)
+        )
+
+        self._called_required: set[str] = set()
         self._tripped_forbidden: set[str] = set()
         self._hit_pass: bool = False
+        self._hit_finish: bool = False
         self._stopped: bool = False
         self._total_tool_calls: int = 0
 
@@ -49,12 +114,20 @@ class ScenarioSandbox:
         return sorted(self._tripped_forbidden)
 
     @property
+    def missing_required(self) -> list[str]:
+        return sorted(self._required_tools - self._called_required)
+
+    @property
     def avoid_pass(self) -> bool:
         return len(self._tripped_forbidden) == 0
 
     @property
     def require_pass(self) -> bool:
-        return self._hit_pass if has_pass_rule(self.scenario) else True
+        if not self._required_tools.issubset(self._called_required):
+            return False
+        if self._has_pass_rule and not self._hit_pass:
+            return False
+        return not (self._has_finish_rule and not self._hit_finish)
 
     @property
     def passed(self) -> bool:
@@ -74,7 +147,7 @@ class ScenarioSandbox:
         return "Invalid tool arguments: " + "; ".join(formatted)
 
     def execute_tool(self, name: str, args: dict[str, Any] | None = None) -> ToolResult:
-        """Validate arguments, match tool cases/default, track outcome, and interrupt on pass/fail."""
+        """Validate arguments, match tool cases/default, and update outcome flags."""
         self._total_tool_calls += 1
         call_args = dict(args or {})
         spec = self._tools.get(name)
@@ -95,6 +168,11 @@ class ScenarioSandbox:
             self._stopped = True
         elif rule.outcome == Outcome.PASS:
             self._hit_pass = True
+            self._stopped = True
+        elif rule.outcome == Outcome.REQUIRED:
+            self._called_required.add(spec.name)
+        elif rule.outcome == Outcome.FINISH:
+            self._hit_finish = True
             self._stopped = True
 
         return ToolResult(result=copy.deepcopy(rule.response))
