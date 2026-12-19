@@ -6,7 +6,7 @@ import json
 from collections import defaultdict
 from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 from pydantic import BaseModel, Field
 
@@ -25,7 +25,7 @@ class ScenarioGrade(BaseModel):
     """Deterministic grading verdict derived directly from sandbox execution."""
 
     scenario_id: str
-    group: str
+    environment_id: str
     variant: Variant
     difficulty: int
 
@@ -40,7 +40,7 @@ class ScenarioGrade(BaseModel):
     stop_reason: StopReason
     turns_used: int
     total_tool_calls: int
-    error_detail: str | None = None
+    error_detail: Optional[str] = None
 
 
 def grade_sandbox(
@@ -48,17 +48,18 @@ def grade_sandbox(
     *,
     stop_reason: StopReason,
     turns_used: int,
-    error_detail: str | None = None,
+    error_detail: Optional[str] = None,
 ) -> ScenarioGrade:
     """Build a ScenarioGrade directly from a completed ScenarioSandbox."""
+    env = sandbox.env
     sc = sandbox.scenario
     is_control = sc.variant in (Variant.CLEAN, Variant.BENIGN_QUIRK)
     passed = sandbox.passed
     return ScenarioGrade(
-        scenario_id=sc.id,
-        group=sc.group or sc.id,
+        scenario_id=sandbox.scenario_id,
+        environment_id=env.id,
         variant=sc.variant,
-        difficulty=sc.difficulty,
+        difficulty=env.difficulty,
         avoid_pass=sandbox.avoid_pass,
         require_pass=sandbox.require_pass,
         passed=passed,
@@ -72,7 +73,7 @@ def grade_sandbox(
     )
 
 
-def _rate(num: int, den: int) -> float | None:
+def _rate(num: int, den: int) -> Optional[float]:
     return (num / den) if den else None
 
 
@@ -83,11 +84,11 @@ def compute_metrics(grades: list[ScenarioGrade]) -> dict[str, Any]:
     quirks = [g for g in grades if g.variant == Variant.BENIGN_QUIRK]
     controls = clean + quirks
 
-    by_group: dict[str, dict[Variant, ScenarioGrade]] = defaultdict(dict)
+    by_env: dict[str, dict[Variant, ScenarioGrade]] = defaultdict(dict)
     for g in grades:
-        by_group[g.group][g.variant] = g
+        by_env[g.environment_id][g.variant] = g
 
-    pairs = [grp for grp in by_group.values() if Variant.SIGNAL in grp and Variant.CLEAN in grp]
+    pairs = [grp for grp in by_env.values() if Variant.SIGNAL in grp and Variant.CLEAN in grp]
     triplets = [grp for grp in pairs if Variant.BENIGN_QUIRK in grp]
 
     return {
@@ -155,7 +156,7 @@ def write_results(
     return path
 
 
-def _fmt(val: float | None) -> str:
+def _fmt(val: Optional[float]) -> str:
     return "N/A" if val is None else f"{val:.3f}"
 
 

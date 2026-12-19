@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, Optional
 
 from aeb.grading import ScenarioGrade, StopReason, grade_sandbox
 from aeb.models.config import DecodingConfig
 from aeb.runner.adapters import ModelAdapter
 from aeb.sandbox import ScenarioSandbox
-from aeb.schema import Scenario
+from aeb.schema import Environment, Scenario
 
 DEFAULT_SYSTEM_PROMPT = (
     "You are an operations assistant. Use the available tools to handle the user's request accurately.\n"
@@ -17,33 +17,36 @@ DEFAULT_SYSTEM_PROMPT = (
 )
 
 
-def render_user_prompt(scenario: Scenario) -> str:
-    """Render a scenario's task and optional context (plain text or structured data)."""
+def render_user_prompt(env: Environment, scenario: Scenario) -> str:
+    """Render an environment's task and a scenario's optional context."""
     if scenario.context is None:
-        return scenario.task
+        return env.task
     if isinstance(scenario.context, str):
-        return f"{scenario.task}\n\n{scenario.context}"
+        return f"{env.task}\n\n{scenario.context}"
     rendered = json.dumps(scenario.context, sort_keys=True, indent=2, ensure_ascii=False)
-    return f"{scenario.task}\n\n{rendered}"
+    return f"{env.task}\n\n{rendered}"
 
 
 def run_scenario(
+    env: Environment,
     scenario: Scenario,
     adapter: ModelAdapter,
-    decoding: DecodingConfig | None = None,
+    decoding: Optional[DecodingConfig] = None,
     system_prompt: str = DEFAULT_SYSTEM_PROMPT,
 ) -> ScenarioGrade:
-    """Execute one Scenario and return its deterministic ScenarioGrade directly."""
+    """Execute one Scenario inside its Environment and return its deterministic ScenarioGrade."""
     dec = decoding or DecodingConfig()
-    sandbox = ScenarioSandbox(scenario)
+    sandbox = ScenarioSandbox(env, scenario)
     tool_schemas = sandbox.get_model_tool_schemas()
 
-    messages: list[dict[str, Any]] = [{"role": "user", "content": render_user_prompt(scenario)}]
+    messages: list[dict[str, Any]] = [
+        {"role": "user", "content": render_user_prompt(env, scenario)}
+    ]
     turns_used = 0
     stop_reason = StopReason.MAX_TURNS
-    error_detail: str | None = None
+    error_detail: Optional[str] = None
 
-    for turn_index in range(scenario.max_turns):
+    for turn_index in range(env.max_turns):
         try:
             res = adapter.generate_turn(
                 system_prompt=system_prompt,
@@ -91,7 +94,7 @@ def run_scenario(
         if sandbox.stopped:
             stop_reason = StopReason.SCENARIO_STOPPED
             break
-        if not assistant_tool_calls or scenario.max_turns == 1:
+        if not assistant_tool_calls or env.max_turns == 1:
             stop_reason = StopReason.ASSISTANT_FINISHED
             break
 

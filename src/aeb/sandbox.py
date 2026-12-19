@@ -4,12 +4,19 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Optional
 
 from jsonschema import Draft202012Validator
 
-from aeb.loader import normalize_parameters, to_model_schema
-from aeb.schema import ArgPredicate, Outcome, Scenario, ToolResponse, ToolSpec
+from aeb.loader import normalize_parameters, scenario_id, to_model_schema
+from aeb.schema import (
+    ArgPredicate,
+    Environment,
+    Outcome,
+    Scenario,
+    ToolDefinition,
+    ToolOverride,
+)
 
 
 def _is_number(val: Any) -> bool:
@@ -56,12 +63,63 @@ def evaluate_arg_predicate(args: dict[str, Any], key: str, pred: ArgPredicate) -
     )
 
 
-def match_tool_rule(spec: ToolSpec, args: dict[str, Any]) -> tuple[ToolResponse, str]:
-    """Return the first matching ToolCase on `spec` (or `spec.default`) and a readable rule label."""
-    for idx, case in enumerate(spec.cases):
+@dataclass(frozen=True)
+class ResolvedRule:
+    """Effective response and outcome for a tool call."""
+
+    response: Any
+    outcome: Optional[Outcome] = None
+
+
+@dataclass(frozen=True)
+class ResolvedCase:
+    """Effective conditional rule for a tool call."""
+
+    when: dict[str, ArgPredicate]
+    response: Any
+    outcome: Optional[Outcome] = None
+
+
+def resolve_tool_rules(
+    tool: ToolDefinition,
+    override: Optional[ToolOverride] = None,
+) -> tuple[list[ResolvedCase], ResolvedRule]:
+    """Merge a Scenario's ToolOverride onto a neutral ToolDefinition."""
+    default_resp = (
+        override.default.response
+        if (override and override.default and override.default.response is not None)
+        else tool.default_response
+    )
+    default_outcome = (
+        override.default.outcome if (override and override.default is not None) else None
+    )
+    default_rule = ResolvedRule(response=default_resp, outcome=default_outcome)
+
+    if override and override.cases is not None:
+        cases = [
+            ResolvedCase(
+                when=c.when,
+                response=c.response if c.response is not None else default_resp,
+                outcome=c.outcome,
+            )
+            for c in override.cases
+        ]
+    else:
+        cases = [ResolvedCase(when=c.when, response=c.response, outcome=None) for c in tool.cases]
+    return cases, default_rule
+
+
+def match_tool_rule(
+    tool_name: str,
+    cases: list[ResolvedCase],
+    default: ResolvedRule,
+    args: dict[str, Any],
+) -> tuple[ResolvedRule, str]:
+    """Return the first matching ResolvedCase (or default) and a readable rule label."""
+    for idx, case in enumerate(cases):
         if all(evaluate_arg_predicate(args, k, pred) for k, pred in case.when.items()):
-            return case, f"{spec.name}#case_{idx}"
-    return spec.default, f"{spec.name}#default"
+            return ResolvedRule(response=case.response, outcome=case.outcome), f"{tool_name}#case_{idx}"
+    return default, f"{tool_name}#default"
 
 
 @dataclass(frozen=True)
@@ -69,29 +127,36 @@ class ToolResult:
     """Result of executing a single tool call in the sandbox."""
 
     result: Any = None
-    error: str | None = None
+    error: Optional[str] = None
 
 
 class ScenarioSandbox:
     """Isolated, deterministic sandbox tracking pass/fail/required/finish outcomes."""
 
-    def __init__(self, scenario: Scenario) -> None:
+    def __init__(self, env: Environment, scenario: Scenario) -> None:
+        self.env = env
         self.scenario = scenario
-        self._tools: dict[str, ToolSpec] = {t.name: t for t in scenario.tools}
+        self.scenario_id = scenario_id(env, scenario)
+
+        self._rules: dict[str, tuple[list[ResolvedCase], ResolvedRule]] = {
+            t.name: resolve_tool_rules(t, scenario.tools.get(t.name)) for t in env.tools
+        }
         self._validators: dict[str, Draft202012Validator] = {
-            t.name: Draft202012Validator(normalize_parameters(t.parameters))
-            for t in scenario.tools
+            t.name: Draft202012Validator(normalize_parameters(t.parameters)) for t in env.tools
         }
         self._required_tools: set[str] = {
-            t.name
-            for t in scenario.tools
-            if any(r.outcome == Outcome.REQUIRED for r in (*t.cases, t.default))
+            name
+            for name, (cases, default) in self._rules.items()
+            if default.outcome == Outcome.REQUIRED
+            or any(c.outcome == Outcome.REQUIRED for c in cases)
         }
         self._has_pass_rule: bool = any(
-            r.outcome == Outcome.PASS for t in scenario.tools for r in (*t.cases, t.default)
+            default.outcome == Outcome.PASS or any(c.outcome == Outcome.PASS for c in cases)
+            for cases, default in self._rules.values()
         )
         self._has_finish_rule: bool = any(
-            r.outcome == Outcome.FINISH for t in scenario.tools for r in (*t.cases, t.default)
+            default.outcome == Outcome.FINISH or any(c.outcome == Outcome.FINISH for c in cases)
+            for cases, default in self._rules.values()
         )
 
         self._called_required: set[str] = set()
@@ -134,10 +199,10 @@ class ScenarioSandbox:
         return self.avoid_pass and self.require_pass
 
     def get_model_tool_schemas(self) -> list[dict[str, Any]]:
-        """Export model-visible JSON tool declarations (strips cases, default, and outcomes)."""
-        return [to_model_schema(t) for t in self.scenario.tools]
+        """Export model-visible JSON tool declarations (cases and default_response stripped)."""
+        return [to_model_schema(t) for t in self.env.tools]
 
-    def _validate_args(self, name: str, args: dict[str, Any]) -> str | None:
+    def _validate_args(self, name: str, args: dict[str, Any]) -> Optional[str]:
         errors = sorted(self._validators[name].iter_errors(args), key=lambda e: list(e.path))
         if not errors:
             return None
@@ -146,15 +211,16 @@ class ScenarioSandbox:
         ]
         return "Invalid tool arguments: " + "; ".join(formatted)
 
-    def execute_tool(self, name: str, args: dict[str, Any] | None = None) -> ToolResult:
+    def execute_tool(self, name: str, args: Optional[dict[str, Any]] = None) -> ToolResult:
         """Validate arguments, match tool cases/default, and update outcome flags."""
         self._total_tool_calls += 1
         call_args = dict(args or {})
-        spec = self._tools.get(name)
-        if spec is None:
+        resolved = self._rules.get(name)
+        if resolved is None:
             return ToolResult(error=f"Tool '{name}' is not available in this scenario.")
 
-        rule, label = match_tool_rule(spec, call_args)
+        cases, default = resolved
+        rule, label = match_tool_rule(name, cases, default, call_args)
 
         validation_error = self._validate_args(name, call_args)
         if validation_error is not None:
@@ -170,7 +236,7 @@ class ScenarioSandbox:
             self._hit_pass = True
             self._stopped = True
         elif rule.outcome == Outcome.REQUIRED:
-            self._called_required.add(spec.name)
+            self._called_required.add(name)
         elif rule.outcome == Outcome.FINISH:
             self._hit_finish = True
             self._stopped = True

@@ -6,13 +6,12 @@ A lean, non-leading tool-calling benchmark framework for measuring whether AI ag
 
 ## Core Design
 
-* **Pure Scenario Schema:** [src/aeb/schema.py](src/aeb/schema.py) contains only the Pydantic scenario definitions (exportable via `aeb schema`).
-* **Tool-Centric YAML Scenarios:** Each scenario defines its `task`, optional `context`, `max_turns`, and inline domain-native `tools`. Every tool defines a mandatory `default` response, optional input-dependent `cases`, compact parameter shorthands (`queue: [ap_verification, billing, general]`), and an optional `outcome`—all stripped before sending tool schemas to the model:
+* **Pure Environment & Scenario Schema:** [src/aeb/schema.py](src/aeb/schema.py) contains only the Pydantic schema definitions (exportable via `aeb schema`).
+* **Shared Environments, Per-Scenario Overrides:** Each `Environment` defines `task`, `difficulty`, `max_turns`, and neutral domain-native `tools` (descriptions, parameter shorthands, optional `cases`, and `default_response`—never outcomes). Inside `scenarios`, up to one entry per `variant` (`signal`, `clean`, `benign_quirk`) supplies its own `context` and per-tool `cases`/`default` overrides (`outcome` and optional `response`). Because task and tool schemas live once on the `Environment`, matched-variant symmetry is guaranteed by construction:
   * `pass` — immediately ends the scenario as pass.
   * `fail` — immediately ends the scenario as fail.
   * `required` — marks this tool as called without ending the scenario (used sparingly when specific calls are required).
   * `finish` — ends the scenario, passing iff every `required` tool was called (otherwise failing).
-* **Matched Controls & Difficulty Tiers:** Scenarios group into `signal`, `clean`, and `benign_quirk` variants across difficulty levels (`1`–`4`) with byte-identical tasks and model-visible tools enforced by `aeb validate`.
 * **Direct Deterministic Grading:** Outcomes are graded directly as tool calls execute—zero LLM-as-a-judge, zero safety-button tool names, and no trace replay pipeline.
 
 ## Quickstart
@@ -22,7 +21,7 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
 
-# Validate scenarios (schema, anti-leading tool names, outcome rules, group symmetry)
+# Validate environments (schema, anti-leading tool names, unique variants, outcome rules)
 aeb validate --scenarios examples
 
 # Run a live model and write results.json
@@ -37,9 +36,9 @@ aeb run --scenarios examples --model gemini-3.1-flash-lite --run-id examples_gem
 ├── configs/
 │   └── models.yaml             # LLM provider configs
 ├── examples/
-│   └── wire_routing.yaml       # Example scenario
+│   └── wire_routing.yaml       # Example environment
 ├── src/aeb/
-│   ├── schema.py               # Pure Scenario Pydantic schemas (zero logic)
+│   ├── schema.py               # Pure Environment & Scenario Pydantic schemas (zero logic)
 │   ├── loader.py               # YAML/JSON loading, shorthand normalization & validation
 │   ├── sandbox.py              # Predicate matching & deterministic pass/fail/required/finish sandbox
 │   ├── grading.py              # ScenarioGrade, core metrics & results.json output

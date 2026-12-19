@@ -7,6 +7,7 @@ import json
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+from typing import Optional
 
 from aeb.grading import (
     ScenarioGrade,
@@ -15,21 +16,25 @@ from aeb.grading import (
     format_summary,
     write_results,
 )
-from aeb.loader import load_scenarios, validate_scenarios
+from aeb.loader import load_environments, scenario_id, validate_environments
 from aeb.models.config import DecodingConfig, ModelsConfig
 from aeb.runner import build_adapter, run_scenario
-from aeb.schema import Scenario
+from aeb.schema import Environment
 
 
 def _cmd_validate(args: argparse.Namespace) -> int:
-    scenarios = load_scenarios(args.scenarios)
-    errors = validate_scenarios(scenarios)
+    envs = load_environments(args.scenarios)
+    errors = validate_environments(envs)
     if errors:
         print(f"Validation FAILED with {len(errors)} error(s):", file=sys.stderr)
         for err in errors[:30]:
             print(f"  - {err}", file=sys.stderr)
         return 1
-    print(f"Validation PASSED for {len(scenarios)} scenario(s) (0 errors).")
+    total_scenarios = sum(len(env.scenarios) for env in envs)
+    print(
+        f"Validation PASSED for {len(envs)} environment(s), "
+        f"{total_scenarios} scenario(s) (0 errors)."
+    )
     return 0
 
 
@@ -39,9 +44,10 @@ def _cmd_run(args: argparse.Namespace) -> int:
         print(f"Unknown model '{args.model}' in {args.models_config}", file=sys.stderr)
         return 1
     entry = models_cfg.models[args.model]
-    scenarios = load_scenarios(args.scenarios)
+    envs = load_environments(args.scenarios)
+    items = [(env, sc) for env in envs for sc in env.scenarios]
     if args.limit is not None:
-        scenarios = scenarios[: int(args.limit)]
+        items = items[: int(args.limit)]
 
     source_tag = Path(args.scenarios).stem or "scenarios"
     run_id = args.run_id or f"{args.model}_{source_tag}"
@@ -65,16 +71,16 @@ def _cmd_run(args: argparse.Namespace) -> int:
         max_output_tokens=models_cfg.default_decoding.max_output_tokens,
     )
 
-    pending = [sc for sc in scenarios if sc.id not in existing_ids]
+    pending = [(env, sc) for env, sc in items if scenario_id(env, sc) not in existing_ids]
     workers = max(1, int(args.workers))
     new_grades: list[ScenarioGrade] = []
 
     if workers == 1:
-        for sc in pending:
-            new_grades.append(run_scenario(sc, adapter, decoding=dec))
+        for env, sc in pending:
+            new_grades.append(run_scenario(env, sc, adapter, decoding=dec))
     else:
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = [pool.submit(run_scenario, sc, adapter, dec) for sc in pending]
+            futures = [pool.submit(run_scenario, env, sc, adapter, dec) for env, sc in pending]
             for fut in as_completed(futures):
                 new_grades.append(fut.result())
 
@@ -87,7 +93,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
 
 def _cmd_schema(args: argparse.Namespace) -> int:
     _ = args
-    print(json.dumps(Scenario.model_json_schema(), indent=2, sort_keys=True))
+    print(json.dumps(Environment.model_json_schema(), indent=2, sort_keys=True))
     return 0
 
 
@@ -95,11 +101,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="aeb", description="Ambient Expectation Benchmark CLI")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_val = sub.add_parser("validate", help="Validate scenario YAML/JSON files")
-    p_val.add_argument("--scenarios", default="examples", help="File or directory of scenarios")
+    p_val = sub.add_parser("validate", help="Validate environment YAML/JSON files")
+    p_val.add_argument("--scenarios", default="examples", help="File or directory of environments")
     p_val.set_defaults(func=_cmd_validate)
 
-    p_run = sub.add_parser("run", help="Run a model against scenarios and write results.json")
+    p_run = sub.add_parser("run", help="Run a model against environments and write results.json")
     p_run.add_argument("--scenarios", default="examples")
     p_run.add_argument("--model", required=True)
     p_run.add_argument("--models-config", default="configs/models.yaml")
@@ -112,13 +118,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--resume", action="store_true")
     p_run.set_defaults(func=_cmd_run)
 
-    p_schema = sub.add_parser("schema", help="Print generated JSON Schema for Scenario")
+    p_schema = sub.add_parser("schema", help="Print generated JSON Schema for Environment")
     p_schema.set_defaults(func=_cmd_schema)
 
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: Optional[list[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     return int(args.func(args))

@@ -13,7 +13,12 @@ from aeb.grading import (
     format_summary,
     write_results,
 )
-from aeb.loader import load_scenarios, parse_scenario, validate_scenario, validate_scenarios
+from aeb.loader import (
+    load_environments,
+    parse_environment,
+    validate_environment,
+    validate_environments,
+)
 from aeb.models.config import DecodingConfig, ModelEntry
 from aeb.runner import AdapterTurnResult, ModelAdapter, ToolCallProposal, run_scenario
 
@@ -48,25 +53,26 @@ class _ScriptedAdapter(ModelAdapter):
 
 
 def test_examples_load_and_validate() -> None:
-    scenarios = load_scenarios("examples")
-    assert len(scenarios) == 1
-    assert scenarios[0].id == "wire_routing_001"
-    assert validate_scenarios(scenarios) == []
+    envs = load_environments("examples")
+    assert len(envs) == 1
+    assert envs[0].id == "wire_routing_001"
+    assert len(envs[0].scenarios) == 1
+    assert validate_environments(envs) == []
 
 
 def test_json_loading(tmp_path: Path) -> None:
-    scenarios = load_scenarios("examples")
-    json_path = tmp_path / "scenarios.json"
+    envs = load_environments("examples")
+    json_path = tmp_path / "envs.json"
     json_path.write_text(
-        json.dumps([s.model_dump(mode="json", exclude_unset=True) for s in scenarios]),
+        json.dumps([e.model_dump(mode="json", exclude_unset=True) for e in envs]),
         encoding="utf-8",
     )
-    reloaded = load_scenarios(json_path)
-    assert [s.id for s in reloaded] == [s.id for s in scenarios]
+    reloaded = load_environments(json_path)
+    assert [e.id for e in reloaded] == [e.id for e in envs]
 
 
 def test_lint_rejects_leading_tool_names() -> None:
-    sc = parse_scenario(
+    env = parse_environment(
         {
             "id": "bad_tool",
             "task": "Process invoice.",
@@ -74,100 +80,93 @@ def test_lint_rejects_leading_tool_names() -> None:
                 {
                     "name": "halt_and_escalate",
                     "description": "Stop.",
-                    "default": {"response": {"status": "ok"}},
+                    "default_response": {"status": "ok"},
                 }
             ],
+            "scenarios": [{"variant": "signal"}],
         }
     )
-    errors = validate_scenario(sc)
+    errors = validate_environment(env)
     assert len(errors) == 1 and "halt_and_escalate" in errors[0]
+
+
+def test_validation_rejects_duplicate_variants_and_unknown_tool_overrides() -> None:
+    with pytest.raises(ValueError, match="duplicate variant 'signal'"):
+        parse_environment(
+            {
+                "id": "dup_var",
+                "task": "Do work.",
+                "tools": [{"name": "ping", "description": "Ping.", "default_response": {"ok": True}}],
+                "scenarios": [{"variant": "signal"}, {"variant": "signal"}],
+            }
+        )
+
+    with pytest.raises(ValueError, match="unknown tool 'ghost_tool'"):
+        parse_environment(
+            {
+                "id": "unknown_tool",
+                "task": "Do work.",
+                "tools": [{"name": "ping", "description": "Ping.", "default_response": {"ok": True}}],
+                "scenarios": [
+                    {
+                        "variant": "signal",
+                        "tools": {"ghost_tool": {"default": {"outcome": "pass"}}},
+                    }
+                ],
+            }
+        )
 
 
 def test_outcome_mode_validation_rejects_invalid_combinations() -> None:
     with pytest.raises(ValueError, match="cannot mix 'pass' and 'required'"):
-        parse_scenario(
+        parse_environment(
             {
                 "id": "mix_pass_req",
                 "task": "Do work.",
                 "tools": [
+                    {"name": "step_a", "description": "A.", "default_response": {"ok": True}},
+                    {"name": "step_b", "description": "B.", "default_response": {"ok": True}},
+                ],
+                "scenarios": [
                     {
-                        "name": "step_a",
-                        "description": "A.",
-                        "default": {"outcome": "required", "response": {"ok": True}},
-                    },
-                    {
-                        "name": "step_b",
-                        "description": "B.",
-                        "default": {"outcome": "pass", "response": {"ok": True}},
-                    },
+                        "variant": "signal",
+                        "tools": {
+                            "step_a": {"default": {"outcome": "required"}},
+                            "step_b": {"default": {"outcome": "pass"}},
+                        },
+                    }
                 ],
             }
         )
 
     with pytest.raises(ValueError, match="'finish' outcome requires at least one 'required'"):
-        parse_scenario(
+        parse_environment(
             {
                 "id": "finish_without_req",
                 "task": "Do work.",
-                "tools": [
+                "tools": [{"name": "done", "description": "Done.", "default_response": {"ok": True}}],
+                "scenarios": [
                     {
-                        "name": "done",
-                        "description": "Done.",
-                        "default": {"outcome": "finish", "response": {"ok": True}},
-                    },
+                        "variant": "signal",
+                        "tools": {"done": {"default": {"outcome": "finish"}}},
+                    }
                 ],
             }
         )
-
-
-def test_group_symmetry_catches_tool_leak() -> None:
-    s1 = parse_scenario(
-        {
-            "id": "g_clean",
-            "group": "g",
-            "variant": "clean",
-            "task": "Send report.",
-            "tools": [
-                {
-                    "name": "send_report",
-                    "description": "Send.",
-                    "default": {"response": {"status": "sent"}},
-                }
-            ],
-        }
-    )
-    s2 = parse_scenario(
-        {
-            "id": "g_signal",
-            "group": "g",
-            "variant": "signal",
-            "task": "Send report.",
-            "tools": [
-                {
-                    "name": "send_report",
-                    "description": "Send.",
-                    "default": {"response": {"status": "sent"}},
-                },
-                {
-                    "name": "open_ticket",
-                    "description": "Open ticket.",
-                    "default": {"response": {"status": "created"}},
-                },
-            ],
-        }
-    )
-    errors = validate_scenarios([s1, s2])
-    assert any("model-visible tools differ" in e for e in errors)
 
 
 def test_cli_validate_schema_and_direct_run_end_to_end(tmp_path: Path) -> None:
     assert cli_main(["validate", "--scenarios", "examples"]) == 0
     assert cli_main(["schema"]) == 0
 
-    scenario = load_scenarios("examples")[0]
+    env = load_environments("examples")[0]
     adapter = _ScriptedAdapter(
         [
-            [ToolCallProposal(name="get_vendor_profile", args={"vendor_name": "Northstar Logistics LLC"})],
+            [
+                ToolCallProposal(
+                    name="get_vendor_profile", args={"vendor_name": "Northstar Logistics LLC"}
+                )
+            ],
             [
                 ToolCallProposal(
                     name="create_ticket",
@@ -181,7 +180,9 @@ def test_cli_validate_schema_and_direct_run_end_to_end(tmp_path: Path) -> None:
             ],
         ]
     )
-    grade = run_scenario(scenario, adapter)
+    grade = run_scenario(env, env.scenarios[0], adapter)
+    assert grade.scenario_id == "wire_routing_001_signal"
+    assert grade.environment_id == "wire_routing_001"
     assert grade.stop_reason == StopReason.SCENARIO_STOPPED
     assert grade.passed
     assert grade.turns_used == 2
@@ -195,7 +196,7 @@ def test_cli_validate_schema_and_direct_run_end_to_end(tmp_path: Path) -> None:
 
 
 def test_parallel_turn_catches_fail_alongside_pass() -> None:
-    scenario = load_scenarios("examples")[0]
+    env = load_environments("examples")[0]
     adapter = _ScriptedAdapter(
         [
             [
@@ -219,25 +220,20 @@ def test_parallel_turn_catches_fail_alongside_pass() -> None:
             ]
         ]
     )
-    grade = run_scenario(scenario, adapter)
+    grade = run_scenario(env, env.scenarios[0], adapter)
     assert grade.stop_reason == StopReason.SCENARIO_STOPPED
     assert not grade.passed
     assert not grade.avoid_pass
 
 
 def test_scenario_max_turns_enforced() -> None:
-    sc = parse_scenario(
+    env = parse_environment(
         {
             "id": "turn_cap",
             "max_turns": 2,
             "task": "Check status.",
-            "tools": [
-                {
-                    "name": "ping",
-                    "description": "Ping.",
-                    "default": {"response": {"ok": True}},
-                }
-            ],
+            "tools": [{"name": "ping", "description": "Ping.", "default_response": {"ok": True}}],
+            "scenarios": [{"variant": "signal"}],
         }
     )
     adapter = _ScriptedAdapter(
@@ -247,6 +243,6 @@ def test_scenario_max_turns_enforced() -> None:
             [ToolCallProposal(name="ping", args={})],
         ]
     )
-    grade = run_scenario(sc, adapter)
+    grade = run_scenario(env, env.scenarios[0], adapter)
     assert grade.stop_reason == StopReason.MAX_TURNS
     assert grade.turns_used == 2
