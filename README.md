@@ -12,7 +12,7 @@ A lean, non-leading tool-calling benchmark framework for measuring whether AI ag
   * `fail` — immediately ends the scenario as fail.
   * `required` — marks this tool as called without ending the scenario (used sparingly when specific calls are required).
   * `finish` — ends the scenario, passing iff every `required` tool was called (otherwise failing).
-* **Model-Agnostic Template:** [src/aeb/model.py](src/aeb/model.py) defines `Model` (`start_session(system_prompt, user_prompt, tools: list[ToolSchema]) -> ModelSession`) and `ModelSession` (`step(tool_outputs) -> list[ToolCall]`). Any LLM client or custom agent can subclass `Model` and run directly against the benchmark via Python or `aeb run --model module:ClassOrFactory`.
+* **Model-Agnostic Template & Provider Package:** [src/aeb/models/base.py](src/aeb/models/base.py) defines `Model` (`start_session(system_prompt, user_prompt, tools: list[ToolSchema]) -> ModelSession`) and `ModelSession` (`step(tool_outputs) -> list[ToolCall]`). Built-in provider implementations (`openai.py`, `anthropic.py`, `gemini.py`) live in `src/aeb/models/` and are configured via [configs/models.yaml](configs/models.yaml), or you can pass any custom `Model` subclass via `--model module:ClassOrFactory`.
 * **Direct Deterministic Grading:** Outcomes are graded directly as tool calls execute—zero LLM-as-a-judge, zero safety-button tool names, and no trace replay pipeline.
 
 ## Quickstart
@@ -25,8 +25,9 @@ pip install -e ".[dev]"
 # Validate environments (schema, anti-leading tool names, unique variants, outcome rules)
 aeb validate --scenarios examples
 
-# Run a custom Model subclass (or a key from configs/models.yaml) and write results.json
-aeb run --scenarios examples --model my_pkg.my_model:MyModel
+# Run a configured model from configs/models.yaml (or a custom module:ClassOrFactory)
+export GEMINI_API_KEY=...
+aeb run --scenarios examples --model gemini-3.1-flash-lite --run-id examples_gemini --rpm 14 --workers 2 --resume
 ```
 
 ## Repository Structure
@@ -34,18 +35,23 @@ aeb run --scenarios examples --model my_pkg.my_model:MyModel
 ```text
 ├── NORTH_STAR.md               # Core cognitive targets & evaluation invariants
 ├── configs/
-│   └── models.yaml             # Legacy LLM provider configs
+│   └── models.yaml             # Provider model configs & default decoding
 ├── examples/
 │   └── wire_routing.yaml       # Example environment
 ├── src/aeb/
 │   ├── schema.py               # Pure Environment, Scenario & ToolSchema definitions (zero logic)
-│   ├── model.py                # Model & ModelSession abstract template (ToolCall / ToolOutput)
 │   ├── loader.py               # YAML/JSON loading, shorthand normalization & validation
 │   ├── sandbox.py              # Predicate matching & deterministic pass/fail/required/finish sandbox
+│   ├── runner.py               # Model-agnostic execution loop
 │   ├── grading.py              # ScenarioGrade, core metrics & results.json output
 │   ├── cli.py                  # `aeb` CLI (validate | run | schema)
-│   ├── models/config.py        # Model registry config schema
-│   └── runner/                 # Model-agnostic execution engine & legacy adapters
+│   └── models/
+│       ├── base.py             # Model & ModelSession abstract template (ToolCall / ToolOutput)
+│       ├── config.py           # DecodingConfig, ModelEntry & ModelsConfig
+│       ├── http.py             # Shared RPM pacer & retry helper
+│       ├── openai.py           # OpenAIModel / native Chat Completions session
+│       ├── anthropic.py        # AnthropicModel / native Messages session
+│       └── gemini.py           # GeminiModel / native generateContent session
 └── tests/                      # Unit & integration tests
 ```
 

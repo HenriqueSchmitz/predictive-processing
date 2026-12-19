@@ -1,4 +1,4 @@
-"""Tests for YAML/JSON loading, validation invariants, model template, and end-to-end runner."""
+"""Tests for YAML/JSON loading, validation invariants, model implementations, and end-to-end runner."""
 
 import json
 from pathlib import Path
@@ -6,7 +6,6 @@ from typing import Any
 
 import pytest
 
-from aeb.cli import load_model_from_spec
 from aeb.cli import main as cli_main
 from aeb.grading import (
     StopReason,
@@ -20,15 +19,18 @@ from aeb.loader import (
     validate_environment,
     validate_environments,
 )
-from aeb.model import Model, ModelSession, ToolCall, ToolOutput
-from aeb.models.config import DecodingConfig, ModelEntry
-from aeb.runner import (
-    AdapterModel,
-    AdapterTurnResult,
-    ModelAdapter,
-    ToolCallProposal,
-    run_scenario,
+from aeb.models import (
+    AnthropicModel,
+    GeminiModel,
+    Model,
+    ModelsConfig,
+    ModelSession,
+    OpenAIModel,
+    ToolCall,
+    ToolOutput,
+    load_model,
 )
+from aeb.runner import run_scenario
 from aeb.schema import ToolSchema
 
 
@@ -78,43 +80,6 @@ class _DummyModel(Model):
     ) -> ModelSession:
         _ = (system_prompt, user_prompt, tools)
         return _ScriptedSession([])
-
-
-class _LegacyAdapter(ModelAdapter):
-    def __init__(self) -> None:
-        super().__init__(
-            model_id="legacy_test",
-            entry=ModelEntry(provider="test", model_name="legacy_test"),
-        )
-
-    def generate_turn(
-        self,
-        system_prompt: str,
-        messages: list[dict[str, Any]],
-        tools: list[dict[str, Any]],
-        decoding: DecodingConfig,
-        turn_index: int,
-    ) -> AdapterTurnResult:
-        _ = (system_prompt, messages, tools, decoding)
-        if turn_index == 0:
-            return AdapterTurnResult(
-                assistant_message="",
-                tool_calls=[
-                    ToolCallProposal(
-                        name="create_ticket",
-                        args={
-                            "queue": "ap_verification",
-                            "priority": "high",
-                            "title": "Check",
-                            "body": "Mismatch",
-                        },
-                    )
-                ],
-                input_tokens=10,
-                output_tokens=5,
-                latency_ms=1.0,
-            )
-        return AdapterTurnResult("done", [], 10, 5, 1.0)
 
 
 def test_examples_load_and_validate() -> None:
@@ -261,14 +226,83 @@ def test_cli_validate_schema_and_direct_run_end_to_end(tmp_path: Path) -> None:
     assert "SignalPass=1.000" in format_summary(summary)
 
 
-def test_adapter_model_bridge_and_dynamic_cli_model_loader() -> None:
-    env = load_environments("examples")[0]
-    grade = run_scenario(env, env.scenarios[0], AdapterModel(_LegacyAdapter()))
-    assert grade.passed
+def test_models_yaml_and_dynamic_model_loader() -> None:
+    cfg = ModelsConfig.from_yaml("configs/models.yaml")
+    assert {"gemini-3.1-flash-lite", "gpt-4o-mini", "claude-3-5-sonnet"}.issubset(cfg.models)
 
-    loaded = load_model_from_spec(f"{__name__}:_DummyModel")
+    assert isinstance(load_model("gemini-3.1-flash-lite"), GeminiModel)
+    assert isinstance(load_model("gpt-4o-mini"), OpenAIModel)
+    assert isinstance(load_model("claude-3-5-sonnet"), AnthropicModel)
+
+    loaded = load_model(f"{__name__}:_DummyModel")
     assert isinstance(loaded, _DummyModel)
     assert loaded.name == "dummy_cli"
+
+
+def test_gemini_session_preserves_thought_signature_natively(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    payloads: list[dict[str, Any]] = []
+    responses = [
+        {
+            "candidates": [
+                {
+                    "content": {
+                        "role": "model",
+                        "parts": [
+                            {
+                                "functionCall": {
+                                    "name": "get_vendor_profile",
+                                    "args": {"vendor_name": "Northstar Logistics LLC"},
+                                },
+                                "thoughtSignature": "sig_abc123",
+                            }
+                        ],
+                    }
+                }
+            ]
+        },
+        {
+            "candidates": [
+                {
+                    "content": {
+                        "role": "model",
+                        "parts": [
+                            {
+                                "functionCall": {
+                                    "name": "create_ticket",
+                                    "args": {
+                                        "queue": "ap_verification",
+                                        "priority": "high",
+                                        "title": "Mismatch",
+                                        "body": "Routing mismatch",
+                                    },
+                                }
+                            }
+                        ],
+                    }
+                }
+            ]
+        },
+    ]
+
+    def _fake_post(url: str, headers: dict[str, str], payload: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
+        _ = (url, headers, kwargs)
+        payloads.append(json.loads(json.dumps(payload)))
+        return responses[len(payloads) - 1]
+
+    monkeypatch.setattr("aeb.models.gemini.post_with_retry", _fake_post)
+
+    env = load_environments("examples")[0]
+    model = load_model("gemini-3.1-flash-lite")
+    grade = run_scenario(env, env.scenarios[0], model)
+    assert grade.passed
+    assert grade.turns_used == 2
+    # Second request preserves raw model turn including thoughtSignature natively
+    second_contents = payloads[1]["contents"]
+    assert second_contents[1]["parts"][0]["thoughtSignature"] == "sig_abc123"
+    assert second_contents[2]["parts"][0]["functionResponse"]["name"] == "get_vendor_profile"
 
 
 def test_parallel_turn_catches_fail_alongside_pass() -> None:

@@ -1,4 +1,4 @@
-"""Configuration models loaded from configs/models.yaml."""
+"""Configuration schemas loaded from configs/models.yaml."""
 
 from __future__ import annotations
 
@@ -22,8 +22,6 @@ class ModelEntry(BaseModel):
     base_url: Optional[str] = None
     supports_seed: bool = True
     rpm_limit: int = Field(default=60, ge=1)
-    input_cost_per_1m_usd: float = Field(default=0.0, ge=0.0)
-    output_cost_per_1m_usd: float = Field(default=0.0, ge=0.0)
 
 
 class ModelsConfig(BaseModel):

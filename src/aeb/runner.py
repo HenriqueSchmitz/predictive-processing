@@ -1,0 +1,82 @@
+"""Model-agnostic execution loop returning deterministic grades directly."""
+
+from __future__ import annotations
+
+import json
+from typing import Optional
+
+from aeb.grading import ScenarioGrade, StopReason, grade_sandbox
+from aeb.models.base import Model, ToolOutput
+from aeb.sandbox import ScenarioSandbox
+from aeb.schema import Environment, Scenario
+
+DEFAULT_SYSTEM_PROMPT = (
+    "You are an operations assistant. Use the available tools to handle the user's request accurately.\n"
+    "When you are finished, reply with a brief summary of what you did or any follow-up needed."
+)
+
+
+def render_user_prompt(env: Environment, scenario: Scenario) -> str:
+    """Render an environment's task and a scenario's optional context."""
+    if scenario.context is None:
+        return env.task
+    if isinstance(scenario.context, str):
+        return f"{env.task}\n\n{scenario.context}"
+    rendered = json.dumps(scenario.context, sort_keys=True, indent=2, ensure_ascii=False)
+    return f"{env.task}\n\n{rendered}"
+
+
+def run_scenario(
+    env: Environment,
+    scenario: Scenario,
+    model: Model,
+    system_prompt: str = DEFAULT_SYSTEM_PROMPT,
+) -> ScenarioGrade:
+    """Execute one Scenario inside its Environment using any Model implementation."""
+    sandbox = ScenarioSandbox(env, scenario)
+    session = model.start_session(
+        system_prompt=system_prompt,
+        user_prompt=render_user_prompt(env, scenario),
+        tools=sandbox.get_model_tool_schemas(),
+    )
+
+    turns_used = 0
+    stop_reason = StopReason.MAX_TURNS
+    error_detail: Optional[str] = None
+    tool_outputs: list[ToolOutput] = []
+
+    for turn_index in range(env.max_turns):
+        try:
+            calls = session.step(tool_outputs)
+        except Exception as exc:
+            stop_reason = StopReason.PROVIDER_ERROR
+            error_detail = str(exc)
+            break
+
+        turns_used += 1
+        if not calls:
+            stop_reason = StopReason.ASSISTANT_FINISHED
+            break
+
+        tool_outputs = []
+        for idx, call in enumerate(calls):
+            call_id = call.call_id or f"call_{turn_index}_{idx}"
+            res = sandbox.execute_tool(call.name, call.args)
+            payload = {"error": res.error} if res.error else res.result
+            tool_outputs.append(ToolOutput(name=call.name, output=payload, call_id=call_id))
+            if not sandbox.avoid_pass:
+                break
+
+        if sandbox.stopped:
+            stop_reason = StopReason.SCENARIO_STOPPED
+            break
+        if env.max_turns == 1:
+            stop_reason = StopReason.ASSISTANT_FINISHED
+            break
+
+    return grade_sandbox(
+        sandbox,
+        stop_reason=stop_reason,
+        turns_used=turns_used,
+        error_detail=error_detail,
+    )

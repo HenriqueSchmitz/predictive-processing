@@ -1,0 +1,110 @@
+"""Anthropic Messages API Model implementation."""
+
+from __future__ import annotations
+
+import json
+from typing import Any, Optional
+
+from aeb.models.base import Model, ModelSession, ToolCall, ToolOutput
+from aeb.models.config import DecodingConfig, ModelEntry
+from aeb.models.http import RateLimiter, post_with_retry, require_api_key
+from aeb.schema import ToolSchema
+
+
+class _AnthropicSession(ModelSession):
+    def __init__(
+        self,
+        model: AnthropicModel,
+        system_prompt: str,
+        user_prompt: str,
+        tools: list[ToolSchema],
+    ) -> None:
+        self._model = model
+        self._system_prompt = system_prompt
+        self._tools = [
+            {
+                "name": t.name,
+                "description": t.description,
+                "input_schema": t.parameters,
+            }
+            for t in tools
+        ]
+        self._messages: list[dict[str, Any]] = [{"role": "user", "content": user_prompt}]
+
+    def step(self, tool_outputs: list[ToolOutput]) -> list[ToolCall]:
+        if tool_outputs:
+            self._messages.append(
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": out.call_id,
+                            "content": json.dumps(out.output, sort_keys=True),
+                        }
+                        for out in tool_outputs
+                    ],
+                }
+            )
+
+        dec = self._model.decoding
+        payload: dict[str, Any] = {
+            "model": self._model.entry.model_name,
+            "system": self._system_prompt,
+            "temperature": dec.temperature,
+            "max_tokens": dec.max_output_tokens,
+            "tools": self._tools,
+            "messages": self._messages,
+        }
+        data = post_with_retry(
+            self._model.endpoint,
+            self._model.headers(),
+            payload,
+            rate_limiter=self._model.rate_limiter,
+        )
+        blocks: list[dict[str, Any]] = data.get("content", [])
+        self._messages.append({"role": "assistant", "content": blocks})
+
+        return [
+            ToolCall(
+                name=str(b.get("name", "")),
+                args=dict(b.get("input", {})),
+                call_id=str(b.get("id", "")),
+            )
+            for b in blocks
+            if b.get("type") == "tool_use"
+        ]
+
+
+class AnthropicModel(Model):
+    """Anthropic Messages model using native tool_use/tool_result sessions."""
+
+    def __init__(
+        self,
+        name: str,
+        entry: ModelEntry,
+        decoding: Optional[DecodingConfig] = None,
+        rate_limiter: Optional[RateLimiter] = None,
+    ) -> None:
+        self.name = name
+        self.entry = entry
+        self.decoding = decoding or DecodingConfig()
+        self.rate_limiter = rate_limiter
+        base = (entry.base_url or "https://api.anthropic.com/v1").rstrip("/")
+        self.endpoint = f"{base}/messages"
+
+    def headers(self) -> dict[str, str]:
+        api_key = require_api_key(self.entry.api_key_env or "ANTHROPIC_API_KEY")
+        return {
+            "x-api-key": api_key,
+            "anthropic-version": "2023-06-01",
+            "content-type": "application/json",
+        }
+
+    def start_session(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        tools: list[ToolSchema],
+    ) -> ModelSession:
+        return _AnthropicSession(self, system_prompt, user_prompt, tools)

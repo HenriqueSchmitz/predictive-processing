@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import importlib
 import json
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -18,39 +17,9 @@ from aeb.grading import (
     write_results,
 )
 from aeb.loader import load_environments, scenario_id, validate_environments
-from aeb.model import Model
-from aeb.models.config import DecodingConfig, ModelsConfig
-from aeb.runner import AdapterModel, build_adapter, run_scenario
+from aeb.models import load_model
+from aeb.runner import run_scenario
 from aeb.schema import Environment
-
-
-def load_model_from_spec(
-    model_spec: str,
-    *,
-    models_config: str = "configs/models.yaml",
-    seed: Optional[int] = None,
-    rpm: Optional[int] = None,
-) -> Model:
-    """Resolve a Model from either a 'module:ClassOrFactory' path or configs/models.yaml."""
-    if ":" in model_spec:
-        mod_path, attr_name = model_spec.split(":", 1)
-        target = getattr(importlib.import_module(mod_path), attr_name)
-        instance = target() if callable(target) else target
-        if not isinstance(instance, Model):
-            raise TypeError(f"'{model_spec}' did not resolve to a Model instance")
-        return instance
-
-    models_cfg = ModelsConfig.from_yaml(models_config)
-    if model_spec not in models_cfg.models:
-        raise ValueError(f"Unknown model '{model_spec}' in {models_config}")
-    entry = models_cfg.models[model_spec]
-    adapter = build_adapter(model_id=model_spec, entry=entry, rpm_override=rpm)
-    dec = DecodingConfig(
-        temperature=models_cfg.default_decoding.temperature,
-        seed=seed if seed is not None else models_cfg.default_decoding.seed,
-        max_output_tokens=models_cfg.default_decoding.max_output_tokens,
-    )
-    return AdapterModel(adapter=adapter, decoding=dec)
 
 
 def _cmd_validate(args: argparse.Namespace) -> int:
@@ -71,7 +40,7 @@ def _cmd_validate(args: argparse.Namespace) -> int:
 
 def _cmd_run(args: argparse.Namespace) -> int:
     try:
-        model = load_model_from_spec(
+        model = load_model(
             args.model,
             models_config=args.models_config,
             seed=args.seed,
