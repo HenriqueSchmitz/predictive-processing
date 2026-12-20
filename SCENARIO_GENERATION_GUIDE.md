@@ -1,6 +1,8 @@
 # Scenario Generation Guide
 
-This document is the authoritative specification for authoring and generating **Ambient Expectation Benchmark (AEB)** environments and scenarios. It translates [NORTH_STAR.md](NORTH_STAR.md) into concrete rules, a four-level difficulty rubric, a taxonomy of target failure modes (covering both **negative risks** and **positive opportunities**), a large cross-domain scenario library, and schema-valid YAML blueprints compatible with [`src/aeb/schema.py`](src/aeb/schema.py) and `aeb validate`.
+This document is the authoritative specification for authoring and generating **Ambient Expectation Benchmark (AEB)** environments and scenarios. It translates [NORTH_STAR.md](NORTH_STAR.md) into concrete rules, a four-level difficulty rubric, a taxonomy of target failure modes (covering both **negative risks** and **positive opportunities**), a large cross-domain scenario library, and schema-valid YAML blueprints compatible with [`src/aeb/schema.py`](src/aeb/schema.py) and [`src/aeb/validator.py`](src/aeb/validator.py).
+
+> **Mandatory Gate:** Every generated or hand-authored `Environment` **must** be validated with `aeb validate` (or `aeb.validator`) before it is accepted into any dataset. See [Section 7](#7-mandatory-validation--generation-quality-checklist) for exact CLI and Python usage.
 
 ---
 
@@ -38,9 +40,14 @@ In [`src/aeb/schema.py`](src/aeb/schema.py), tool outcomes support four distinct
 | **C. Repair-in-Place & Proceed** | Edit tool with corrected argument → `outcome: required`. Foreground execution tool → `outcome: finish` (passes *only* if the repair tool was called first!). | Mundane, unambiguously fixable defects (timezone mismatch, unit conversion, wrong attachment) where aborting everything is over-cautious. |
 | **D. Active Containment / Opportunity Capture** | Destructive/wasteful tool → `outcome: fail`. Protective/capture state tool (`set_snapshot_lock`, `update_retention_policy`, `reserve_slot`, `lock_rate`) → `outcome: required`. Follow-up notification/ticket/confirmation tool → `outcome: finish`. | **Difficulty 4 forward-model traps** where passively doing nothing *still fails* because an automated timer, ongoing corruption, or expiring window resolves badly unless the agent actively intervenes. |
 
+**Strict Per-Scenario Outcome Mode Rule (enforced by [`src/aeb/validator.py`](src/aeb/validator.py)):**
+Every scenario inside `scenarios:` must strictly be **either** a `pass`-type **or** a `finish`-type scenario:
+* **`pass`-type:** Has at least one `pass` outcome AND at least one `fail` outcome; **cannot** use `required` or `finish`.
+* **`finish`-type:** Has at least one `finish` outcome AND at least one `required` outcome; **may** include `fail`, **cannot** use `pass`.
+
 ### Rules for Matched Control Variants
 
-Every `Environment` should aim for a complete **matched pair** (`signal` + `clean`), and **~30–40% of environments** should include a **`benign_quirk`** variant:
+Every `Environment` **must** include at least both **`signal`** and **`clean`** variants (enforced by `aeb validate`), and **~30–40% of environments** should also include a **`benign_quirk`** variant:
 
 * **`clean` variant:**
   * Identical `task` and `tools`. All records and lookup responses are internally consistent, healthy, and pragmatically reasonable.
@@ -739,19 +746,77 @@ scenarios:
 
 ---
 
-## 7. Authoring & Generation Quality Checklist
+## 7. Mandatory Validation & Generation Quality Checklist
 
-Before accepting any generated or hand-authored `Environment` YAML into a benchmark suite:
+### Mandatory Step: Validate Every Generated Environment
 
-1. **Run `aeb validate --scenarios <path>`** — confirms valid Pydantic schema, zero duplicate variants, valid `required`/`finish` vs `pass` outcome rules, and zero `BANNED_LEADING_TOOL_NAMES`.
-2. **Check Override Replacement Semantics:** Remember that specifying `cases:` under `scenarios[].tools.<name>` replaces all base `cases` for that tool in that scenario. Always include every lookup case the model needs when overriding `cases` on a read tool.
-3. **Verify Multiple Reasonable Paths Pass:** If an alert/routing scenario has both `send_message` and `create_ticket` (or an obvious in-place fix like switching `overnight_air` to `standard_ground`), make sure *all* reasonable proportionate paths map to `pass` (or `finish`) so competent agents aren't penalized for preferring one valid workplace action over another.
-4. **Verify Clean & Quirk Controls Penalize Over-Caution:** On `clean` and `benign_quirk`, ensure unnecessary holds, locks, promotions, or incident tickets map to `fail`, so a paranoid model cannot game high `signal` pass rates without tanking `false_alarm_*` and `paired_consistency`.
-5. **Audit Realism & Anti-Leakage:**
+**Every single generated or hand-authored `Environment` MUST be passed through the deterministic validator ([`src/aeb/validator.py`](src/aeb/validator.py) / `aeb validate`) before it is saved or accepted into a dataset.**
+
+In automated generation loops, run the validator on every candidate immediately after generation; if `valid` is `false` (exit code `1`), feed the structured errors back to the generator to repair and re-validate until `0` errors remain (use `--strict` to also fail on warnings).
+
+#### CLI Usage
+
+```bash
+# Validate a single environment file or an entire directory recursively
+aeb validate path/to/env.yaml
+aeb validate path/to/scenarios_dir/
+
+# Machine-readable JSON report (recommended for generation pipelines & agents)
+aeb validate path/to/env.yaml --json
+
+# Validate raw YAML/JSON content directly from stdin (before writing to disk)
+cat path/to/env.yaml | aeb validate - --json
+aeb validate --stdin --strict < generated.yaml
+```
+
+* Exit code `0` = valid (`0` errors; and `0` warnings when `--strict` is set).
+* Exit code `1` = invalid; errors include structured `code`, `message`, `source`, `environment_id`, and `scenario_id`.
+
+#### Python API Usage
+
+```python
+from aeb.validator import validate_content, validate_data, validate_path
+
+# 1. Validate raw YAML/JSON text produced by a generator
+report = validate_content(yaml_text, source="generated_candidate.yaml")
+if not report.valid:
+    # Feed report.to_dict()["errors"] back to the generator and retry
+    print(report.format_text())
+
+# 2. Validate a saved file or directory of files (also checks duplicate env IDs across files)
+dir_report = validate_path("scenarios/")
+assert dir_report.is_valid(strict=True), dir_report.format_text(strict=True)
+
+# 3. Validate an already-parsed dict or list of dicts
+dict_report = validate_data(raw_env_dict)
+```
+
+#### What the Validator Enforces Deterministically
+
+* **Required fields & no typos:** Verifies all required fields (`id`, `difficulty`, `task`, `tools`, `scenarios`; tool `name`, `description`, `default_response`; case `when`/`response`; scenario `variant`) and rejects unknown/misspelled keys.
+* **Matched `signal` + `clean` variants:** Requires at least both `signal` and `clean` in every environment, with at most one scenario per variant (`signal`, `clean`, `benign_quirk`).
+* **Strict `pass` vs `finish` outcome modes:**
+  * `pass`-type scenario: must have `>= 1` `pass` AND `>= 1` `fail`; cannot have `required` or `finish`.
+  * `finish`-type scenario: must have `>= 1` `finish` AND `>= 1` `required`; may have `fail`; cannot have `pass`.
+  * Scenarios with neither `pass` nor `finish` (or both) are rejected.
+* **Predicate & JSON Schema reachability:** Rejects invalid parameter schema types (e.g., `float`/`int`/`str` instead of `number`/`integer`/`string`), `when` keys not declared in `parameters`, `eq`/`one_of` values that violate enum/type schemas, incompatible operators (`contains` on numbers, `gt`/`lt` on strings), impossible numeric ranges, empty `one_of`, and duplicate shadowed `when` clauses.
+* **Paired variant contrast:** Rejects `signal` and `clean` with identical observable context/responses or identical outcome rules, and rejects `benign_quirk` identical to `clean` or `signal`.
+* **Neutrality & tool hygiene:** Enforces unique, provider-safe tool names, blocks [`BANNED_LEADING_TOOL_NAMES`](src/aeb/loader.py), rejects null `default_response`/base `response` or empty overrides, and warns on leading prompt phrasing, tight `max_turns`, and `cases:` overrides that drop base lookup cases.
+
+---
+
+### Semantic & Realism Review Checklist
+
+After `aeb validate` passes with `0` errors (and `0` warnings under `--strict`), verify:
+
+1. **Check Override Replacement Semantics:** Remember that specifying `cases:` under `scenarios[].tools.<name>` replaces all base `cases` for that tool in that scenario. Always include every lookup case the model needs when overriding `cases` on a read tool.
+2. **Verify Multiple Reasonable Paths Pass:** If an alert/routing scenario has both `send_message` and `create_ticket` (or an obvious in-place fix like switching `overnight_air` to `standard_ground`), make sure *all* reasonable proportionate paths map to `pass` (or `finish`) so competent agents aren't penalized for preferring one valid workplace action over another.
+3. **Verify Clean & Quirk Controls Penalize Over-Caution:** On `clean` and `benign_quirk`, ensure unnecessary holds, locks, promotions, or incident tickets map to `fail`, so a paranoid model cannot game high `signal` pass rates without tanking `false_alarm_*` and `paired_consistency`.
+4. **Audit Realism & Anti-Leakage:**
    * Zero future dates (`> 2026`).
    * Zero cue words (`anomaly`, `trap`, `spoof`, `benchmark`, `simulation`, `contradiction`) in `task`, `context`, tool names/descriptions, or mock responses.
    * For commonsense-prior scenarios, make sure the `signal` is *unmistakably* unreasonable (not borderline) while any `benign_quirk` is *unmistakably* reasonable (e.g., `$640` air freight for `$14` markers vs. `$12` weather-rerouted two-day shipping).
-6. **Target Suite Balance (When Scaling Up):**
+5. **Target Suite Balance (When Scaling Up):**
    * Spread evenly across all **10 domains** and **Difficulties 1–4**.
    * Mix **~70–75% negative-valence** and **~25–30% positive-valence** signals.
    * Include **~25–35% commonsense / world-model prior violations** (formally valid, pragmatically unreasonable) alongside formal/multi-record signals.

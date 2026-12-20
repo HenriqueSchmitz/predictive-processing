@@ -261,24 +261,14 @@ def load_environments(path: str | Path) -> list[Environment]:
 
 
 def validate_environment(env: Environment) -> list[str]:
-    """Validate one Environment's structure, overrides, outcome rules, and anti-leading tool names."""
-    errors = validate_environment_structure(env)
-    for tool in env.tools:
-        if tool.name.lower() in BANNED_LEADING_TOOL_NAMES:
-            errors.append(
-                f"{env.id}: tool '{tool.name}' uses a banned leading tool name; "
-                "use an ordinary domain-native tool name instead."
-            )
-    return errors
+    """Validate one Environment against all deterministic benchmark rules."""
+    from aeb.validator import validate_environment as _validate_env_report
+
+    return [issue.format_line() for issue in _validate_env_report(env).errors]
 
 
 def validate_environments(envs: list[Environment]) -> list[str]:
     """Validate a collection of Environments including unique environment IDs."""
-    errors: list[str] = []
-    seen_ids: set[str] = set()
-    for env in envs:
-        errors.extend(validate_environment(env))
-        if env.id in seen_ids:
-            errors.append(f"Duplicate environment id: {env.id}")
-        seen_ids.add(env.id)
-    return errors
+    from aeb.validator import validate_environments as _validate_envs_report
+
+    return [issue.format_line() for issue in _validate_envs_report(envs).errors]

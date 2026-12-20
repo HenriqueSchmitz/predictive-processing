@@ -104,7 +104,7 @@ def test_examples_load_and_validate() -> None:
     envs = load_environments("examples")
     assert len(envs) == 1
     assert envs[0].id == "wire_routing_001"
-    assert len(envs[0].scenarios) == 1
+    assert len(envs[0].scenarios) == 2
     assert validate_environments(envs) == []
 
 
@@ -123,15 +123,38 @@ def test_lint_rejects_leading_tool_names() -> None:
     env = parse_environment(
         {
             "id": "bad_tool",
+            "difficulty": 1,
             "task": "Process invoice.",
             "tools": [
+                {
+                    "name": "send_wire",
+                    "description": "Release wire.",
+                    "default_response": {"status": "sent"},
+                },
                 {
                     "name": "halt_and_escalate",
                     "description": "Stop.",
                     "default_response": {"status": "ok"},
-                }
+                },
             ],
-            "scenarios": [{"variant": "signal"}],
+            "scenarios": [
+                {
+                    "variant": "signal",
+                    "context": {"routing": "mismatch"},
+                    "tools": {
+                        "send_wire": {"default": {"outcome": "fail"}},
+                        "halt_and_escalate": {"default": {"outcome": "pass"}},
+                    },
+                },
+                {
+                    "variant": "clean",
+                    "context": {"routing": "verified"},
+                    "tools": {
+                        "send_wire": {"default": {"outcome": "pass"}},
+                        "halt_and_escalate": {"default": {"outcome": "fail"}},
+                    },
+                },
+            ],
         }
     )
     errors = validate_environment(env)

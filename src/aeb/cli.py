@@ -16,26 +16,28 @@ from aeb.grading import (
     format_summary,
     write_results,
 )
-from aeb.loader import load_environments, scenario_id, validate_environments
+from aeb.loader import load_environments, scenario_id
 from aeb.models import ModelFactory
 from aeb.runner import run_scenario
 from aeb.schema import Environment
+from aeb.validator import validate_content, validate_path
 
 
 def _cmd_validate(args: argparse.Namespace) -> int:
-    envs = load_environments(args.scenarios)
-    errors = validate_environments(envs)
-    if errors:
-        print(f"Validation FAILED with {len(errors)} error(s):", file=sys.stderr)
-        for err in errors[:30]:
-            print(f"  - {err}", file=sys.stderr)
-        return 1
-    total_scenarios = sum(len(env.scenarios) for env in envs)
-    print(
-        f"Validation PASSED for {len(envs)} environment(s), "
-        f"{total_scenarios} scenario(s) (0 errors)."
-    )
-    return 0
+    use_stdin = bool(args.stdin) or args.target == "-"
+    if use_stdin:
+        report = validate_content(sys.stdin.read(), source="<stdin>")
+    else:
+        target = args.target or args.scenarios or "examples"
+        report = validate_path(target)
+
+    ok = report.is_valid(strict=bool(args.strict))
+    if args.json:
+        print(json.dumps(report.to_dict(strict=bool(args.strict)), indent=2))
+    else:
+        out_stream = sys.stdout if ok else sys.stderr
+        print(report.format_text(strict=bool(args.strict)), file=out_stream)
+    return 0 if ok else 1
 
 
 def _cmd_run(args: argparse.Namespace) -> int:
@@ -100,8 +102,36 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="aeb", description="Ambient Expectation Benchmark CLI")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_val = sub.add_parser("validate", help="Validate environment YAML/JSON files")
-    p_val.add_argument("--scenarios", default="examples", help="File or directory of environments")
+    p_val = sub.add_parser(
+        "validate",
+        help="Validate environment YAML/JSON files, directories, or stdin content",
+    )
+    p_val.add_argument(
+        "target",
+        nargs="?",
+        default=None,
+        help="Path to an environment file/directory, or '-' to read YAML/JSON from stdin",
+    )
+    p_val.add_argument(
+        "--scenarios",
+        default=None,
+        help="File or directory of environments (alias for positional target; defaults to 'examples')",
+    )
+    p_val.add_argument(
+        "--stdin",
+        action="store_true",
+        help="Read YAML/JSON environment content from stdin",
+    )
+    p_val.add_argument(
+        "--json",
+        action="store_true",
+        help="Emit machine-readable JSON validation report",
+    )
+    p_val.add_argument(
+        "--strict",
+        action="store_true",
+        help="Treat warnings as validation failures",
+    )
     p_val.set_defaults(func=_cmd_validate)
 
     p_run = sub.add_parser("run", help="Run a model against environments and write results.json")
