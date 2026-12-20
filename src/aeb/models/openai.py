@@ -26,6 +26,7 @@ class _OpenAISession(ModelSession):
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
         ]
+        self._last_generation: Optional[dict[str, Any]] = None
 
     def step(self, tool_outputs: list[ToolOutput]) -> list[ToolCall]:
         for out in tool_outputs:
@@ -56,7 +57,8 @@ class _OpenAISession(ModelSession):
             payload,
             rate_limiter=self._model.rate_limiter,
         )
-        msg: dict[str, Any] = data["choices"][0]["message"]
+        choice: dict[str, Any] = (data.get("choices") or [{}])[0]
+        msg: dict[str, Any] = choice["message"]
         self._messages.append(msg)
 
         calls: list[ToolCall] = []
@@ -74,7 +76,19 @@ class _OpenAISession(ModelSession):
                     call_id=str(tc.get("id", "")),
                 )
             )
+        self._last_generation = {
+            "text": msg.get("content"),
+            "finish_reason": choice.get("finish_reason"),
+            "usage": data.get("usage"),
+            "raw_message": msg,
+        }
         return calls
+
+    def last_generation(self) -> Optional[dict[str, Any]]:
+        return self._last_generation
+
+    def get_conversation(self) -> Optional[list[dict[str, Any]]]:
+        return list(self._messages)
 
 
 @ModelFactory.register("openai")

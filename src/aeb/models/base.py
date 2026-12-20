@@ -5,7 +5,7 @@ from __future__ import annotations
 import inspect
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Optional
 
 from aeb.schema import ToolSchema
 
@@ -37,6 +37,14 @@ class ModelSession(ABC):
 
         Return the tool calls to execute next, or an empty list when finished.
         """
+
+    def last_generation(self) -> Optional[dict[str, Any]]:
+        """Optional structured details of the most recent model response for trace logging."""
+        return None
+
+    def get_conversation(self) -> Optional[list[dict[str, Any]]]:
+        """Optional snapshot of the underlying provider conversation history."""
+        return None
 
 
 class Model(ABC):

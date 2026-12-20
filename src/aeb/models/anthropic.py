@@ -31,6 +31,7 @@ class _AnthropicSession(ModelSession):
             for t in tools
         ]
         self._messages: list[dict[str, Any]] = [{"role": "user", "content": user_prompt}]
+        self._last_generation: Optional[dict[str, Any]] = None
 
     def step(self, tool_outputs: list[ToolOutput]) -> list[ToolCall]:
         if tool_outputs:
@@ -66,7 +67,9 @@ class _AnthropicSession(ModelSession):
         blocks: list[dict[str, Any]] = data.get("content", [])
         self._messages.append({"role": "assistant", "content": blocks})
 
-        return [
+        text_blocks = [str(b.get("text", "")) for b in blocks if b.get("type") == "text"]
+        thinking_blocks = [str(b.get("thinking", "")) for b in blocks if b.get("type") == "thinking"]
+        calls = [
             ToolCall(
                 name=str(b.get("name", "")),
                 args=dict(b.get("input", {})),
@@ -75,6 +78,20 @@ class _AnthropicSession(ModelSession):
             for b in blocks
             if b.get("type") == "tool_use"
         ]
+        self._last_generation = {
+            "text": "\n".join(text_blocks) if text_blocks else None,
+            "thinking": "\n".join(thinking_blocks) if thinking_blocks else None,
+            "finish_reason": data.get("stop_reason"),
+            "usage": data.get("usage"),
+            "raw_content": blocks,
+        }
+        return calls
+
+    def last_generation(self) -> Optional[dict[str, Any]]:
+        return self._last_generation
+
+    def get_conversation(self) -> Optional[list[dict[str, Any]]]:
+        return list(self._messages)
 
 
 @ModelFactory.register("anthropic")

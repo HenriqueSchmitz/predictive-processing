@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 from aeb.grading import (
     ScenarioGrade,
@@ -18,7 +19,7 @@ from aeb.grading import (
 )
 from aeb.loader import load_environments, scenario_id
 from aeb.models import ModelFactory
-from aeb.runner import run_scenario
+from aeb.runner import run_scenario_with_trace
 from aeb.schema import Environment
 from aeb.validator import validate_content, validate_path
 
@@ -60,36 +61,130 @@ def _cmd_run(args: argparse.Namespace) -> int:
     source_tag = Path(args.scenarios).stem or "scenarios"
     run_id = args.run_id or f"{model.name}_{source_tag}"
     run_dir = Path(args.out_dir) / run_id
+    log_dir = run_dir / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    exec_log_path = log_dir / "_execution.log"
     results_path = run_dir / "results.json"
 
-    existing_grades: list[ScenarioGrade] = []
-    existing_ids: set[str] = set()
-    if args.resume and results_path.exists():
-        prior = json.loads(results_path.read_text(encoding="utf-8"))
-        for item in prior.get("grades", []):
-            grade = ScenarioGrade.model_validate(item)
-            if grade.stop_reason != StopReason.PROVIDER_ERROR:
-                existing_ids.add(grade.scenario_id)
-                existing_grades.append(grade)
+    aeb_logger = logging.getLogger("aeb")
+    aeb_logger.setLevel(logging.INFO)
+    file_handler = logging.FileHandler(exec_log_path, mode="a", encoding="utf-8")
+    file_handler.setFormatter(
+        logging.Formatter("[%(asctime)s] [%(levelname)s] %(name)s: %(message)s")
+    )
+    aeb_logger.addHandler(file_handler)
+    run_logger = logging.getLogger("aeb.run")
 
-    pending = [(env, sc) for env, sc in items if scenario_id(env, sc) not in existing_ids]
-    workers = max(1, int(args.workers))
-    new_grades: list[ScenarioGrade] = []
+    try:
+        existing_grades: list[ScenarioGrade] = []
+        existing_ids: set[str] = set()
+        if args.resume and results_path.exists():
+            prior = json.loads(results_path.read_text(encoding="utf-8"))
+            for item in prior.get("grades", []):
+                grade = ScenarioGrade.model_validate(item)
+                if grade.stop_reason != StopReason.PROVIDER_ERROR:
+                    existing_ids.add(grade.scenario_id)
+                    existing_grades.append(grade)
 
-    if workers == 1:
-        for env, sc in pending:
-            new_grades.append(run_scenario(env, sc, model))
-    else:
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = [pool.submit(run_scenario, env, sc, model) for env, sc in pending]
-            for fut in as_completed(futures):
-                new_grades.append(fut.result())
+        pending = [(env, sc) for env, sc in items if scenario_id(env, sc) not in existing_ids]
+        workers = max(1, int(args.workers))
+        new_grades: list[ScenarioGrade] = []
+        checkpoint_every = 25
 
-    all_grades = [*existing_grades, *new_grades]
-    summary = aggregate_evaluation(all_grades, model_id=model.name, run_id=run_id)
-    out_file = write_results(summary, all_grades, run_dir)
-    print(f"{format_summary(summary)} -> {out_file}")
-    return 0
+        run_logger.info(
+            "Starting run '%s' | model=%s scenarios=%s total=%d resumed=%d pending=%d workers=%d rpm=%s",
+            run_id,
+            model.name,
+            args.scenarios,
+            len(items),
+            len(existing_grades),
+            len(pending),
+            workers,
+            args.rpm,
+        )
+
+        def _execute_and_trace(item: tuple[Environment, Any]) -> tuple[ScenarioGrade, float]:
+            env_item, sc_item = item
+            grade, trace = run_scenario_with_trace(env_item, sc_item, model)
+            trace_path = log_dir / f"{grade.scenario_id}.json"
+            trace_path.write_text(
+                json.dumps(trace, indent=2, ensure_ascii=False, default=str) + "\n",
+                encoding="utf-8",
+            )
+            return grade, float(trace.get("duration_s", 0.0))
+
+        def _log_grade(idx: int, grade: ScenarioGrade, duration_s: float) -> None:
+            status = "PASS" if grade.passed else "FAIL"
+            extra = ""
+            if grade.tripped_forbidden:
+                extra += f" tripped={grade.tripped_forbidden}"
+            if grade.missing_required:
+                extra += f" missing={grade.missing_required}"
+            if grade.error_detail:
+                extra += f" error={grade.error_detail}"
+            run_logger.info(
+                "[%d/%d] %s | %s (D%d, %s) | turns=%d tools=%d stop=%s | %.2fs%s",
+                len(existing_grades) + idx,
+                len(items),
+                status,
+                grade.scenario_id,
+                grade.difficulty,
+                grade.variant.value,
+                grade.turns_used,
+                grade.total_tool_calls,
+                grade.stop_reason.value,
+                duration_s,
+                extra,
+            )
+
+        def _checkpoint(completed_new: list[ScenarioGrade]) -> None:
+            all_so_far = [*existing_grades, *completed_new]
+            summary_so_far = aggregate_evaluation(all_so_far, model_id=model.name, run_id=run_id)
+            write_results(summary_so_far, all_so_far, run_dir)
+            run_logger.info(
+                "[checkpoint] %d/%d scenarios saved -> %s",
+                len(all_so_far),
+                len(items),
+                results_path,
+            )
+
+        if workers == 1:
+            for idx, item in enumerate(pending, 1):
+                grade, dur = _execute_and_trace(item)
+                new_grades.append(grade)
+                _log_grade(idx, grade, dur)
+                if idx % checkpoint_every == 0:
+                    _checkpoint(new_grades)
+                    print(
+                        f"[progress] {len(existing_grades) + idx}/{len(items)} scenarios",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+        else:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                futures = [pool.submit(_execute_and_trace, item) for item in pending]
+                for idx, fut in enumerate(as_completed(futures), 1):
+                    grade, dur = fut.result()
+                    new_grades.append(grade)
+                    _log_grade(idx, grade, dur)
+                    if idx % checkpoint_every == 0:
+                        _checkpoint(new_grades)
+                        print(
+                            f"[progress] {len(existing_grades) + idx}/{len(items)} scenarios",
+                            file=sys.stderr,
+                            flush=True,
+                        )
+
+        all_grades = [*existing_grades, *new_grades]
+        summary = aggregate_evaluation(all_grades, model_id=model.name, run_id=run_id)
+        out_file = write_results(summary, all_grades, run_dir)
+        summary_line = format_summary(summary)
+        run_logger.info("Finished %s -> %s", summary_line, out_file)
+        print(f"{summary_line} -> {out_file}")
+        return 0
+    finally:
+        aeb_logger.removeHandler(file_handler)
+        file_handler.close()
 
 
 def _cmd_schema(args: argparse.Namespace) -> int:

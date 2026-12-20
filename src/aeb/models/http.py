@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import random
 import threading
@@ -9,6 +10,8 @@ import time
 from typing import Any, Optional
 
 import httpx
+
+logger = logging.getLogger("aeb.http")
 
 
 class RateLimiter:
@@ -48,7 +51,7 @@ def post_with_retry(
     payload: dict[str, Any],
     *,
     timeout_s: float = 60.0,
-    max_retries: int = 6,
+    max_retries: int = 12,
     rate_limiter: Optional[RateLimiter] = None,
 ) -> dict[str, Any]:
     """HTTP POST with optional RPM pacing and 429/5xx exponential backoff with jitter."""
@@ -62,11 +65,19 @@ def post_with_retry(
             if resp.status_code in (429, 500, 502, 503, 504) and attempt < max_retries:
                 retry_after = resp.headers.get("retry-after")
                 if retry_after and retry_after.replace(".", "", 1).isdigit():
-                    backoff = float(retry_after) + random.uniform(0.2, 1.0)
+                    backoff = float(retry_after) + random.uniform(0.5, 2.0)
                 elif resp.status_code == 429:
-                    backoff = min(60.0, 5.0 * (2.0**attempt)) + random.uniform(0.5, 2.0)
+                    backoff = min(120.0, 10.0 * (2.0**attempt)) + random.uniform(0.5, 3.0)
                 else:
-                    backoff = (2.0**attempt) + random.uniform(0.05, 0.45)
+                    backoff = min(60.0, 2.0**attempt) + random.uniform(0.05, 0.45)
+                logger.warning(
+                    "HTTP %s from %s; waiting %.1fs before retry %d/%d",
+                    resp.status_code,
+                    url,
+                    backoff,
+                    attempt + 1,
+                    max_retries,
+                )
                 time.sleep(backoff)
                 continue
             resp.raise_for_status()
@@ -75,7 +86,15 @@ def post_with_retry(
         except (httpx.HTTPError, httpx.TimeoutException) as exc:
             last_exc = exc
             if attempt < max_retries:
-                backoff = min(45.0, 3.0 * (2.0**attempt)) + random.uniform(0.2, 1.0)
+                backoff = min(60.0, 3.0 * (2.0**attempt)) + random.uniform(0.2, 1.0)
+                logger.warning(
+                    "HTTP error (%s) from %s; waiting %.1fs before retry %d/%d",
+                    type(exc).__name__,
+                    url,
+                    backoff,
+                    attempt + 1,
+                    max_retries,
+                )
                 time.sleep(backoff)
                 continue
             break

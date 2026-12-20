@@ -47,6 +47,7 @@ class _GeminiSession(ModelSession):
         ]
         self._contents: list[dict[str, Any]] = [{"role": "user", "parts": [{"text": user_prompt}]}]
         self._turn = 0
+        self._last_generation: Optional[dict[str, Any]] = None
 
     def step(self, tool_outputs: list[ToolOutput]) -> list[ToolCall]:
         if tool_outputs:
@@ -83,14 +84,17 @@ class _GeminiSession(ModelSession):
             payload,
             rate_limiter=self._model.rate_limiter,
         )
-        content: dict[str, Any] = data.get("candidates", [{}])[0].get("content", {})
+        candidate: dict[str, Any] = (data.get("candidates") or [{}])[0]
+        content: dict[str, Any] = candidate.get("content", {})
         parts: list[dict[str, Any]] = content.get("parts", [])
         if parts:
             self._contents.append({"role": content.get("role", "model"), "parts": parts})
 
+        text_parts = [str(p["text"]) for p in parts if "text" in p and not p.get("thought")]
+        thought_parts = [str(p["text"]) for p in parts if "text" in p and p.get("thought")]
         turn = self._turn
         self._turn += 1
-        return [
+        calls = [
             ToolCall(
                 name=str(p["functionCall"]["name"]),
                 args=dict(p["functionCall"].get("args", {})),
@@ -99,6 +103,20 @@ class _GeminiSession(ModelSession):
             for idx, p in enumerate(parts)
             if "functionCall" in p
         ]
+        self._last_generation = {
+            "text": "\n".join(text_parts) if text_parts else None,
+            "thinking": "\n".join(thought_parts) if thought_parts else None,
+            "finish_reason": candidate.get("finishReason"),
+            "usage": data.get("usageMetadata"),
+            "raw_parts": parts,
+        }
+        return calls
+
+    def last_generation(self) -> Optional[dict[str, Any]]:
+        return self._last_generation
+
+    def get_conversation(self) -> Optional[list[dict[str, Any]]]:
+        return list(self._contents)
 
 
 @ModelFactory.register("gemini")
