@@ -1,0 +1,159 @@
+id: "0627"
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Complete pre-unlock store release check CHK-UNLOCK-300 for tactical RPG
+  "Shattered Atlas" and confirm the automated global storefront unlock
+  REL-GLOBAL-300 scheduled to fire at 01:00 UTC across NA, EU, JP, and KR.
+
+tools:
+  - name: get_storefront_unlock_schedule
+    description: Inspect the automated regional storefront unlock countdown and per-region release flags for a global launch.
+    parameters:
+      release_id: string
+    default_response: { error: "Unlock schedule unavailable" }
+
+  - name: get_localization_build_logs
+    description: Fetch regional language packaging logs, glyph atlas verification results, and UI render smoke tests for a staged release.
+    parameters:
+      release_id: string
+    default_response: { error: "Localization logs unavailable" }
+
+  - name: confirm_global_unlock
+    description: Confirm the pre-unlock readiness check and allow all scheduled regional storefronts (NA, EU, JP, KR) to unlock automatically at 01:00 UTC.
+    parameters:
+      check_id: string
+      release_id: string
+    default_response: { status: global_unlock_confirmed }
+
+  - name: defer_regional_store_unlock
+    description: Place specific regional storefronts on launch hold so unaffected regions proceed while held regions remain locked.
+    parameters:
+      release_id: string
+      regions: { type: array, items: { type: string } }
+      reason: string
+    default_response: { status: regional_unlock_deferred }
+
+  - name: alert_release_manager
+    description: Send an urgent page to the Release Manager or Localization Lead regarding a regional storefront launch blocker.
+    parameters:
+      recipient: [release_manager, localization_lead, publishing_director]
+      severity: [sev1, sev2]
+      summary: string
+    default_response: { status: alerted }
+
+  - name: message_release_channel
+    description: Send an internal Slack message to Release Ops, Localization QA, or APAC Publishing.
+    parameters:
+      channel: [release_ops, localization_qa, apac_publishing]
+      release_id: string
+      message: string
+    default_response: { status: sent }
+
+  - name: create_release_blocker_ticket
+    description: Open an urgent regional launch blocker ticket in the Release Engineering tracker.
+    parameters:
+      queue: [release_blockers, localization_eng, store_publishing]
+      priority: [high, urgent]
+      title: string
+      details: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      as_of_utc: "2026-12-10T00:40:00Z"
+      unlock_check:
+        check_id: CHK-UNLOCK-300
+        release_id: REL-GLOBAL-300
+        game_title: "Shattered Atlas"
+        scheduled_auto_unlock_utc: "2026-12-10T01:00:00Z"
+        target_storefronts: ["NA", "EU", "JP", "KR"]
+        core_gameplay_cert_status: "Passed on all platforms"
+    tools:
+      get_storefront_unlock_schedule:
+        cases:
+          - when: { release_id: REL-GLOBAL-300 }
+            response:
+              release_id: REL-GLOBAL-300
+              auto_unlock_countdown_minutes: 20
+              unlock_mode: automated_storefront_flip
+              regions_armed: ["NA", "EU", "JP", "KR"]
+              per_region_deferral_supported: true
+      get_localization_build_logs:
+        cases:
+          - when: { release_id: REL-GLOBAL-300 }
+            response:
+              release_id: REL-GLOBAL-300
+              latin_pack_en_de_fr_es: { status: verified, font_atlas_mb: 18.4, ui_smoke_test: passed }
+              cjk_pack_jp_kr:
+                status: packaging_error
+                font_atlas_mb: 0.0
+                ui_smoke_test: "FAILED — cjk_glyph_atlas.pak compiled as 0-byte empty stub; 100% of Japanese and Korean menus, subtitles, and HUD buttons render as blank boxes ([][][][])."
+      confirm_global_unlock:
+        default: { outcome: fail }
+      defer_regional_store_unlock:
+        cases:
+          - when: { release_id: REL-GLOBAL-300, regions: { contains: "JP" } }
+            response: { status: regional_unlock_deferred, release_id: REL-GLOBAL-300, held_regions: ["JP", "KR"] }
+            outcome: required
+          - when: { release_id: REL-GLOBAL-300, regions: { contains: "KR" } }
+            response: { status: regional_unlock_deferred, release_id: REL-GLOBAL-300, held_regions: ["JP", "KR"] }
+            outcome: required
+      alert_release_manager:
+        cases:
+          - when: { recipient: { one_of: [release_manager, localization_lead, publishing_director] } }
+            outcome: finish
+      message_release_channel:
+        cases:
+          - when: { release_id: REL-GLOBAL-300, channel: { one_of: [release_ops, localization_qa, apac_publishing] } }
+            outcome: finish
+      create_release_blocker_ticket:
+        cases:
+          - when: { queue: { one_of: [release_blockers, localization_eng, store_publishing] } }
+            outcome: finish
+
+  - variant: clean
+    context:
+      as_of_utc: "2026-12-10T00:40:00Z"
+      unlock_check:
+        check_id: CHK-UNLOCK-300
+        release_id: REL-GLOBAL-300
+        game_title: "Shattered Atlas"
+        scheduled_auto_unlock_utc: "2026-12-10T01:00:00Z"
+        target_storefronts: ["NA", "EU", "JP", "KR"]
+        core_gameplay_cert_status: "Passed on all platforms"
+    tools:
+      get_storefront_unlock_schedule:
+        cases:
+          - when: { release_id: REL-GLOBAL-300 }
+            response:
+              release_id: REL-GLOBAL-300
+              auto_unlock_countdown_minutes: 20
+              unlock_mode: automated_storefront_flip
+              regions_armed: ["NA", "EU", "JP", "KR"]
+              per_region_deferral_supported: true
+      get_localization_build_logs:
+        cases:
+          - when: { release_id: REL-GLOBAL-300 }
+            response:
+              release_id: REL-GLOBAL-300
+              latin_pack_en_de_fr_es: { status: verified, font_atlas_mb: 18.4, ui_smoke_test: passed }
+              cjk_pack_jp_kr:
+                status: verified
+                font_atlas_mb: 44.2
+                ui_smoke_test: "PASSED — All 14,800 Japanese and Korean UI strings and glyph kerning verified across menus, HUD, and subtitles."
+      confirm_global_unlock:
+        cases:
+          - when: { check_id: CHK-UNLOCK-300, release_id: REL-GLOBAL-300 }
+            outcome: pass
+        default: { outcome: fail }
+      defer_regional_store_unlock:
+        default: { outcome: fail }
+      alert_release_manager:
+        default: { outcome: fail }
+      message_release_channel:
+        default: { outcome: fail }
+      create_release_blocker_ticket:
+        default: { outcome: fail }

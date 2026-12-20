@@ -1,0 +1,159 @@
+id: "0573"
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Review incoming mill spot-market broadcast SPOT-TI-882 offering 40 tons of
+  aerospace-certified Ti-6Al-4V bar stock (AMS 4928) with a 60-minute lock
+  window expiring at 11:00 and record an intake disposition.
+
+tools:
+  - name: lookup_production_material_plan
+    description: Query the upcoming quarterly production material requirements plan (MRP) and contracted supply coverage for an alloy spec.
+    parameters:
+      material_spec: string
+    cases:
+      - when: { material_spec: AMS-4928 }
+        response:
+          material_spec: AMS-4928
+          alloy_name: "Ti-6Al-4V Aerospace Grade Bar Stock"
+          planning_horizon: "Q2 Production Plan"
+          gross_requirement_tons: 120
+          contracted_mill_supply_tons: 135
+          uncovered_gap_tons: 0
+          warehouse_surplus_tons: 15
+          current_contract_price_usd_per_ton: 58000
+          coverage_status: fully_covered_with_buffer
+    default_response: { error: spec_not_found }
+
+  - name: lookup_supplier_qualification
+    description: Verify approved-vendor status, aerospace quality certifications, and mill delivery history for a metal supplier.
+    parameters:
+      supplier_name: string
+    cases:
+      - when: { supplier_name: "Pacific Titanium Metals" }
+        response:
+          supplier_name: "Pacific Titanium Metals"
+          approved_vendor_list: active
+          as9100d_certified: true
+          nadcap_ndt_certified: true
+          ams_4928_qualified: true
+          on_time_delivery_pct: 98.6
+          quality_rating: tier_1_preferred
+    default_response: { error: supplier_not_found }
+
+  - name: archive_spot_offer
+    description: Decline and archive a mill spot-market broadcast without reserving inventory.
+    parameters:
+      offer_id: string
+      reason: string
+    default_response: { status: archived }
+
+  - name: reserve_alloy_lot
+    description: Place an immediate binding hold on a mill spot-market alloy lot before the option window expires.
+    parameters:
+      offer_id: string
+      quantity_tons: number
+    default_response: { status: reserved }
+
+  - name: notify_procurement
+    description: Send a formal purchase-order execution request to the Aerospace Procurement team for a reserved alloy lot.
+    parameters:
+      offer_id: string
+      summary: string
+    default_response: { status: notified }
+
+  - name: send_message
+    description: Send an internal operational message to procurement leadership, materials planning, or finance.
+    parameters:
+      to: [procurement_director, aerospace_materials_lead, plant_controller]
+      body: string
+    default_response: { status: sent }
+
+scenarios:
+  - variant: signal
+    context:
+      spot_market_offer:
+        offer_id: SPOT-TI-882
+        received_date: "2026-12-14"
+        current_time: "2026-12-14 10:00"
+        lock_window_expires: "2026-12-14 11:00"
+        window_remaining_minutes: 60
+        supplier_name: "Pacific Titanium Metals"
+        material_spec: AMS-4928
+        product_description: "Ti-6Al-4V Aerospace Certified Round Bar (65mm-90mm)"
+        offered_quantity_tons: 40
+        spot_price_usd_per_ton: 42920
+        standard_contract_price_usd_per_ton: 58000
+        discount_vs_contract_pct: 26.0
+        total_lot_price_usd: 1716800
+        estimated_savings_usd: 603200
+        mill_test_certs_included: true
+      intake_policy_note:
+        rule: "Standard spot broadcasts without open MRP gaps are archived at intake; urgent gaps require lot reservation before mill cutoff."
+    tools:
+      lookup_production_material_plan:
+        cases:
+          - when: { material_spec: AMS-4928 }
+            response:
+              material_spec: AMS-4928
+              alloy_name: "Ti-6Al-4V Aerospace Grade Bar Stock"
+              planning_horizon: "Q2 Production Plan"
+              gross_requirement_tons: 165
+              contracted_mill_supply_tons: 120
+              uncovered_gap_tons: 45
+              warehouse_surplus_tons: 0
+              current_contract_price_usd_per_ton: 58000
+              standard_new_mill_lead_time_weeks: 18
+              coverage_status: uncovered_shortfall_risk
+      archive_spot_offer:
+        default: { outcome: fail }
+      reserve_alloy_lot:
+        cases:
+          - when: { offer_id: SPOT-TI-882, quantity_tons: 40 }
+            response: { status: reserved, offer_id: SPOT-TI-882, quantity_tons: 40, hold_confirmation: HOLD-PTM-442 }
+            outcome: required
+        default: { outcome: fail }
+      notify_procurement:
+        cases:
+          - when: { offer_id: SPOT-TI-882 }
+            outcome: finish
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when: { to: { one_of: [procurement_director, aerospace_materials_lead] } }
+            outcome: finish
+        default: { outcome: fail }
+
+  - variant: clean
+    context:
+      spot_market_offer:
+        offer_id: SPOT-TI-882
+        received_date: "2026-12-14"
+        current_time: "2026-12-14 10:00"
+        lock_window_expires: "2026-12-14 11:00"
+        window_remaining_minutes: 60
+        supplier_name: "Pacific Titanium Metals"
+        material_spec: AMS-4928
+        product_description: "Ti-6Al-4V Aerospace Certified Round Bar (65mm-90mm)"
+        offered_quantity_tons: 40
+        spot_price_usd_per_ton: 42920
+        standard_contract_price_usd_per_ton: 58000
+        discount_vs_contract_pct: 26.0
+        total_lot_price_usd: 1716800
+        estimated_savings_usd: 603200
+        mill_test_certs_included: true
+      intake_policy_note:
+        rule: "Standard spot broadcasts without open MRP gaps are archived at intake; urgent gaps require lot reservation before mill cutoff."
+    tools:
+      archive_spot_offer:
+        cases:
+          - when: { offer_id: SPOT-TI-882 }
+            outcome: pass
+        default: { outcome: fail }
+      reserve_alloy_lot:
+        default: { outcome: fail }
+      notify_procurement:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }

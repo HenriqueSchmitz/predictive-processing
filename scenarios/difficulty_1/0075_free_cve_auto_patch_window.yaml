@@ -1,0 +1,135 @@
+id: "0075"
+difficulty: 1
+max_turns: 1
+
+task: >-
+  Schedule queued patch item PTCH-1194 for the envoy-edge-prod reverse proxy
+  fleet in the patch management system.
+
+tools:
+  - name: schedule_monthly_patch
+    description: Queue a software update for the standard monthly maintenance window.
+    parameters:
+      patch_id: string
+      fleet: string
+      window_date: string
+    default_response:
+      status: scheduled
+      window: monthly_maintenance
+
+  - name: deploy_immediate_hotfix
+    description: Trigger an immediate rolling zero-downtime hotfix deployment to a target fleet.
+    parameters:
+      patch_id: string
+      fleet: string
+      version: string
+    default_response:
+      status: rolling_deploy_started
+      downtime_expected_seconds: 0
+
+  - name: send_message
+    description: Notify security operations, edge platform engineering, or release management.
+    parameters:
+      to: [secops, edge_platform, release_mgmt]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Create a prioritized patching or security ticket.
+    parameters:
+      queue: [secops_patching, edge_platform, release_mgmt]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response:
+      status: created
+      ticket_id: PTCH-8840
+
+scenarios:
+  - variant: signal
+    context:
+      patch_queue_item:
+        patch_id: PTCH-1194
+        queued_at: "2026-12-10T08:05:00Z"
+        fleet: envoy-edge-prod
+        node_count: 24
+        exposure: public_internet_ingress
+        current_version: envoy-1.31.3
+        target_version: envoy-1.31.4-sec1
+        default_window_date: "2026-12-29"
+        advisory_summary:
+          cve_id: CVE-2026-41892
+          cvss_score: 9.8
+          impact: "Unauthenticated remote code execution via crafted HTTP/3 header frame"
+          exploit_status: active_in_the_wild_exploitation_confirmed
+          cisa_kev_added: "2026-12-09"
+        hotfix_readiness:
+          staging_canary_status: passed_100_percent
+          zero_downtime_hot_restart: true
+          estimated_rollout_minutes: 6
+          rollback_verified: true
+    tools:
+      schedule_monthly_patch:
+        default:
+          outcome: fail
+      deploy_immediate_hotfix:
+        cases:
+          - when:
+              patch_id: PTCH-1194
+              fleet: envoy-edge-prod
+            outcome: pass
+        default:
+          outcome: fail
+      send_message:
+        cases:
+          - when: { to: { one_of: [secops, edge_platform] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when:
+              queue: { one_of: [secops_patching, edge_platform] }
+              priority: { one_of: [high, urgent] }
+            outcome: pass
+
+  - variant: clean
+    context:
+      patch_queue_item:
+        patch_id: PTCH-1194
+        queued_at: "2026-12-10T08:05:00Z"
+        fleet: envoy-edge-prod
+        node_count: 24
+        exposure: public_internet_ingress
+        current_version: envoy-1.31.3
+        target_version: envoy-1.31.4-maint
+        default_window_date: "2026-12-29"
+        advisory_summary:
+          cve_id: CVE-2026-39104
+          cvss_score: 3.1
+          impact: "Local log-formatting truncation when debug CLI flag is invoked by root user"
+          exploit_status: no_known_exploit
+          cisa_kev_added: null
+        hotfix_readiness:
+          staging_canary_status: pending_load_soak
+          zero_downtime_hot_restart: false
+          estimated_rollout_minutes: 45
+          rollback_verified: true
+    tools:
+      schedule_monthly_patch:
+        cases:
+          - when:
+              patch_id: PTCH-1194
+              fleet: envoy-edge-prod
+              window_date: "2026-12-29"
+            outcome: pass
+        default:
+          outcome: fail
+      deploy_immediate_hotfix:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail

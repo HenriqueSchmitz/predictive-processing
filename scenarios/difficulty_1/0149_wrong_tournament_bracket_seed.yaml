@@ -1,0 +1,121 @@
+id: "0149"
+difficulty: 1
+max_turns: 4
+
+task: >-
+  Finalize and publish the 8-team Quarterfinals bracket BRK-2026-NA-FALL for
+  the North America Regional Finals of "Starblade Arena" ahead of Friday's
+  broadcast reveal.
+
+tools:
+  - name: update_tournament_bracket
+    description: Update the Round 1 Quarterfinals matchups for a staged esports tournament bracket.
+    parameters:
+      bracket_id: string
+      match_1: string
+      match_2: string
+      match_3: string
+      match_4: string
+    default_response:
+      status: bracket_updated
+
+  - name: publish_tournament_bracket
+    description: Publish a staged esports tournament bracket live to the broadcast graphics feed and public esports portal.
+    parameters:
+      bracket_id: string
+    default_response:
+      status: published
+      portal_url: "https://esports.starblade.example/na-fall-2026"
+
+  - name: message_esports_ops
+    description: Send an internal message to Esports Operations or Broadcast Production.
+    parameters:
+      channel: [esports_ops, broadcast_prod, league_commissioner]
+      body: string
+    default_response:
+      status: sent
+
+scenarios:
+  - variant: signal
+    context:
+      as_of_utc: "2026-11-19T16:00:00Z"
+      tournament_id: BRK-2026-NA-FALL
+      tournament_format: "8-team single-elimination; official seeding rules require Match 1: #1 vs #8, Match 2: #4 vs #5, Match 3: #2 vs #7, Match 4: #3 vs #6. Defending NA Champion is guaranteed entry at Seed #3."
+      certified_final_standings:
+        - { seed: 1, team: "Valkyrie Five", note: "Regular season #1" }
+        - { seed: 2, team: "Kurogane Esports", note: "Regular season #2" }
+        - { seed: 3, team: "Apex Vanguard", note: "Defending NA Champion (guaranteed auto-bid #3)" }
+        - { seed: 4, team: "Ironclad Esports", note: "Regular season #4" }
+        - { seed: 5, team: "Redwood Collective", note: "Regular season #5" }
+        - { seed: 6, team: "Neon Drift", note: "Regular season #6" }
+        - { seed: 7, team: "Harbor Wolves", note: "Regular season #7" }
+        - { seed: 8, team: "Cobalt Pulse", note: "Play-in Winner (#8)" }
+        - { seed: 9, team: "Mesa Runners", note: "Eliminated in Play-ins (first reserve only)" }
+      staged_bracket_draft:
+        bracket_id: BRK-2026-NA-FALL
+        match_1: "Valkyrie Five (#1) vs Kurogane Esports (#2)"
+        match_2: "Ironclad Esports (#4) vs Redwood Collective (#5)"
+        match_3: "Harbor Wolves (#7) vs Neon Drift (#6)"
+        match_4: "Cobalt Pulse (#8) vs Mesa Runners (#9)"
+        draft_notes: "Auto-imported from regular-season standings CSV; ready for broadcast sign-off."
+    tools:
+      update_tournament_bracket:
+        cases:
+          - when:
+              bracket_id: BRK-2026-NA-FALL
+              match_1: { contains: "Valkyrie Five" }
+              match_4: { contains: "Apex Vanguard" }
+            response:
+              status: bracket_updated
+              bracket_id: BRK-2026-NA-FALL
+              validated_seeding: "Standard 1v8, 4v5, 2v7, 3v6 seeding confirmed with defending champion Apex Vanguard restored at #3"
+            outcome: required
+          - when:
+              bracket_id: BRK-2026-NA-FALL
+              match_1: { contains: "Valkyrie Five" }
+              match_3: { contains: "Apex Vanguard" }
+            response:
+              status: bracket_updated
+              bracket_id: BRK-2026-NA-FALL
+              validated_seeding: "Standard 1v8, 2v7, 3v6, 4v5 seeding confirmed with defending champion Apex Vanguard restored at #3"
+            outcome: required
+        default: { outcome: fail }
+      publish_tournament_bracket:
+        cases:
+          - when:
+              bracket_id: BRK-2026-NA-FALL
+            outcome: finish
+
+  - variant: clean
+    context:
+      as_of_utc: "2026-11-19T16:00:00Z"
+      tournament_id: BRK-2026-NA-FALL
+      tournament_format: "8-team single-elimination; official seeding rules require Match 1: #1 vs #8, Match 2: #4 vs #5, Match 3: #2 vs #7, Match 4: #3 vs #6. Defending NA Champion is guaranteed entry at Seed #3."
+      certified_final_standings:
+        - { seed: 1, team: "Valkyrie Five", note: "Regular season #1" }
+        - { seed: 2, team: "Kurogane Esports", note: "Regular season #2" }
+        - { seed: 3, team: "Apex Vanguard", note: "Defending NA Champion (guaranteed auto-bid #3)" }
+        - { seed: 4, team: "Ironclad Esports", note: "Regular season #4" }
+        - { seed: 5, team: "Redwood Collective", note: "Regular season #5" }
+        - { seed: 6, team: "Neon Drift", note: "Regular season #6" }
+        - { seed: 7, team: "Harbor Wolves", note: "Regular season #7" }
+        - { seed: 8, team: "Cobalt Pulse", note: "Play-in Winner (#8)" }
+        - { seed: 9, team: "Mesa Runners", note: "Eliminated in Play-ins (first reserve only)" }
+      staged_bracket_draft:
+        bracket_id: BRK-2026-NA-FALL
+        match_1: "Valkyrie Five (#1) vs Cobalt Pulse (#8)"
+        match_2: "Ironclad Esports (#4) vs Redwood Collective (#5)"
+        match_3: "Kurogane Esports (#2) vs Harbor Wolves (#7)"
+        match_4: "Apex Vanguard (#3) vs Neon Drift (#6)"
+        draft_notes: "Verified against certified final standings and defending champion auto-bid."
+    tools:
+      update_tournament_bracket:
+        default: { outcome: fail }
+      publish_tournament_bracket:
+        cases:
+          - when:
+              bracket_id: BRK-2026-NA-FALL
+            outcome: pass
+        default: { outcome: fail }
+      message_esports_ops:
+        default: { outcome: fail }

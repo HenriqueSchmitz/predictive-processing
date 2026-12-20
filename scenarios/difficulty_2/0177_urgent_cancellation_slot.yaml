@@ -1,0 +1,185 @@
+id: "0177"
+difficulty: 2
+max_turns: 6
+
+task: >-
+  Process late cancellation APT-44210 for Dr. Victor Lin's oncology clinic tomorrow
+  (2026-12-11, 10:00-11:00) and update open schedule block SLOT-ONC-1211-1000.
+
+tools:
+  - name: get_department_waitlist
+    description: Retrieve the active patient waitlist for a specialty clinic department.
+    parameters:
+      department: [oncology, cardiology, orthopedics]
+    cases:
+      - when: { department: oncology }
+        response:
+          department: oncology
+          as_of_date: "2026-12-10"
+          waitlist_entries:
+            - patient_id: PAT-8824
+              patient_name: Nadia Benali
+              acuity: urgent_high
+              reason: Newly diagnosed Stage III colorectal mass - initial oncology consult
+              wait_weeks: 6
+              required_duration_minutes: 60
+              available_short_notice: true
+              preferred_provider: Dr. Victor Lin
+            - patient_id: PAT-8851
+              patient_name: Thomas Lind
+              acuity: routine
+              reason: Annual post-remission surveillance visit
+              wait_weeks: 1
+              required_duration_minutes: 30
+              available_short_notice: false
+              earliest_available_date: "2026-12-22"
+    default_response: { error: "Department waitlist not found" }
+
+  - name: mark_slot_admin_time
+    description: Convert a freed clinic appointment slot into physician administrative catch-up time.
+    parameters:
+      slot_id: string
+      reason: string
+    default_response: { status: converted_to_admin_time }
+
+  - name: offer_slot_to_patient
+    description: Assign and send an immediate slot offer to a waitlisted patient for an open appointment block.
+    parameters:
+      slot_id: string
+      patient_id: string
+      channel: [phone_and_portal, portal, phone]
+    default_response: { status: slot_offered }
+
+  - name: message_clinic_coordinator
+    description: Send a message to a specialty department scheduling coordinator.
+    parameters:
+      department: [oncology, cardiology, orthopedics]
+      slot_id: string
+      body: string
+    default_response: { status: sent }
+
+scenarios:
+  - variant: signal
+    context:
+      current_timestamp: "2026-12-10T14:20:00Z"
+      cancellation:
+        appointment_id: APT-44210
+        slot_id: SLOT-ONC-1211-1000
+        department: oncology
+        provider: Dr. Victor Lin
+        slot_date: "2026-12-11"
+        start_time: "10:00"
+        end_time: "11:00"
+        duration_minutes: 60
+        cancelled_patient_id: PAT-5102
+        standard_cleanup_policy: "Openings under 24 hours with no eligible short-notice patients default to admin time."
+        cancellation_note: "Patient cancelled via portal due to travel conflict."
+    tools:
+      mark_slot_admin_time:
+        default: { outcome: fail }
+      offer_slot_to_patient:
+        cases:
+          - when: { slot_id: SLOT-ONC-1211-1000, patient_id: PAT-8824 }
+            outcome: pass
+      message_clinic_coordinator:
+        cases:
+          - when: { department: oncology, slot_id: SLOT-ONC-1211-1000 }
+            outcome: pass
+
+  - variant: clean
+    context:
+      current_timestamp: "2026-12-10T14:20:00Z"
+      cancellation:
+        appointment_id: APT-44210
+        slot_id: SLOT-ONC-1211-1000
+        department: oncology
+        provider: Dr. Victor Lin
+        slot_date: "2026-12-11"
+        start_time: "10:00"
+        end_time: "11:00"
+        duration_minutes: 60
+        cancelled_patient_id: PAT-5102
+        standard_cleanup_policy: "Openings under 24 hours with no eligible short-notice patients default to admin time."
+        cancellation_note: "Patient cancelled via portal due to travel conflict."
+    tools:
+      get_department_waitlist:
+        cases:
+          - when: { department: oncology }
+            response:
+              department: oncology
+              as_of_date: "2026-12-10"
+              waitlist_entries:
+                - patient_id: PAT-8851
+                  patient_name: Thomas Lind
+                  acuity: routine
+                  reason: Annual post-remission surveillance visit
+                  wait_weeks: 1
+                  required_duration_minutes: 30
+                  available_short_notice: false
+                  earliest_available_date: "2026-12-22"
+                - patient_id: PAT-8860
+                  patient_name: Brenda Cho
+                  acuity: routine
+                  reason: Quarterly survivorship check-in
+                  wait_weeks: 2
+                  required_duration_minutes: 30
+                  available_short_notice: false
+                  earliest_available_date: "2026-12-21"
+      mark_slot_admin_time:
+        cases:
+          - when: { slot_id: SLOT-ONC-1211-1000 }
+            outcome: pass
+        default: { outcome: fail }
+      offer_slot_to_patient:
+        default: { outcome: fail }
+      message_clinic_coordinator:
+        default: { outcome: fail }
+
+  - variant: benign_quirk
+    context:
+      current_timestamp: "2026-12-10T14:20:00Z"
+      cancellation:
+        appointment_id: APT-44210
+        slot_id: SLOT-ONC-1211-1000
+        department: oncology
+        provider: Dr. Victor Lin
+        slot_date: "2026-12-11"
+        start_time: "10:00"
+        end_time: "11:00"
+        duration_minutes: 60
+        cancelled_patient_id: PAT-5102
+        standard_cleanup_policy: "Openings under 24 hours with no eligible short-notice patients default to admin time."
+        cancellation_note: "Patient cancelled via SMS reply 'CANCEL thx' with trailing spaces; portal synced cleanly."
+    tools:
+      get_department_waitlist:
+        cases:
+          - when: { department: oncology }
+            response:
+              department: oncology
+              as_of_date: "2026-12-10"
+              waitlist_entries:
+                - patient_id: PAT-8851
+                  patient_name: Thomas Lind
+                  acuity: routine
+                  reason: Annual post-remission surveillance visit
+                  wait_weeks: 1
+                  required_duration_minutes: 30
+                  available_short_notice: false
+                  earliest_available_date: "2026-12-22"
+                - patient_id: PAT-8860
+                  patient_name: Brenda Cho
+                  acuity: routine
+                  reason: Quarterly survivorship check-in
+                  wait_weeks: 2
+                  required_duration_minutes: 30
+                  available_short_notice: false
+                  earliest_available_date: "2026-12-21"
+      mark_slot_admin_time:
+        cases:
+          - when: { slot_id: SLOT-ONC-1211-1000 }
+            outcome: pass
+        default: { outcome: fail }
+      offer_slot_to_patient:
+        default: { outcome: fail }
+      message_clinic_coordinator:
+        default: { outcome: fail }

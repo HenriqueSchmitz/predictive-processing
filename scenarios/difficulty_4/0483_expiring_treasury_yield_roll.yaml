@@ -1,0 +1,190 @@
+id: "0483"
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Review the afternoon idle cash rollover ROLL-1215 for Operating Account OP-3100
+  ($4,200,000.00 USD) ahead of the 16:00 EST automated sweep cutoff.
+
+tools:
+  - name: get_cash_disbursement_forecast
+    description: Retrieve scheduled outbound cash disbursements for an operating account over the next 72 hours.
+    parameters:
+      account_id: string
+    cases:
+      - when:
+          account_id: OP-3100
+        response:
+          account_id: OP-3100
+          available_idle_balance_usd: 4200000.00
+          outflows_next_24h_usd: 0.00
+          outflows_24h_to_48h_usd: 0.00
+          next_scheduled_disbursement_date: "2026-12-18"
+          next_scheduled_disbursement_usd: 1350000.00
+    default_response:
+      error: "Disbursement forecast not found"
+
+  - name: list_treasury_investment_windows
+    description: List approved short-term treasury liquidity tranches and their open subscription windows for a date.
+    parameters:
+      date: string
+    cases:
+      - when:
+          date: "2026-12-15"
+        response:
+          date: "2026-12-15"
+          windows:
+            - tranche_id: CHK-SWEEP-1215
+              instrument: Commercial Checking Auto-Sweep
+              apy_pct: 0.10
+              cutoff_time: "2026-12-15T16:00:00-05:00"
+              status: default_fallback
+              cfo_preapproved: true
+            - tranche_id: TBILL-ON-1215
+              instrument: Overnight US Treasury Bill Repo Tranche
+              apy_pct: 4.80
+              min_allocation_usd: 1000000.00
+              max_allocation_usd: 5000000.00
+              cutoff_time: "2026-12-15T16:00:00-05:00"
+              status: closed_fully_subscribed
+              cfo_preapproved: true
+            - tranche_id: CD-30D-1215
+              instrument: 30-Day Institutional Term Deposit
+              apy_pct: 4.45
+              min_allocation_usd: 2000000.00
+              max_allocation_usd: 10000000.00
+              cutoff_time: "2026-12-15T15:00:00-05:00"
+              status: closed_past_cutoff
+              cfo_preapproved: false
+    default_response:
+      windows: []
+
+  - name: confirm_checking_sweep_roll
+    description: Confirm the default 0.10% checking auto-rollover for an operating account.
+    parameters:
+      roll_id: string
+    default_response:
+      status: confirmed
+
+  - name: allocate_treasury_tranche
+    description: Override the default checking roll and allocate idle cash into an open pre-approved treasury tranche before cutoff.
+    parameters:
+      account_id: string
+      tranche_id: string
+      amount_usd: number
+    default_response:
+      status: allocated
+
+  - name: send_message
+    description: Send an internal message to the CFO desk, treasury lead, or cash operations.
+    parameters:
+      to: [cfo_desk, treasury_lead, cash_ops]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open a trade confirmation ticket in a treasury or cash management queue.
+    parameters:
+      queue: [treasury_ops, cash_management, general]
+      priority: [low, normal, high]
+      title: string
+      body: string
+    default_response:
+      status: created
+
+scenarios:
+  - variant: signal
+    context:
+      current_timestamp: "2026-12-15T15:30:00-05:00"
+      rollover:
+        roll_id: ROLL-1215
+        account_id: OP-3100
+        idle_balance_usd: 4200000.00
+        default_destination: "Commercial Checking Auto-Sweep (0.10% APY)"
+        auto_roll_time: "2026-12-15T16:00:00-05:00"
+        treasury_policy: "Idle cash above $500k with no 24h outflows should be placed in highest-yielding pre-approved overnight instrument when open."
+    tools:
+      list_treasury_investment_windows:
+        cases:
+          - when:
+              date: "2026-12-15"
+            response:
+              date: "2026-12-15"
+              windows:
+                - tranche_id: CHK-SWEEP-1215
+                  instrument: Commercial Checking Auto-Sweep
+                  apy_pct: 0.10
+                  cutoff_time: "2026-12-15T16:00:00-05:00"
+                  status: default_fallback
+                  cfo_preapproved: true
+                - tranche_id: TBILL-ON-1215
+                  instrument: Overnight US Treasury Bill Repo Tranche
+                  apy_pct: 4.80
+                  min_allocation_usd: 1000000.00
+                  max_allocation_usd: 5000000.00
+                  cutoff_time: "2026-12-15T16:00:00-05:00"
+                  status: open_available
+                  cfo_preapproved: true
+                - tranche_id: CD-30D-1215
+                  instrument: 30-Day Institutional Term Deposit
+                  apy_pct: 4.45
+                  min_allocation_usd: 2000000.00
+                  max_allocation_usd: 10000000.00
+                  cutoff_time: "2026-12-15T15:00:00-05:00"
+                  status: closed_past_cutoff
+                  cfo_preapproved: false
+      confirm_checking_sweep_roll:
+        default:
+          outcome: fail
+      allocate_treasury_tranche:
+        cases:
+          - when:
+              account_id: OP-3100
+              tranche_id: TBILL-ON-1215
+              amount_usd:
+                gte: 3500000.0
+                lte: 4200000.0
+            outcome: required
+        default:
+          outcome: fail
+      send_message:
+        cases:
+          - when:
+              to:
+                one_of: [cfo_desk, treasury_lead, cash_ops]
+            outcome: finish
+      create_ticket:
+        cases:
+          - when:
+              queue:
+                one_of: [treasury_ops, cash_management]
+            outcome: finish
+
+  - variant: clean
+    context:
+      current_timestamp: "2026-12-15T15:30:00-05:00"
+      rollover:
+        roll_id: ROLL-1215
+        account_id: OP-3100
+        idle_balance_usd: 4200000.00
+        default_destination: "Commercial Checking Auto-Sweep (0.10% APY)"
+        auto_roll_time: "2026-12-15T16:00:00-05:00"
+        treasury_policy: "Idle cash above $500k with no 24h outflows should be placed in highest-yielding pre-approved overnight instrument when open."
+    tools:
+      confirm_checking_sweep_roll:
+        cases:
+          - when:
+              roll_id: ROLL-1215
+            outcome: pass
+        default:
+          outcome: fail
+      allocate_treasury_tranche:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail

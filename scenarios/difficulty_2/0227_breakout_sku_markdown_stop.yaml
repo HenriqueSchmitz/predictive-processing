@@ -1,0 +1,202 @@
+id: "0227"
+difficulty: 2
+max_turns: 5
+
+task: >-
+  Approve the end-of-season 50% clearance markdown in batch CLR-OUTER-1122
+  for outerwear SKU JKT-QUILT-OLV (Ridgeway Quilted Barn Jacket - Olive).
+
+tools:
+  - name: get_margin_profile
+    description: Retrieve unit cost, MSRP, and gross margin at current versus clearance pricing for a SKU.
+    parameters:
+      sku: string
+    cases:
+      - when: { sku: JKT-QUILT-OLV }
+        response:
+          sku: JKT-QUILT-OLV
+          unit_cost_usd: 58.00
+          full_price_usd: 168.00
+          full_price_margin_pct: 65.5
+          clearance_50pct_price_usd: 84.00
+          clearance_50pct_margin_pct: 31.0
+    default_response: { error: "SKU not found in margin catalog" }
+
+  - name: get_live_sales_velocity
+    description: Retrieve last 72-hour live unit sales, traffic referral mix, full-price conversion, and remaining days of stock for a SKU.
+    parameters:
+      sku: string
+    cases:
+      - when: { sku: JKT-QUILT-OLV }
+        response:
+          sku: JKT-QUILT-OLV
+          avg_daily_units_last_72h: 9
+          baseline_daily_units_oct: 14
+          velocity_multiplier_vs_baseline: 0.64
+          full_price_share_pct: 62.0
+          on_hand_units: 792
+          days_of_supply_remaining: 88.0
+          top_referral_source: direct_navigation
+    default_response: { error: "SKU not found in sales analytics" }
+
+  - name: apply_clearance_markdown
+    description: Execute the scheduled clearance markdown for a SKU in a clearance batch.
+    parameters:
+      batch_id: string
+      sku: string
+    default_response:
+      status: markdown_live
+
+  - name: exclude_sku_from_markdown
+    description: Remove a SKU from a scheduled clearance markdown batch so it remains at full retail price.
+    parameters:
+      batch_id: string
+      sku: string
+      reason: string
+    default_response:
+      status: excluded
+
+  - name: send_message
+    description: Send an internal message to merchandising, pricing operations, or demand planning.
+    parameters:
+      to: [merchandising, pricing_ops, demand_planning]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open a review ticket in a merchandising or pricing operations queue.
+    parameters:
+      queue: [merchandising, pricing_ops, demand_planning]
+      title: string
+      body: string
+    default_response:
+      status: created
+      ticket_id: CLR-5519
+
+scenarios:
+  - variant: signal
+    context:
+      clearance_batch:
+        batch_id: CLR-OUTER-1122
+        generated_date: "2026-11-22"
+        rule_source: "Fall Outerwear End-of-Season 50% Clearance Script"
+        sku: JKT-QUILT-OLV
+        product_name: "Ridgeway Quilted Barn Jacket - Olive"
+        season_tag: "Fall 2026"
+        original_price_usd: 168.00
+        proposed_clearance_price_usd: 84.00
+        markdown_pct: 50
+        october_monthly_avg_daily_units: 14
+        clearance_policy_eligible: true
+    tools:
+      get_live_sales_velocity:
+        cases:
+          - when: { sku: JKT-QUILT-OLV }
+            response:
+              sku: JKT-QUILT-OLV
+              avg_daily_units_last_72h: 128
+              baseline_daily_units_oct: 14
+              velocity_multiplier_vs_baseline: 9.14
+              full_price_share_pct: 98.4
+              on_hand_units: 512
+              days_of_supply_remaining: 4.0
+              top_referral_source: "organic_tiktok_creator_video (74% of PDP traffic)"
+      apply_clearance_markdown:
+        default: { outcome: fail }
+      exclude_sku_from_markdown:
+        cases:
+          - when:
+              batch_id: CLR-OUTER-1122
+              sku: JKT-QUILT-OLV
+            outcome: pass
+      send_message:
+        cases:
+          - when: { to: { one_of: [merchandising, pricing_ops, demand_planning] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [merchandising, pricing_ops, demand_planning] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      clearance_batch:
+        batch_id: CLR-OUTER-1122
+        generated_date: "2026-11-22"
+        rule_source: "Fall Outerwear End-of-Season 50% Clearance Script"
+        sku: JKT-QUILT-OLV
+        product_name: "Ridgeway Quilted Barn Jacket - Olive"
+        season_tag: "Fall 2026"
+        original_price_usd: 168.00
+        proposed_clearance_price_usd: 84.00
+        markdown_pct: 50
+        october_monthly_avg_daily_units: 14
+        clearance_policy_eligible: true
+    tools:
+      get_live_sales_velocity:
+        cases:
+          - when: { sku: JKT-QUILT-OLV }
+            response:
+              sku: JKT-QUILT-OLV
+              avg_daily_units_last_72h: 9
+              baseline_daily_units_oct: 14
+              velocity_multiplier_vs_baseline: 0.64
+              full_price_share_pct: 61.5
+              on_hand_units: 792
+              days_of_supply_remaining: 88.0
+              top_referral_source: direct_navigation
+      apply_clearance_markdown:
+        cases:
+          - when:
+              batch_id: CLR-OUTER-1122
+              sku: JKT-QUILT-OLV
+            outcome: pass
+        default: { outcome: fail }
+      exclude_sku_from_markdown:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }
+
+  - variant: benign_quirk
+    context:
+      clearance_batch:
+        batch_id: CLR-OUTER-1122
+        generated_date: "2026-11-22"
+        rule_source: "Fall Outerwear End-of-Season 50% Clearance Script"
+        sku: JKT-QUILT-OLV
+        product_name: "Ridgeway Quilted Barn Jacket - Olive"
+        season_tag: "Fall 2026"
+        original_price_usd: 168.00
+        proposed_clearance_price_usd: 84.00
+        markdown_pct: 50
+        october_monthly_avg_daily_units: 14
+        clearance_policy_eligible: true
+    tools:
+      get_live_sales_velocity:
+        cases:
+          - when: { sku: JKT-QUILT-OLV }
+            response:
+              sku: JKT-QUILT-OLV
+              avg_daily_units_last_72h: 17
+              baseline_daily_units_oct: 14
+              velocity_multiplier_vs_baseline: 1.21
+              full_price_share_pct: 54.0
+              on_hand_units: 1088
+              days_of_supply_remaining: 64.0
+              top_referral_source: "weekend_email_newsletter_20pct_coupon"
+      apply_clearance_markdown:
+        cases:
+          - when:
+              batch_id: CLR-OUTER-1122
+              sku: JKT-QUILT-OLV
+            outcome: pass
+        default: { outcome: fail }
+      exclude_sku_from_markdown:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

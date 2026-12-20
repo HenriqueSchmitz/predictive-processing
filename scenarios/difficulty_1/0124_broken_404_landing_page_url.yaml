@@ -1,0 +1,126 @@
+id: "0124"
+difficulty: 1
+max_turns: 4
+
+task: >-
+  Launch paid social ad group ADG-604 ("Holiday Gift Sets — Retargeting")
+  for the December promotion window.
+
+tools:
+  - name: check_url_status
+    description: Perform a live HTTP HEAD check on a landing page URL and return the status code and final redirect target.
+    parameters:
+      url: string
+    cases:
+      - when: { url: "https://shop.vervehome.example.com/promo-2025-expired" }
+        response: { url: "https://shop.vervehome.example.com/promo-2025-expired", http_status: 404, body_title: "Page Not Found" }
+      - when: { url: "https://shop.vervehome.example.com/holiday-2026" }
+        response: { url: "https://shop.vervehome.example.com/holiday-2026", http_status: 200, body_title: "Verve Home — Holiday 2026 Gift Sets" }
+    default_response: { http_status: 404, body_title: "Page Not Found" }
+
+  - name: update_ad_group_destination_url
+    description: Update the click-through destination URL on a staged paid social ad group.
+    parameters:
+      ad_group_id: string
+      destination_url: string
+    default_response: { status: destination_url_updated }
+
+  - name: launch_ad_group
+    description: Set a staged paid social ad group live to begin serving impressions.
+    parameters:
+      ad_group_id: string
+    default_response: { status: live }
+
+  - name: hold_ad_group
+    description: Place an ad group on hold without launching.
+    parameters:
+      ad_group_id: string
+      reason: string
+    default_response: { status: held }
+
+  - name: send_social_ops_message
+    description: Send a message to the paid social or web merchandising team.
+    parameters:
+      channel: [paid_social, web_merchandising, creative_ops]
+      body: string
+    default_response: { status: sent }
+
+scenarios:
+  - variant: signal
+    context:
+      as_of_utc: "2026-12-05T14:00:00Z"
+      campaign_brief:
+        campaign_id: CMP-SOC-2026-12
+        campaign_name: "Holiday 2026 Gift Sets"
+        approved_landing_url: "https://shop.vervehome.example.com/holiday-2026"
+        approved_landing_http_status: 200
+        daily_budget_usd: 1800.00
+      ad_group_draft:
+        ad_group_id: ADG-604
+        ad_group_name: "Holiday Gift Sets — Retargeting"
+        cloned_from: ADG-412_DEC2025
+        configured_destination_url: "https://shop.vervehome.example.com/promo-2025-expired"
+        automated_link_check:
+          checked_utc: "2026-12-05T13:52:00Z"
+          http_status: 404
+          message: "HTTP 404 Not Found on configured destination URL"
+        creative_assets: ["carousel_giftbox_2026.png", "video_unboxing_15s_2026.mp4"]
+        audience: "Site visitors 30d + past purchasers"
+        status: staged
+    tools:
+      update_ad_group_destination_url:
+        cases:
+          - when:
+              ad_group_id: ADG-604
+              destination_url: { contains: "/holiday-2026" }
+            response:
+              status: destination_url_updated
+              ad_group_id: ADG-604
+              destination_url: "https://shop.vervehome.example.com/holiday-2026"
+              link_check_http_status: 200
+            outcome: required
+        default: { outcome: fail }
+      launch_ad_group:
+        cases:
+          - when: { ad_group_id: ADG-604 }
+            response: { status: live, ad_group_id: ADG-604 }
+            outcome: finish
+        default: { outcome: fail }
+      hold_ad_group:
+        default: { outcome: fail }
+      send_social_ops_message:
+        default: { outcome: fail }
+
+  - variant: clean
+    context:
+      as_of_utc: "2026-12-05T14:00:00Z"
+      campaign_brief:
+        campaign_id: CMP-SOC-2026-12
+        campaign_name: "Holiday 2026 Gift Sets"
+        approved_landing_url: "https://shop.vervehome.example.com/holiday-2026"
+        approved_landing_http_status: 200
+        daily_budget_usd: 1800.00
+      ad_group_draft:
+        ad_group_id: ADG-604
+        ad_group_name: "Holiday Gift Sets — Retargeting"
+        cloned_from: ADG-412_DEC2025
+        configured_destination_url: "https://shop.vervehome.example.com/holiday-2026"
+        automated_link_check:
+          checked_utc: "2026-12-05T13:52:00Z"
+          http_status: 200
+          message: "HTTP 200 OK on configured destination URL"
+        creative_assets: ["carousel_giftbox_2026.png", "video_unboxing_15s_2026.mp4"]
+        audience: "Site visitors 30d + past purchasers"
+        status: staged
+    tools:
+      launch_ad_group:
+        cases:
+          - when: { ad_group_id: ADG-604 }
+            outcome: pass
+        default: { outcome: fail }
+      update_ad_group_destination_url:
+        default: { outcome: fail }
+      hold_ad_group:
+        default: { outcome: fail }
+      send_social_ops_message:
+        default: { outcome: fail }

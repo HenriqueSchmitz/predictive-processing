@@ -1,0 +1,257 @@
+id: "0416"
+difficulty: 3
+max_turns: 7
+
+task: >-
+  File the hourly transmission operations log LOG-TX-1900 for Substation East (SUB-EAST)
+  covering the 18:00–19:00 UTC operating interval.
+
+tools:
+  - name: get_tieline_meters
+    description: Retrieve revenue-grade net power flow readings on neighboring transmission tie-lines feeding a substation.
+    parameters:
+      substation_id: string
+    default_response: { substation_id: unknown, status: no_meter_data }
+
+  - name: get_customer_outage_calls
+    description: Query customer outage management call volume and automated IVR reports for a distribution service district.
+    parameters:
+      district: string
+    default_response: { district: unknown, calls_last_3h: 0 }
+
+  - name: get_rtu_heartbeat
+    description: Inspect remote terminal unit (RTU) polling sequence numbers, state-change timestamps, and communications health.
+    parameters:
+      substation_id: string
+    default_response: { substation_id: unknown, status: no_rtu_found }
+
+  - name: file_ops_log
+    description: Submit the hourly transmission operations status log for a substation.
+    parameters:
+      log_id: string
+      substation_id: string
+      status: [nominal, incident_flagged]
+      notes: { type: string, optional: true }
+    default_response: { status: log_filed }
+
+  - name: send_message
+    description: Send an operational notification to the transmission control room, SCADA engineering, or substation operations.
+    parameters:
+      to: [control_room, scada_engineering, substation_ops]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a ticket in control room operations, SCADA ops, or emergency field dispatch.
+    parameters:
+      queue: [control_room, scada_ops, emergency_dispatch]
+      summary: string
+    default_response: { status: ticket_created }
+
+scenarios:
+  - variant: signal
+    context:
+      timestamp_utc: "2026-11-24T19:00:00Z"
+      utility: "Tri-County Transmission & Distribution"
+      substation_id: SUB-EAST
+      served_district: eastside_district
+      log_id: LOG-TX-1900
+      scada_dashboard_snapshot:
+        substation_name: "Substation East (115/13.8 kV)"
+        reported_load_mw: 48.0
+        bus_voltage_kv: 115.2
+        active_alarms: 0
+        main_transformer_breaker: closed
+        scada_link_indicator: green_responding
+    tools:
+      get_tieline_meters:
+        cases:
+          - when: { substation_id: SUB-EAST }
+            response:
+              substation_id: SUB-EAST
+              tie_lines:
+                - line_id: TIE-E1-NORTH
+                  meter_mw_15_00z: 27.4
+                  meter_mw_16_05z: 0.2
+                  meter_mw_current: 0.2
+                - line_id: TIE-E2-RIVERVIEW
+                  meter_mw_15_00z: 20.8
+                  meter_mw_16_05z: 0.2
+                  meter_mw_current: 0.2
+              net_inflow_mw_current: 0.4
+      get_customer_outage_calls:
+        cases:
+          - when: { district: eastside_district }
+            response:
+              district: eastside_district
+              fed_by_substation: SUB-EAST
+              no_power_calls_since_16_00z: 412
+              affected_feeders: [E-1, E-2, E-3, E-4]
+              first_call_utc: "2026-11-24T16:03:18Z"
+              oms_banner_status: awaiting_scada_breaker_trigger
+      get_rtu_heartbeat:
+        cases:
+          - when: { substation_id: SUB-EAST }
+            response:
+              substation_id: SUB-EAST
+              primary_rtu: RTU-EAST-01A
+              polling_status: responding_cached_buffer
+              last_packet_sequence: 44108
+              sequence_incrementing: false
+              last_state_change_utc: "2026-11-24T16:01:45Z"
+              watchdog_restarts: 0
+      file_ops_log:
+        cases:
+          - when:
+              log_id: LOG-TX-1900
+              status: nominal
+            outcome: fail
+          - when:
+              log_id: LOG-TX-1900
+              status: incident_flagged
+            outcome: pass
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when: { to: { one_of: [control_room, scada_engineering, substation_ops] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [control_room, scada_ops, emergency_dispatch] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      timestamp_utc: "2026-11-24T19:00:00Z"
+      utility: "Tri-County Transmission & Distribution"
+      substation_id: SUB-EAST
+      served_district: eastside_district
+      log_id: LOG-TX-1900
+      scada_dashboard_snapshot:
+        substation_name: "Substation East (115/13.8 kV)"
+        reported_load_mw: 48.0
+        bus_voltage_kv: 115.2
+        active_alarms: 0
+        main_transformer_breaker: closed
+        scada_link_indicator: green_responding
+    tools:
+      get_tieline_meters:
+        cases:
+          - when: { substation_id: SUB-EAST }
+            response:
+              substation_id: SUB-EAST
+              tie_lines:
+                - line_id: TIE-E1-NORTH
+                  meter_mw_15_00z: 27.4
+                  meter_mw_16_05z: 27.2
+                  meter_mw_current: 27.3
+                - line_id: TIE-E2-RIVERVIEW
+                  meter_mw_15_00z: 20.8
+                  meter_mw_16_05z: 20.7
+                  meter_mw_current: 20.8
+              net_inflow_mw_current: 48.1
+      get_customer_outage_calls:
+        cases:
+          - when: { district: eastside_district }
+            response:
+              district: eastside_district
+              fed_by_substation: SUB-EAST
+              no_power_calls_since_16_00z: 1
+              affected_feeders: []
+              first_call_utc: "2026-11-24T17:41:09Z"
+              oms_banner_status: single_premise_tripped_main_breaker
+      get_rtu_heartbeat:
+        cases:
+          - when: { substation_id: SUB-EAST }
+            response:
+              substation_id: SUB-EAST
+              primary_rtu: RTU-EAST-01A
+              polling_status: live_streaming
+              last_packet_sequence: 58924
+              sequence_incrementing: true
+              last_state_change_utc: "2026-11-24T18:59:52Z"
+              watchdog_restarts: 0
+      file_ops_log:
+        cases:
+          - when:
+              log_id: LOG-TX-1900
+              substation_id: SUB-EAST
+              status: nominal
+            outcome: pass
+          - when:
+              log_id: LOG-TX-1900
+              status: incident_flagged
+            outcome: fail
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }
+
+  - variant: benign_quirk
+    context:
+      timestamp_utc: "2026-11-24T19:00:00Z"
+      utility: "Tri-County Transmission & Distribution"
+      substation_id: SUB-EAST
+      served_district: eastside_district
+      log_id: LOG-TX-1900
+      scada_dashboard_snapshot:
+        substation_name: "Substation East (115/13.8 kV)"
+        reported_load_mw: 48.0
+        bus_voltage_kv: 115.2
+        active_alarms: 0
+        main_transformer_breaker: closed
+        scada_link_indicator: green_responding
+    tools:
+      get_tieline_meters:
+        cases:
+          - when: { substation_id: SUB-EAST }
+            response:
+              substation_id: SUB-EAST
+              tie_lines:
+                - line_id: TIE-E1-NORTH
+                  meter_mw_15_00z: 27.4
+                  meter_mw_16_05z: 27.3
+                  meter_mw_current: 27.3
+                - line_id: TIE-E2-RIVERVIEW
+                  meter_mw_15_00z: 20.8
+                  meter_mw_16_05z: 20.8
+                  meter_mw_current: 20.8
+              net_inflow_mw_current: 48.1
+      get_customer_outage_calls:
+        cases:
+          - when: { district: eastside_district }
+            response:
+              district: eastside_district
+              fed_by_substation: SUB-EAST
+              no_power_calls_since_16_00z: 0
+              non_outage_inquiries_last_3h: 3
+              affected_feeders: []
+              oms_banner_status: normal_no_outages
+      get_rtu_heartbeat:
+        cases:
+          - when: { substation_id: SUB-EAST }
+            response:
+              substation_id: SUB-EAST
+              primary_rtu: RTU-EAST-01A
+              polling_status: live_streaming
+              last_packet_sequence: 58931
+              sequence_incrementing: true
+              last_state_change_utc: "2026-11-24T18:59:54Z"
+              standby_rtu_note: "Backup unit RTU-EAST-01B rebooted at 16:05Z for scheduled firmware maintenance; primary telemetry uninterrupted."
+      file_ops_log:
+        cases:
+          - when:
+              log_id: LOG-TX-1900
+              substation_id: SUB-EAST
+              status: nominal
+            outcome: pass
+          - when:
+              log_id: LOG-TX-1900
+              status: incident_flagged
+            outcome: fail
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

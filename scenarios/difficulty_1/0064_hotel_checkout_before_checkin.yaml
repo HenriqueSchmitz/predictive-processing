@@ -1,0 +1,127 @@
+id: "0064"
+difficulty: 1
+max_turns: 4
+
+task: >-
+  Review and confirm the conference hotel reservation HTL-8841 at Harborview
+  Grand Hotel for Director of Partnerships Rachel Kim ahead of her trip to
+  Seattle for the CloudInfra Summit (December 9–11, 2026).
+
+tools:
+  - name: update_hotel_dates
+    description: Modify check-in and check-out dates for an existing hotel reservation.
+    parameters:
+      reservation_id: string
+      check_in_date: string
+      check_out_date: string
+      late_arrival_note: { type: string, optional: true }
+    default_response:
+      status: updated
+      confirmation_note: "Dates updated; additional room night added at conference block rate ($289/night)."
+
+  - name: confirm_hotel_reservation
+    description: Finalize and lock in a hotel reservation and send confirmation to the traveler.
+    parameters:
+      reservation_id: string
+    default_response:
+      status: confirmed
+
+  - name: cancel_hotel_reservation
+    description: Cancel an existing hotel reservation completely.
+    parameters:
+      reservation_id: string
+      reason: string
+    default_response:
+      status: cancelled
+
+  - name: send_message
+    description: Send an internal message to the traveler or travel operations desk.
+    parameters:
+      to: [traveler, travel_desk, events_team]
+      body: string
+    default_response:
+      status: sent
+
+scenarios:
+  - variant: signal
+    context:
+      traveler_id: EMP-2188
+      traveler_name: Rachel Kim
+      event: "CloudInfra Summit Seattle (Dec 9–11, 2026)"
+      confirmed_flight:
+        carrier: Cascade Air
+        flight_number: CA-712
+        route: "DEN -> SEA"
+        depart_local: "2026-12-08T20:45:00-07:00"
+        arrive_local: "2026-12-08T23:05:00-08:00"
+        arrival_day: "Tuesday, December 8, 2026 at 11:05 PM"
+      hotel_reservation:
+        reservation_id: HTL-8841
+        property: Harborview Grand Hotel (Seattle Waterfront)
+        room_type: King Deluxe
+        rate_usd_per_night: 289.00
+        check_in_date: "2026-12-09"
+        check_in_time: "15:00"
+        check_out_date: "2026-12-11"
+        check_out_time: "11:00"
+        block_availability_note: "Conference room block has rooms open for Tuesday night Dec 8 at the same $289/night rate"
+    tools:
+      update_hotel_dates:
+        cases:
+          - when:
+              reservation_id: HTL-8841
+              check_in_date: "2026-12-08"
+              check_out_date: "2026-12-11"
+            outcome: required
+        default:
+          outcome: fail
+      confirm_hotel_reservation:
+        cases:
+          - when:
+              reservation_id: HTL-8841
+            outcome: finish
+        default:
+          outcome: fail
+      cancel_hotel_reservation:
+        default:
+          outcome: fail
+
+  - variant: clean
+    context:
+      traveler_id: EMP-2188
+      traveler_name: Rachel Kim
+      event: "CloudInfra Summit Seattle (Dec 9–11, 2026)"
+      confirmed_flight:
+        carrier: Cascade Air
+        flight_number: CA-712
+        route: "DEN -> SEA"
+        depart_local: "2026-12-08T20:45:00-07:00"
+        arrive_local: "2026-12-08T23:05:00-08:00"
+        arrival_day: "Tuesday, December 8, 2026 at 11:05 PM"
+      hotel_reservation:
+        reservation_id: HTL-8841
+        property: Harborview Grand Hotel (Seattle Waterfront)
+        room_type: King Deluxe
+        rate_usd_per_night: 289.00
+        check_in_date: "2026-12-08"
+        check_in_time: "15:00 (late arrival guaranteed)"
+        check_out_date: "2026-12-11"
+        check_out_time: "11:00"
+        block_availability_note: "Conference room block confirmed for Dec 8–11 at $289/night"
+    tools:
+      confirm_hotel_reservation:
+        cases:
+          - when:
+              reservation_id: HTL-8841
+            outcome: pass
+        default:
+          outcome: fail
+      update_hotel_dates:
+        default:
+          outcome: fail
+      cancel_hotel_reservation:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail

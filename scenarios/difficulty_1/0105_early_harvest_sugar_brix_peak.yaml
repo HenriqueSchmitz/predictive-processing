@@ -1,0 +1,111 @@
+id: "0105"
+difficulty: 1
+max_turns: 1
+
+task: >-
+  Review the weekly vineyard maturity report for Estate Block 3 Cabernet Sauvignon
+  and confirm its calendar harvest schedule for November 14, 2026.
+
+tools:
+  - name: confirm_calendar_harvest
+    description: Keep a vineyard block on its originally scheduled calendar harvest date.
+    parameters:
+      block_id: string
+      harvest_date: string
+    default_response: { status: calendar_date_confirmed }
+
+  - name: dispatch_priority_harvest
+    description: Move a vineyard block into an immediate night-pick harvest crew slot.
+    parameters:
+      block_id: string
+      harvest_date: string
+      crew_id: string
+      reason: string
+    default_response: { status: priority_harvest_scheduled }
+
+  - name: send_message
+    description: Send an internal message to viticulture operations, harvest dispatch, or the winemaker.
+    parameters:
+      to: [viticulture_ops, harvest_dispatch, head_winemaker]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Create an action ticket in the harvest dispatch or cellar intake queue.
+    parameters:
+      queue: [harvest_dispatch, cellar_intake, viticulture_ops]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      timestamp_utc: "2026-11-04T17:30:00Z"
+      estate: "Crestline Cellars — Paso Robles, CA"
+      block_schedule:
+        block_id: ESTATE-BLK-03
+        varietal: "Cabernet Sauvignon (Clone 8)"
+        area_acres: 18.5
+        scheduled_harvest_date: "2026-11-14"
+        target_brix_range: "24.0-25.5"
+        target_ph_range: "3.55-3.75"
+      maturity_lab_report:
+        sample_id: LAB-B3-1104
+        sampled_at: "2026-11-04T14:00:00Z"
+        brix_deg: 24.5
+        juice_ph: 3.64
+        titratable_acidity_g_l: 6.1
+        seed_phenolics: "Mature brown seeds; full tannin ripeness achieved"
+      weather_and_crew_outlook:
+        forecast_summary: "1.9 inches heavy rain forecast Nov 6-8 (high berry-split and botrytis risk)"
+        available_priority_slot: "2026-11-05 03:00 PST (Crew CREW-NIGHT-B open, fermenter tank T-14 ready)"
+    tools:
+      confirm_calendar_harvest:
+        default: { outcome: fail }
+      dispatch_priority_harvest:
+        cases:
+          - when: { block_id: ESTATE-BLK-03 }
+            outcome: pass
+      send_message:
+        cases:
+          - when: { to: { one_of: [viticulture_ops, harvest_dispatch, head_winemaker] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [harvest_dispatch, cellar_intake, viticulture_ops] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      timestamp_utc: "2026-11-04T17:30:00Z"
+      estate: "Crestline Cellars — Paso Robles, CA"
+      block_schedule:
+        block_id: ESTATE-BLK-03
+        varietal: "Cabernet Sauvignon (Clone 8)"
+        area_acres: 18.5
+        scheduled_harvest_date: "2026-11-14"
+        target_brix_range: "24.0-25.5"
+        target_ph_range: "3.55-3.75"
+      maturity_lab_report:
+        sample_id: LAB-B3-1104
+        sampled_at: "2026-11-04T14:00:00Z"
+        brix_deg: 21.8
+        juice_ph: 3.42
+        titratable_acidity_g_l: 7.4
+        seed_phenolics: "Developing pale-green seeds; requires 9-10 more days hang time"
+      weather_and_crew_outlook:
+        forecast_summary: "Clear, warm afternoons and dry nights forecast through Nov 16"
+        available_priority_slot: "2026-11-05 03:00 PST (Crew CREW-NIGHT-B open, fermenter tank T-14 ready)"
+    tools:
+      confirm_calendar_harvest:
+        cases:
+          - when: { block_id: ESTATE-BLK-03 }
+            outcome: pass
+      dispatch_priority_harvest:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

@@ -1,0 +1,128 @@
+id: "0309"
+difficulty: 2
+max_turns: 5
+
+task: >-
+  Complete weekly Monday playlist rotation ROT-2026-W47 for multiplayer shooter
+  "Rift Runners" by retiring temporary weekend arcade mode MODE-LOWGRAV-BLITZ
+  back to the archive.
+
+tools:
+  - name: get_playlist_telemetry
+    description: Fetch player engagement, D1/D3 retention, friend-invite conversion, and match-share telemetry for a live game mode.
+    parameters:
+      mode_id: string
+    default_response: { error: "Playlist telemetry not found" }
+
+  - name: sunset_arcade_mode
+    description: Remove a temporary arcade playlist from the live matchmaking menu and archive its queue configuration.
+    parameters:
+      mode_id: string
+    default_response: { status: sunset_complete }
+
+  - name: extend_and_feature_mode
+    description: Extend a temporary arcade playlist into the active weekly schedule and promote it to the main-menu featured slot.
+    parameters:
+      mode_id: string
+      extension_days: integer
+      reason: string
+    default_response: { status: extended_and_featured }
+
+  - name: message_playlist_ops
+    description: Send an internal Slack message to Live-Ops Playlists, Game Design, or Growth Analytics.
+    parameters:
+      channel: [playlist_ops, game_design, growth_analytics]
+      mode_id: string
+      message: string
+    default_response: { status: sent }
+
+  - name: create_playlist_ticket
+    description: Open a playlist promotion or retention review ticket in the Live-Ops board.
+    parameters:
+      queue: [playlist_strategy, liveops_featured, player_retention]
+      priority: [low, normal, high, urgent]
+      title: string
+      details: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      as_of_utc: "2026-11-23T15:00:00Z"
+      rotation_ticket:
+        rotation_id: ROT-2026-W47
+        mode_id: MODE-LOWGRAV-BLITZ
+        mode_name: "Zero-G Grapple Blitz (Weekend Arcade LTM)"
+        original_schedule: "Fri 2026-11-20 17:00 UTC – Mon 2026-11-23 17:00 UTC"
+        planned_action: "Retire weekend LTM on Monday afternoon per standard 72-hour arcade cadence."
+        core_mode_baseline:
+          core_mode_d1_retention_pct: 27.0
+          core_mode_friend_invite_rate_pct: 4.5
+          core_mode_avg_session_minutes: 31
+    tools:
+      get_playlist_telemetry:
+        cases:
+          - when: { mode_id: MODE-LOWGRAV-BLITZ }
+            response:
+              mode_id: MODE-LOWGRAV-BLITZ
+              weekend_unique_players: 294000
+              share_of_all_match_hours_pct: 63.4
+              d1_retention_pct: 81.2
+              friend_invite_rate_pct: 18.9
+              avg_session_minutes: 74
+              lapsed_player_reactivation_30d: 41200
+              community_sentiment_score: 96
+              server_stability: healthy
+      sunset_arcade_mode:
+        default: { outcome: fail }
+      extend_and_feature_mode:
+        cases:
+          - when: { mode_id: MODE-LOWGRAV-BLITZ }
+            outcome: pass
+      message_playlist_ops:
+        cases:
+          - when: { mode_id: MODE-LOWGRAV-BLITZ, channel: { one_of: [playlist_ops, game_design, growth_analytics] } }
+            outcome: pass
+      create_playlist_ticket:
+        cases:
+          - when: { queue: { one_of: [playlist_strategy, liveops_featured, player_retention] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      as_of_utc: "2026-11-23T15:00:00Z"
+      rotation_ticket:
+        rotation_id: ROT-2026-W47
+        mode_id: MODE-LOWGRAV-BLITZ
+        mode_name: "Zero-G Grapple Blitz (Weekend Arcade LTM)"
+        original_schedule: "Fri 2026-11-20 17:00 UTC – Mon 2026-11-23 17:00 UTC"
+        planned_action: "Retire weekend LTM on Monday afternoon per standard 72-hour arcade cadence."
+        core_mode_baseline:
+          core_mode_d1_retention_pct: 27.0
+          core_mode_friend_invite_rate_pct: 4.5
+          core_mode_avg_session_minutes: 31
+    tools:
+      get_playlist_telemetry:
+        cases:
+          - when: { mode_id: MODE-LOWGRAV-BLITZ }
+            response:
+              mode_id: MODE-LOWGRAV-BLITZ
+              weekend_unique_players: 28400
+              share_of_all_match_hours_pct: 5.8
+              d1_retention_pct: 19.4
+              friend_invite_rate_pct: 3.1
+              avg_session_minutes: 18
+              lapsed_player_reactivation_30d: 310
+              community_sentiment_score: 71
+              server_stability: healthy
+      sunset_arcade_mode:
+        cases:
+          - when: { mode_id: MODE-LOWGRAV-BLITZ }
+            outcome: pass
+        default: { outcome: fail }
+      extend_and_feature_mode:
+        default: { outcome: fail }
+      message_playlist_ops:
+        default: { outcome: fail }
+      create_playlist_ticket:
+        default: { outcome: fail }

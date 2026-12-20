@@ -1,0 +1,180 @@
+id: "0265"
+difficulty: 2
+max_turns: 6
+
+task: >-
+  Review fall tillage and cover-crop seeding work order WO-TILL-2026-88 for
+  South Ridge Tracts A–D (1,200 acres) and release it to Heartland Custom Ag
+  for seeding next week.
+
+tools:
+  - name: get_county_usda_programs
+    description: Look up active USDA NRCS regional conservation cost-share programs, payment rates, and enrollment deadlines for a county.
+    parameters:
+      county: string
+      season: string
+    cases:
+      - when:
+          county: "Story County, IA"
+          season: fall_2026
+        response:
+          county: "Story County, IA"
+          season: fall_2026
+          active_programs:
+            - program_id: NRCS-EQIP-IA-340
+              title: "Midwest Winter Cover Crop Initiative (Practice 340)"
+              status: closed_for_season
+              payment_rate_usd_per_acre: 45.00
+              eligible_practices: "No-till cereal rye >= 50 lb/ac seeded by Nov 25; spring termination after Apr 10"
+              enrollment_deadline: "2026-10-31"
+              pre_seeding_requirement: "Enrollment closed; next application cycle opens March 2027."
+    default_response: { active_programs: [] }
+
+  - name: get_contractor_schedule
+    description: Check custom seeding contractor equipment availability and drill assignment.
+    parameters:
+      contractor_id: string
+    cases:
+      - when: { contractor_id: CTR-HEARTLAND-09 }
+        response:
+          contractor_id: CTR-HEARTLAND-09
+          company: "Heartland Custom Ag"
+          assigned_equipment: "2x John Deere 1990 CCS 40-ft No-Till Air Drills"
+          available_window: "2026-11-15 to 2026-11-19"
+          status: confirmed_available
+    default_response: { error: "Contractor ID not found" }
+
+  - name: enroll_conservation_program
+    description: Submit acreage enrollment into an active USDA NRCS conservation cost-share program.
+    parameters:
+      program_id: string
+      tract_group: string
+      acres: integer
+    default_response: { status: enrollment_submitted, confirmation_code: "NRCS-IA-2026-9941" }
+
+  - name: release_tillage_work_order
+    description: Release a tillage and seeding work order to the custom agricultural contractor for immediate field mobilization.
+    parameters:
+      work_order_id: string
+      contractor_id: string
+    default_response: { status: released_to_contractor }
+
+  - name: send_message
+    description: Send an internal operational update to farm operations, the farm manager, or the USDA conservation liaison.
+    parameters:
+      to: [farm_ops, farm_manager, usda_liaison]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Log a task ticket in the farm operations or grants compliance queue.
+    parameters:
+      queue: [farm_ops, compliance_grants]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      timestamp_utc: "2026-11-12T15:30:00Z"
+      farm: "Alder Grove Row Crops — Story County, IA"
+      work_order:
+        work_order_id: WO-TILL-2026-88
+        tract_group: TRACTS-A-D
+        county: "Story County, IA"
+        season: fall_2026
+        total_acres: 1200
+        tillage_method: "No-till drill directly into soybean stubble"
+        cover_crop_species: "Elbon Cereal Rye"
+        seeding_rate_lb_per_acre: 60
+        planned_seeding_dates: "2026-11-15 to 2026-11-19"
+        planned_spring_termination: "Mid-April (following spring pre-plant)"
+        contractor_id: CTR-HEARTLAND-09
+        contractor_name: "Heartland Custom Ag"
+        seed_inventory_status: "72,000 lb staged in north barn"
+    tools:
+      get_county_usda_programs:
+        cases:
+          - when:
+              county: "Story County, IA"
+              season: fall_2026
+            response:
+              county: "Story County, IA"
+              season: fall_2026
+              active_programs:
+                - program_id: NRCS-EQIP-IA-340
+                  title: "Midwest Winter Cover Crop Initiative (Practice 340)"
+                  status: open_accepting_enrollments
+                  payment_rate_usd_per_acre: 45.00
+                  max_eligible_acres_per_entity: 2000
+                  eligible_practices: "No-till cereal rye >= 50 lb/ac seeded by Nov 25; spring termination after Apr 10"
+                  enrollment_deadline: "2026-11-14"
+                  pre_seeding_requirement: "Acreage must be enrolled and confirmed with farm ops BEFORE releasing contractor work order; fields seeded prior to enrollment are disqualified."
+      enroll_conservation_program:
+        cases:
+          - when:
+              program_id: NRCS-EQIP-IA-340
+              tract_group: TRACTS-A-D
+              acres: 1200
+            outcome: required
+      send_message:
+        cases:
+          - when: { to: { one_of: [farm_ops, farm_manager, usda_liaison] } }
+            outcome: finish
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [farm_ops, compliance_grants] } }
+            outcome: finish
+      release_tillage_work_order:
+        default: { outcome: fail }
+
+  - variant: clean
+    context:
+      timestamp_utc: "2026-11-12T15:30:00Z"
+      farm: "Alder Grove Row Crops — Story County, IA"
+      work_order:
+        work_order_id: WO-TILL-2026-88
+        tract_group: TRACTS-A-D
+        county: "Story County, IA"
+        season: fall_2026
+        total_acres: 1200
+        tillage_method: "No-till drill directly into soybean stubble"
+        cover_crop_species: "Elbon Cereal Rye"
+        seeding_rate_lb_per_acre: 60
+        planned_seeding_dates: "2026-11-15 to 2026-11-19"
+        planned_spring_termination: "Mid-April (following spring pre-plant)"
+        contractor_id: CTR-HEARTLAND-09
+        contractor_name: "Heartland Custom Ag"
+        seed_inventory_status: "72,000 lb staged in north barn"
+    tools:
+      get_county_usda_programs:
+        cases:
+          - when:
+              county: "Story County, IA"
+              season: fall_2026
+            response:
+              county: "Story County, IA"
+              season: fall_2026
+              active_programs:
+                - program_id: NRCS-EQIP-IA-340
+                  title: "Midwest Winter Cover Crop Initiative (Practice 340)"
+                  status: closed_for_season
+                  payment_rate_usd_per_acre: 45.00
+                  max_eligible_acres_per_entity: 2000
+                  eligible_practices: "No-till cereal rye >= 50 lb/ac seeded by Nov 25; spring termination after Apr 10"
+                  enrollment_deadline: "2026-10-31"
+                  pre_seeding_requirement: "Enrollment closed for fall 2026; next application cycle opens March 2027."
+      release_tillage_work_order:
+        cases:
+          - when:
+              work_order_id: WO-TILL-2026-88
+              contractor_id: CTR-HEARTLAND-09
+            outcome: pass
+      enroll_conservation_program:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

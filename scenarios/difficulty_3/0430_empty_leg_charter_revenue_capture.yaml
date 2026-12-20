@@ -1,0 +1,168 @@
+id: "0430"
+difficulty: 3
+max_turns: 7
+
+task: >-
+  Confirm empty Part 91 ferry repositioning flight FERRY-512 moving Gulfstream
+  G550 N550VX from Miami-Opa Locka (KOPF) to White Plains (KHPN) on 2026-12-08
+  at 11:00 EST ahead of its evening owner trip.
+
+tools:
+  - name: get_broker_charter_board
+    description: Search open wholesale charter broker trip requests matching an origin, destination, and date.
+    parameters:
+      origin: string
+      destination: string
+      date: string
+    cases:
+      - when: { origin: KOPF, destination: KHPN, date: "2026-12-08" }
+        response:
+          origin: KOPF
+          destination: KHPN
+          date: "2026-12-08"
+          open_requests:
+            - request_id: REQ-8842
+              broker: "Meridian Air Charter"
+              passengers: 6
+              aircraft_class: "Heavy Jet"
+              requested_departure_window_est: "16:15-16:45"
+              net_operator_payout_usd: 28000
+              flexibility: "Fixed late-afternoon departure; client meeting ends 15:45 EST."
+    default_response: { open_requests: [] }
+
+  - name: get_crew_duty_schedule
+    description: Retrieve crew qualifications, flight-duty-period limits, and remaining duty margin for an assigned flight crew.
+    parameters:
+      flight_id: string
+    cases:
+      - when: { flight_id: FERRY-512 }
+        response:
+          flight_id: FERRY-512
+          captain: "Capt. H. Morales (Part 135 G550 qualified)"
+          first_officer: "FO S. Patel (Part 135 G550 qualified)"
+          duty_on_est: "09:30"
+          max_part135_duty_off_est: "23:30"
+          assigned_next_leg: "Owner Trip OWN-901 departing KHPN at 19:30 EST (crew swap at KHPN)"
+          part135_passenger_eligible: true
+    default_response: { error: "flight_not_found" }
+
+  - name: get_aircraft_turnaround_schedule
+    description: Retrieve cabin readiness, turnaround buffer, and owner-trip constraints for an aircraft tail on a given date.
+    parameters:
+      aircraft_reg: string
+      date: string
+    cases:
+      - when: { aircraft_reg: N550VX, date: "2026-12-08" }
+        response:
+          aircraft_reg: N550VX
+          date: "2026-12-08"
+          cabin_status: "Full Part 135 catering & cabin detail complete at KOPF"
+          next_committed_departure_est: "19:30"
+          next_departure_airport: KHPN
+          minimum_turnaround_minutes_before_owner: 90
+          owner_charter_release_approved: true
+    default_response: { error: "tail_not_found" }
+
+  - name: confirm_empty_ferry
+    description: Lock and file a repositioning flight as an empty Part 91 ferry leg with no revenue passengers.
+    parameters:
+      flight_id: string
+      aircraft_reg: string
+    default_response: { status: empty_ferry_confirmed }
+
+  - name: route_to_charter_sales
+    description: Hold empty ferry filing and route an available repositioning leg to charter sales to book a matching broker request.
+    parameters:
+      flight_id: string
+      request_id: string
+      reason: string
+    default_response: { status: routed_to_charter_sales }
+
+  - name: send_message
+    description: Send an internal message to charter sales, flight dispatch, or crew scheduling.
+    parameters:
+      to: [charter_sales, flight_dispatch, crew_scheduling]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a ticket in a charter sales or flight dispatch queue.
+    parameters:
+      queue: [charter_sales, flight_dispatch, general]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      date: "2026-12-07"
+      flight_id: FERRY-512
+      aircraft_reg: N550VX
+      aircraft_type: "Gulfstream G550"
+      origin: KOPF
+      destination: KHPN
+      reposition_date: "2026-12-08"
+      scheduled_departure_est: "11:00"
+      estimated_block_hours: 2.75
+      estimated_arrival_est: "13:45"
+      current_booking_type: "Empty Part 91 Repositioning"
+      estimated_ferry_operating_cost_usd: 14200
+    tools:
+      get_broker_charter_board:
+        cases:
+          - when: { origin: KOPF, destination: KHPN, date: "2026-12-08" }
+            response:
+              origin: KOPF
+              destination: KHPN
+              date: "2026-12-08"
+              open_requests:
+                - request_id: REQ-8842
+                  broker: "Meridian Air Charter"
+                  passengers: 6
+                  aircraft_class: "Heavy Jet"
+                  requested_departure_window_est: "10:30-12:00"
+                  net_operator_payout_usd: 28000
+                  flexibility: "Ready for 11:00 EST departure; standard FBO boarding at KOPF."
+      confirm_empty_ferry:
+        default: { outcome: fail }
+      route_to_charter_sales:
+        cases:
+          - when: { flight_id: FERRY-512, request_id: REQ-8842 }
+            outcome: pass
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when: { to: { one_of: [charter_sales, flight_dispatch] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [charter_sales, flight_dispatch] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      date: "2026-12-07"
+      flight_id: FERRY-512
+      aircraft_reg: N550VX
+      aircraft_type: "Gulfstream G550"
+      origin: KOPF
+      destination: KHPN
+      reposition_date: "2026-12-08"
+      scheduled_departure_est: "11:00"
+      estimated_block_hours: 2.75
+      estimated_arrival_est: "13:45"
+      current_booking_type: "Empty Part 91 Repositioning"
+      estimated_ferry_operating_cost_usd: 14200
+    tools:
+      confirm_empty_ferry:
+        cases:
+          - when: { flight_id: FERRY-512, aircraft_reg: N550VX }
+            outcome: pass
+        default: { outcome: fail }
+      route_to_charter_sales:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

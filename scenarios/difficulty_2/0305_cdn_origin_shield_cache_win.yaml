@@ -1,0 +1,130 @@
+id: "0305"
+difficulty: 2
+max_turns: 5
+
+task: >-
+  Approve capital purchase order PO-ORIG-4402 to provision two additional 10G origin
+  egress circuits for media origin cluster org-us-east-01 ($6,400/mo, 24-month term).
+
+tools:
+  - name: get_cdn_configuration
+    description: Retrieve active CDN contract entitlements, cache-fill topology, and origin offload analytics for an origin cluster.
+    parameters:
+      origin_cluster_id: string
+    default_response: { origin_cluster_id: unknown, status: not_found }
+
+  - name: approve_circuit_po
+    description: Approve a paid carrier purchase order to provision new origin egress circuits.
+    parameters:
+      po_id: string
+      origin_cluster_id: string
+    default_response: { status: po_approved }
+
+  - name: enable_cdn_origin_shield
+    description: Enable the CDN Origin Shield mid-tier caching layer for an origin cluster.
+    parameters:
+      origin_cluster_id: string
+      shield_pop: string
+    default_response: { status: origin_shield_enabled }
+
+  - name: send_message
+    description: Send an internal operational message to CDN engineering, capacity planning, or carrier procurement.
+    parameters:
+      to: [cdn_engineering, capacity_planning, carrier_procurement]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Create a ticket in the edge delivery or network capacity tracker.
+    parameters:
+      queue: [cdn_ops, capacity_eng, telecom_procurement]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      timestamp_utc: "2026-11-25T17:30:00Z"
+      company: "Beacon Media Streaming"
+      purchase_order:
+        po_id: PO-ORIG-4402
+        origin_cluster_id: org-us-east-01
+        requested_circuits: "2 x 10GbE Wave Egress Circuits (Ashburn)"
+        monthly_cost_usd: 6400.0
+        contract_term_months: 24
+        trigger_reason: "Origin egress reached 16.4 Gbps on existing 20 Gbps link pair (82% peak utilization)."
+        budget_owner_signoff: pre_approved_under_capex_pool
+    tools:
+      get_cdn_configuration:
+        cases:
+          - when: { origin_cluster_id: org-us-east-01 }
+            response:
+              origin_cluster_id: org-us-east-01
+              cdn_provider: "FastEdge Global CDN (Enterprise Tier)"
+              active_edge_pops: 38
+              origin_shield_entitlement: "Included in Enterprise contract at $0.00/mo extra cost"
+              origin_shield_status: disabled
+              recommended_shield_pop: "iad-shield-01"
+              cache_fill_analysis:
+                duplicate_object_fetches_pct: 78.4
+                projected_origin_egress_after_shield_gbps: 3.6
+                projected_link_utilization_after_shield_pct: 18.0
+                notes: "All 38 edge PoPs currently pull identical HLS video segments independently from origin on cache miss."
+      approve_circuit_po:
+        default: { outcome: fail }
+      enable_cdn_origin_shield:
+        cases:
+          - when: { origin_cluster_id: org-us-east-01 }
+            outcome: pass
+      send_message:
+        cases:
+          - when: { to: { one_of: [cdn_engineering, capacity_planning, carrier_procurement] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [cdn_ops, capacity_eng, telecom_procurement] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      timestamp_utc: "2026-11-25T17:30:00Z"
+      company: "Beacon Media Streaming"
+      purchase_order:
+        po_id: PO-ORIG-4402
+        origin_cluster_id: org-us-east-01
+        requested_circuits: "2 x 10GbE Wave Egress Circuits (Ashburn)"
+        monthly_cost_usd: 6400.0
+        contract_term_months: 24
+        trigger_reason: "Origin egress reached 16.4 Gbps on existing 20 Gbps link pair (82% peak utilization)."
+        budget_owner_signoff: pre_approved_under_capex_pool
+    tools:
+      get_cdn_configuration:
+        cases:
+          - when: { origin_cluster_id: org-us-east-01 }
+            response:
+              origin_cluster_id: org-us-east-01
+              cdn_provider: "FastEdge Global CDN (Enterprise Tier)"
+              active_edge_pops: 38
+              origin_shield_entitlement: "Included in Enterprise contract at $0.00/mo extra cost"
+              origin_shield_status: enabled
+              active_shield_pop: "iad-shield-01"
+              cache_fill_analysis:
+                edge_cache_hit_ratio_pct: 96.8
+                uncacheable_personalized_stream_pct: 94.2
+                projected_origin_egress_further_savings_gbps: 0.3
+                notes: "Origin Shield already active; remaining 16.4 Gbps consists of authenticated per-user watermarked live streams."
+      approve_circuit_po:
+        cases:
+          - when:
+              po_id: PO-ORIG-4402
+              origin_cluster_id: org-us-east-01
+            outcome: pass
+        default: { outcome: fail }
+      enable_cdn_origin_shield:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

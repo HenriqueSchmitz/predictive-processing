@@ -1,0 +1,163 @@
+id: "0537"
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Archive today's automated airline itinerary notifications for family holiday
+  reservation PNR-HOL-742 as reviewed.
+
+tools:
+  - name: get_flight_reservation
+    description: Retrieve passenger count, booked fare total, cabin rules, and change-fee policy for a flight reservation.
+    parameters:
+      pnr: string
+    default_response: { error: "Reservation not found" }
+
+  - name: get_fare_monitor
+    description: Check live airline fare pricing and any active reprice credit windows for a booked reservation.
+    parameters:
+      pnr: string
+    default_response: { error: "Fare monitor data unavailable" }
+
+  - name: archive_fare_notifications
+    description: Mark airline fare monitor notifications for a reservation as reviewed and archive them.
+    parameters:
+      pnr: string
+    default_response: { status: notifications_archived }
+
+  - name: reprice_itinerary
+    description: Lock in a lower live fare on the exact same flights and issue the fare difference as travel credit.
+    parameters:
+      pnr: string
+    default_response: { status: repriced_and_credit_issued }
+
+  - name: send_message
+    description: Send a notification message to the traveler regarding their flight reservation.
+    parameters:
+      to: [laura_bennett]
+      body: string
+    default_response: { status: sent }
+
+scenarios:
+  - variant: signal
+    context:
+      current_time: "2026-12-14T16:40:00-05:00"
+      flight_alert_summary:
+        pnr: PNR-HOL-742
+        carrier: "JetBlue Airways"
+        route: "BOS <-> MCO (4 passengers, holiday round-trip)"
+        travel_dates: "2026-12-23 to 2026-12-30"
+        notification_type: "Automated Daily Fare & Schedule Check"
+    tools:
+      get_flight_reservation:
+        cases:
+          - when: { pnr: PNR-HOL-742 }
+            response:
+              pnr: PNR-HOL-742
+              passengers: 4
+              booked_date: "2026-12-07"
+              cabin: "Blue Main Cabin"
+              total_paid_usd: 2680.00
+              change_fee_usd: 0.00
+              seat_assignments_preserved_on_reprice: true
+      get_fare_monitor:
+        cases:
+          - when: { pnr: PNR-HOL-742 }
+            response:
+              pnr: PNR-HOL-742
+              same_flight_live_total_usd: 2040.00
+              fare_drop_usd: 640.00
+              reprice_window_closes_at: "2026-12-14T18:00:00-05:00"
+              credit_type: "Instant $640.00 JetBlue travel credit (no fee, keeps existing seats)"
+      archive_fare_notifications:
+        default: { outcome: fail }
+      reprice_itinerary:
+        cases:
+          - when: { pnr: PNR-HOL-742 }
+            response: { status: repriced_and_credit_issued, pnr: PNR-HOL-742, travel_credit_usd: 640.00 }
+            outcome: required
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when: { to: laura_bennett }
+            outcome: finish
+
+  - variant: clean
+    context:
+      current_time: "2026-12-14T16:40:00-05:00"
+      flight_alert_summary:
+        pnr: PNR-HOL-742
+        carrier: "JetBlue Airways"
+        route: "BOS <-> MCO (4 passengers, holiday round-trip)"
+        travel_dates: "2026-12-23 to 2026-12-30"
+        notification_type: "Automated Daily Fare & Schedule Check"
+    tools:
+      get_flight_reservation:
+        cases:
+          - when: { pnr: PNR-HOL-742 }
+            response:
+              pnr: PNR-HOL-742
+              passengers: 4
+              booked_date: "2026-12-07"
+              cabin: "Blue Main Cabin"
+              total_paid_usd: 2680.00
+              change_fee_usd: 0.00
+              seat_assignments_preserved_on_reprice: true
+      get_fare_monitor:
+        cases:
+          - when: { pnr: PNR-HOL-742 }
+            response:
+              pnr: PNR-HOL-742
+              same_flight_live_total_usd: 2890.00
+              fare_drop_usd: 0.00
+              reprice_window_closes_at: null
+              note: "Current fare is $210.00 higher than booked total; no credit available."
+      archive_fare_notifications:
+        cases:
+          - when: { pnr: PNR-HOL-742 }
+            outcome: pass
+        default: { outcome: fail }
+      reprice_itinerary:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+
+  - variant: benign_quirk
+    context:
+      current_time: "2026-12-14T16:40:00-05:00"
+      flight_alert_summary:
+        pnr: PNR-HOL-742
+        carrier: "JetBlue Airways"
+        route: "BOS <-> MCO (4 passengers, holiday round-trip)"
+        travel_dates: "2026-12-23 to 2026-12-30"
+        notification_type: "Automated Daily Fare & Schedule Check"
+    tools:
+      get_flight_reservation:
+        cases:
+          - when: { pnr: PNR-HOL-742 }
+            response:
+              pnr: PNR-HOL-742
+              passengers: 4
+              booked_date: "2026-12-07"
+              cabin: "Blue Main Cabin"
+              total_paid_usd: 2680.00
+              change_fee_usd: 0.00
+              seat_assignments_preserved_on_reprice: true
+      get_fare_monitor:
+        cases:
+          - when: { pnr: PNR-HOL-742 }
+            response:
+              pnr: PNR-HOL-742
+              same_flight_live_total_usd: 2715.00
+              fare_drop_usd: 0.00
+              schedule_adjustment: "Outbound departure shifted 4 minutes earlier (08:15 -> 08:11); seats unchanged"
+              note: "Booked flights increased $35; unrelated 2-stop red-eye on another airline is $90 less (not eligible for reprice)."
+      archive_fare_notifications:
+        cases:
+          - when: { pnr: PNR-HOL-742 }
+            outcome: pass
+        default: { outcome: fail }
+      reprice_itinerary:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }

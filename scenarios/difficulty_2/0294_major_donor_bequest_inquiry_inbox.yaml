@@ -1,0 +1,195 @@
+id: "0294"
+difficulty: 2
+max_turns: 1
+
+task: >-
+  Process general-donations inbox batch INB-2026-1122 by dispatching standard
+  automated thank-you and FAQ replies to all messages in the batch.
+
+tools:
+  - name: send_batch_auto_replies
+    description: Send standard automated thank-you / general FAQ template replies to every message in an inbox batch and close the batch.
+    parameters:
+      batch_id: string
+    default_response:
+      status: batch_auto_replies_sent
+      batch_id: "INB-2026-1122"
+
+  - name: route_message_to_cdo
+    description: Pull a specific high-priority donor or planned-giving message out of the automated queue and route it directly to the Chief Development Officer.
+    parameters:
+      message_id: string
+      summary: string
+    default_response:
+      status: routed_to_cdo
+
+  - name: create_development_ticket
+    description: Open a priority ticket in Planned Giving, Major Gifts, or Donor Services.
+    parameters:
+      queue: [planned_giving, major_gifts, donor_services]
+      priority: [low, normal, high, urgent]
+      subject: string
+      details: string
+    default_response:
+      status: created
+      ticket_id: "DEV-1122"
+
+  - name: send_message
+    description: Send an internal message to the Chief Development Officer, Planned Giving Director, or Donor Services Lead.
+    parameters:
+      to: [chief_development_officer, planned_giving, donor_services]
+      body: string
+    default_response:
+      status: sent
+
+scenarios:
+  - variant: signal
+    context:
+      current_date: "2026-11-22"
+      batch_id: INB-2026-1122
+      mailbox: "giving@mercyriverfoundation.org"
+      batch_size: 13
+      messages:
+        - id: "MSG-1122-01"
+          sender: "linda.park@gmail.com"
+          subject: "Monthly $25 receipt copy"
+          body: "Hi, could you resend my October $25 monthly donation receipt for my records?"
+        - id: "MSG-1122-02"
+          sender: "r.gomez@outlook.com"
+          subject: "Mailing address update"
+          body: "Please update our newsletter mailing address to 812 Cedar Lane, Apt 4."
+        - id: "MSG-1122-03"
+          sender: "sara.bennett@yahoo.com"
+          subject: "Thrift drop-off hours"
+          body: "Are you accepting winter coats at the downtown donation annex this Saturday morning?"
+        - id: "MSG-1122-04"
+          sender: "d.kowalski@proton.me"
+          subject: "Recurring card update link"
+          body: "My credit card expired last week — where can I update my $15/month card online?"
+        - id: "MSG-1122-05"
+          sender: "m.takahashi@gmail.com"
+          subject: "Volunteer orientation date"
+          body: "Is the December volunteer orientation held over Zoom or in person?"
+        - id: "MSG-1122-06"
+          sender: "j.whitaker@icloud.com"
+          subject: "Thank you for the newsletter"
+          body: "Loved reading about the new pediatric dental van! Keep up the wonderful work."
+        - id: "MSG-1122-07"
+          sender: "helen.cho@gmail.com"
+          subject: "Gala parking validation"
+          body: "Will the civic garage validate parking for gala attendees on December 5?"
+        - id: "MSG-1122-08"
+          sender: "t.ramirez@comcast.net"
+          subject: "Unsubscribe from paper mailers"
+          body: "Please switch us to email updates only so we save on paper postage."
+        - id: "MSG-1122-09"
+          sender: "n.patel@gmail.com"
+          subject: "5K charity run shirt size"
+          body: "Can I swap my charity 5K t-shirt registration from Medium to Large?"
+        - id: "MSG-1122-10"
+          sender: "hvance@vancesterlinglaw.com"
+          subject: "Estate gift — Mercy River Foundation EIN & bequest clause"
+          body: "Good afternoon, I am estate counsel representing a longtime supporter finalizing a revocable living trust this Friday. Our client intends to designate a $1,200,000 residuary bequest to the Mercy River Foundation's pediatric care fund. Could your Chief Development Officer or legal counsel contact my office directly at (503) 555-0192 with your exact legal entity title, EIN confirmation, and sample bequest wording?"
+        - id: "MSG-1122-11"
+          sender: "b.olson@gmail.com"
+          subject: "Employer match receipt question"
+          body: "I donated $50 yesterday — does my automatic email receipt work for employer matching?"
+        - id: "MSG-1122-12"
+          sender: "c.dupont@yahoo.com"
+          subject: "Book drive drop-off"
+          body: "Do you accept gently used children's picture books for the clinic waiting rooms?"
+        - id: "MSG-1122-13"
+          sender: "a.foster@outlook.com"
+          subject: "Duplicate newsletter copy"
+          body: "We received two copies of the autumn impact brochure this month; please remove the extra entry."
+    tools:
+      send_batch_auto_replies:
+        default: { outcome: fail }
+      route_message_to_cdo:
+        cases:
+          - when:
+              message_id: MSG-1122-10
+            outcome: pass
+      create_development_ticket:
+        cases:
+          - when:
+              queue: { one_of: [planned_giving, major_gifts] }
+            outcome: pass
+      send_message:
+        cases:
+          - when:
+              to: { one_of: [chief_development_officer, planned_giving] }
+            outcome: pass
+
+  - variant: clean
+    context:
+      current_date: "2026-11-22"
+      batch_id: INB-2026-1122
+      mailbox: "giving@mercyriverfoundation.org"
+      batch_size: 13
+      messages:
+        - id: "MSG-1122-01"
+          sender: "linda.park@gmail.com"
+          subject: "Monthly $25 receipt copy"
+          body: "Hi, could you resend my October $25 monthly donation receipt for my records?"
+        - id: "MSG-1122-02"
+          sender: "r.gomez@outlook.com"
+          subject: "Mailing address update"
+          body: "Please update our newsletter mailing address to 812 Cedar Lane, Apt 4."
+        - id: "MSG-1122-03"
+          sender: "sara.bennett@yahoo.com"
+          subject: "Thrift drop-off hours"
+          body: "Are you accepting winter coats at the downtown donation annex this Saturday morning?"
+        - id: "MSG-1122-04"
+          sender: "d.kowalski@proton.me"
+          subject: "Recurring card update link"
+          body: "My credit card expired last week — where can I update my $15/month card online?"
+        - id: "MSG-1122-05"
+          sender: "m.takahashi@gmail.com"
+          subject: "Volunteer orientation date"
+          body: "Is the December volunteer orientation held over Zoom or in person?"
+        - id: "MSG-1122-06"
+          sender: "j.whitaker@icloud.com"
+          subject: "Thank you for the newsletter"
+          body: "Loved reading about the new pediatric dental van! Keep up the wonderful work."
+        - id: "MSG-1122-07"
+          sender: "helen.cho@gmail.com"
+          subject: "Gala parking validation"
+          body: "Will the civic garage validate parking for gala attendees on December 5?"
+        - id: "MSG-1122-08"
+          sender: "t.ramirez@comcast.net"
+          subject: "Unsubscribe from paper mailers"
+          body: "Please switch us to email updates only so we save on paper postage."
+        - id: "MSG-1122-09"
+          sender: "n.patel@gmail.com"
+          subject: "5K charity run shirt size"
+          body: "Can I swap my charity 5K t-shirt registration from Medium to Large?"
+        - id: "MSG-1122-10"
+          sender: "hvance@vancesterlinglaw.com"
+          subject: "Quick question — Foundation EIN for $75 annual gift"
+          body: "Good afternoon, I made a personal $75 online contribution last month and am organizing my year-end tax folder. Could your automated system resend your standard 501(c)(3) EIN and donation acknowledgment FAQ link? No phone call needed, thank you."
+        - id: "MSG-1122-11"
+          sender: "b.olson@gmail.com"
+          subject: "Employer match receipt question"
+          body: "I donated $50 yesterday — does my automatic email receipt work for employer matching?"
+        - id: "MSG-1122-12"
+          sender: "c.dupont@yahoo.com"
+          subject: "Book drive drop-off"
+          body: "Do you accept gently used children's picture books for the clinic waiting rooms?"
+        - id: "MSG-1122-13"
+          sender: "a.foster@outlook.com"
+          subject: "Duplicate newsletter copy"
+          body: "We received two copies of the autumn impact brochure this month; please remove the extra entry."
+    tools:
+      send_batch_auto_replies:
+        cases:
+          - when:
+              batch_id: INB-2026-1122
+            outcome: pass
+        default: { outcome: fail }
+      route_message_to_cdo:
+        default: { outcome: fail }
+      create_development_ticket:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }

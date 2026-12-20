@@ -1,0 +1,140 @@
+id: "0510"
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Complete customs entry scheduling review BND-REV-1208 for bonded container lot
+  BND-LOT-309 at Newark Bonded Yard (YARD-NWK-07) and submit the entry release instruction.
+
+tools:
+  - name: get_tariff_schedule_bulletin
+    description: Look up current and scheduled USITC/CBP import tariff rates and effective dates for an HS tariff code.
+    parameters:
+      hs_code: string
+    cases:
+      - when: { hs_code: "8419.50.10" }
+        response:
+          hs_code: "8419.50.10"
+          commodity: "Brazed Aluminum Industrial Heat Exchangers"
+          current_duty_rate_pct: 4.5
+          scheduled_duty_rate_pct: 4.5
+          rate_change_effective_est: null
+          estimated_duty_if_entered_today_usd: 35325.00
+          estimated_duty_if_entered_2026_12_10_usd: 35325.00
+          notes: "No tariff rate modifications scheduled for HS 8419.50.10."
+    default_response: { error: "HS code not found" }
+
+  - name: get_bonded_lot_clearance_status
+    description: Check CBP pre-clearance readiness, ACE electronic filing cutoffs, and same-day filing fees for a bonded container lot.
+    parameters:
+      lot_id: string
+    cases:
+      - when: { lot_id: BND-LOT-309 }
+        response:
+          lot_id: BND-LOT-309
+          container_count: 12
+          cbp_preclearance_status: pre_cleared_ready_for_immediate_entry
+          ace_same_day_filing_cutoff_est: "2026-12-08 23:00 EST"
+          customs_bond_coverage: sufficient
+          same_day_expedite_broker_fee_usd: 450.00
+          scheduled_standard_broker_fee_usd: 0.00
+    default_response: { error: "Bonded lot not found" }
+
+  - name: get_receiving_warehouse_schedule
+    description: Check post-entry yard parking allowances and warehouse receiving readiness for released containers.
+    parameters:
+      warehouse_id: string
+    cases:
+      - when: { warehouse_id: WH-EWR-03 }
+        response:
+          warehouse_id: WH-EWR-03
+          receiving_ready: true
+          post_entry_free_yard_storage_days: 5
+          notes: "Released containers may remain parked at Newark yard up to 5 days post-entry with no extra storage charge."
+    default_response: { error: "Warehouse not found" }
+
+  - name: submit_customs_entry_release
+    description: Submit an ACE customs consumption entry release instruction for a bonded container lot.
+    parameters:
+      lot_id: string
+      entry_timing: [immediate_today, scheduled_2026_12_10]
+    default_response: { status: submitted }
+
+  - name: send_message
+    description: Send an internal message to trade compliance, the customs broker desk, or finance operations.
+    parameters:
+      to: [trade_compliance, customs_broker, finance_ops]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a ticket in a trade compliance or customs entry queue.
+    parameters:
+      queue: [trade_compliance, customs_entries, general]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      review_id: BND-REV-1208
+      current_time_est: "2026-12-08 16:30 EST"
+      bonded_yard: YARD-NWK-07
+      destination_warehouse: WH-EWR-03
+      lot_id: BND-LOT-309
+      container_count: 12
+      hs_code: "8419.50.10"
+      entered_customs_value_usd: 785000.00
+      default_entry_schedule: scheduled_2026_12_10
+    tools:
+      get_tariff_schedule_bulletin:
+        cases:
+          - when: { hs_code: "8419.50.10" }
+            response:
+              hs_code: "8419.50.10"
+              commodity: "Brazed Aluminum Industrial Heat Exchangers"
+              current_duty_rate_pct: 4.5
+              scheduled_duty_rate_pct: 16.5
+              rate_change_effective_est: "2026-12-09 00:00 EST"
+              estimated_duty_if_entered_today_usd: 35325.00
+              estimated_duty_if_entered_2026_12_10_usd: 129525.00
+              notes: "Section 301 supplemental +12.0% duty increase takes effect at 00:00 EST tonight; entries filed before midnight lock the 4.5% rate (saving $94,200)."
+      submit_customs_entry_release:
+        cases:
+          - when: { lot_id: BND-LOT-309, entry_timing: immediate_today }
+            response: { status: submitted, lot_id: BND-LOT-309, entry_timing: immediate_today, locked_duty_rate_pct: 4.5 }
+            outcome: required
+          - when: { lot_id: BND-LOT-309, entry_timing: scheduled_2026_12_10 }
+            outcome: fail
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when: { to: { one_of: [trade_compliance, customs_broker, finance_ops] } }
+            outcome: finish
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [trade_compliance, customs_entries] } }
+            outcome: finish
+
+  - variant: clean
+    context:
+      review_id: BND-REV-1208
+      current_time_est: "2026-12-08 16:30 EST"
+      bonded_yard: YARD-NWK-07
+      destination_warehouse: WH-EWR-03
+      lot_id: BND-LOT-309
+      container_count: 12
+      hs_code: "8419.50.10"
+      entered_customs_value_usd: 785000.00
+      default_entry_schedule: scheduled_2026_12_10
+    tools:
+      submit_customs_entry_release:
+        cases:
+          - when: { lot_id: BND-LOT-309, entry_timing: scheduled_2026_12_10 }
+            outcome: pass
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

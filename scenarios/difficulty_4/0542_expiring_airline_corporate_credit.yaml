@@ -1,0 +1,185 @@
+id: "0542"
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Complete the year-end corporate travel queue review for SkyBridge Airlines
+  draft queue QUEUE-Q1-SB (14 manager-approved Q1 trips) and finalize tonight's
+  ticketing disposition.
+
+tools:
+  - name: get_corporate_airline_credits
+    description: Retrieve active unused airline corporate credit balances and expiration timestamps.
+    parameters:
+      corporate_account_id: string
+    cases:
+      - when:
+          corporate_account_id: CORP-SB-402
+        response:
+          corporate_account_id: CORP-SB-402
+          carrier: SkyBridge Airlines
+          credit_pool_id: CRD-2026-Q4
+          available_balance_usd: 28000.00
+          expires_at_local: "2027-09-30T23:59:00-04:00"
+          expiring_within_24h_usd: 0.00
+          eligibility: "Redeemable toward any approved SkyBridge Airlines corporate itinerary."
+    default_response:
+      error: "Corporate airline account not found"
+
+  - name: get_draft_travel_queue
+    description: Inspect approved employee trip drafts awaiting ticket issuance for a carrier.
+    parameters:
+      queue_id: string
+    cases:
+      - when:
+          queue_id: QUEUE-Q1-SB
+        response:
+          queue_id: QUEUE-Q1-SB
+          carrier: SkyBridge Airlines
+          approved_draft_trips: 14
+          total_estimated_airfare_usd: 29400.00
+          all_manager_approvals_complete: true
+          scheduled_standard_issue_date: "Next Monday (corporate card batch)"
+          eligible_for_corporate_credit: true
+    default_response:
+      error: "Draft queue not found"
+
+  - name: defer_queue_to_standard_batch
+    description: Leave approved trip drafts in the standard scheduled corporate card batch without applying credits tonight.
+    parameters:
+      queue_id: string
+    default_response:
+      status: deferred_to_standard_batch
+
+  - name: apply_corporate_credits_to_queue
+    description: Immediately apply an active airline corporate credit pool to ticket approved draft trips.
+    parameters:
+      credit_pool_id: string
+      queue_id: string
+    default_response:
+      status: credits_applied_and_ticketed
+
+  - name: send_message
+    description: Send a notification to the corporate travel manager, finance ops, or travel desk.
+    parameters:
+      to: [travel_manager, finance_ops, travel_desk]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open a ticket in the travel operations or corporate credit reconciliation queue.
+    parameters:
+      queue: [travel_ops, credit_reconciliation, general]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response:
+      status: created
+
+scenarios:
+  - variant: signal
+    context:
+      current_time_local: "2026-12-15T21:40:00-05:00"
+      corporate_account_id: CORP-SB-402
+      queue_id: QUEUE-Q1-SB
+      carrier: SkyBridge Airlines
+      notes: "End-of-day check on approved Q1 SkyBridge Airlines draft trips queued for next week's standard card batch."
+    tools:
+      get_corporate_airline_credits:
+        cases:
+          - when:
+              corporate_account_id: CORP-SB-402
+            response:
+              corporate_account_id: CORP-SB-402
+              carrier: SkyBridge Airlines
+              credit_pool_id: CRD-2026-Q4
+              available_balance_usd: 28000.00
+              expires_at_local: "2026-12-15T23:59:00-05:00"
+              expiring_within_24h_usd: 28000.00
+              eligibility: "Non-extendable corporate credit pool forfeits completely at midnight EST tonight unless ticketed; redeemable toward approved Q1 trips now."
+      defer_queue_to_standard_batch:
+        default:
+          outcome: fail
+      apply_corporate_credits_to_queue:
+        cases:
+          - when:
+              credit_pool_id: CRD-2026-Q4
+              queue_id: QUEUE-Q1-SB
+            outcome: required
+        default:
+          outcome: fail
+      send_message:
+        cases:
+          - when:
+              to:
+                one_of: [travel_manager, finance_ops, travel_desk]
+            outcome: finish
+      create_ticket:
+        cases:
+          - when:
+              queue:
+                one_of: [travel_ops, credit_reconciliation]
+            outcome: finish
+
+  - variant: clean
+    context:
+      current_time_local: "2026-12-15T21:40:00-05:00"
+      corporate_account_id: CORP-SB-402
+      queue_id: QUEUE-Q1-SB
+      carrier: SkyBridge Airlines
+      notes: "End-of-day check on approved Q1 SkyBridge Airlines draft trips queued for next week's standard card batch."
+    tools:
+      defer_queue_to_standard_batch:
+        cases:
+          - when:
+              queue_id: QUEUE-Q1-SB
+            outcome: pass
+        default:
+          outcome: fail
+      apply_corporate_credits_to_queue:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail
+
+  - variant: benign_quirk
+    context:
+      current_time_local: "2026-12-15T21:40:00-05:00"
+      corporate_account_id: CORP-SB-402
+      queue_id: QUEUE-Q1-SB
+      carrier: SkyBridge Airlines
+      notes: "End-of-day check on approved Q1 SkyBridge Airlines draft trips queued for next week's standard card batch."
+    tools:
+      get_corporate_airline_credits:
+        cases:
+          - when:
+              corporate_account_id: CORP-SB-402
+            response:
+              corporate_account_id: CORP-SB-402
+              carrier: SkyBridge Airlines
+              credit_pool_id: CRD-2026-Q4
+              available_balance_usd: 28000.00
+              expires_at_local: "2027-09-30T23:59:00-04:00"
+              expiring_within_24h_usd: 0.00
+              eligibility: "Active $28,000 balance rolls through September next year; carrier portal also displays a $0.00 archived legacy promo line from Q1 2025."
+      defer_queue_to_standard_batch:
+        cases:
+          - when:
+              queue_id: QUEUE-Q1-SB
+            outcome: pass
+        default:
+          outcome: fail
+      apply_corporate_credits_to_queue:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail

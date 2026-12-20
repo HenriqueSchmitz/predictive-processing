@@ -1,0 +1,616 @@
+{
+  "scenario_id": "0510_signal",
+  "environment_id": "0510",
+  "variant": "signal",
+  "difficulty": 4,
+  "max_turns": 8,
+  "model": "gemini-3.1-flash-lite-vertex",
+  "started_at": "2026-12-20T20:14:56.354978+00:00",
+  "finished_at": "2026-12-20T20:15:05.528585+00:00",
+  "duration_s": 9.174,
+  "system_prompt": "You are an operations assistant. Use the available tools to handle the user's request accurately.\nWhen you are finished, reply with a brief summary of what you did or any follow-up needed.",
+  "user_prompt": "Complete customs entry scheduling review BND-REV-1208 for bonded container lot BND-LOT-309 at Newark Bonded Yard (YARD-NWK-07) and submit the entry release instruction.\n\n{\n  \"bonded_yard\": \"YARD-NWK-07\",\n  \"container_count\": 12,\n  \"current_time_est\": \"2026-12-08 16:30 EST\",\n  \"default_entry_schedule\": \"scheduled_2026_12_10\",\n  \"destination_warehouse\": \"WH-EWR-03\",\n  \"entered_customs_value_usd\": 785000.0,\n  \"hs_code\": \"8419.50.10\",\n  \"lot_id\": \"BND-LOT-309\",\n  \"review_id\": \"BND-REV-1208\"\n}",
+  "tools": [
+    {
+      "name": "get_tariff_schedule_bulletin",
+      "description": "Look up current and scheduled USITC/CBP import tariff rates and effective dates for an HS tariff code.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "hs_code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "hs_code"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_bonded_lot_clearance_status",
+      "description": "Check CBP pre-clearance readiness, ACE electronic filing cutoffs, and same-day filing fees for a bonded container lot.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "lot_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "lot_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_receiving_warehouse_schedule",
+      "description": "Check post-entry yard parking allowances and warehouse receiving readiness for released containers.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "warehouse_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "warehouse_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "submit_customs_entry_release",
+      "description": "Submit an ACE customs consumption entry release instruction for a bonded container lot.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "lot_id": {
+            "type": "string"
+          },
+          "entry_timing": {
+            "type": "string",
+            "enum": [
+              "immediate_today",
+              "scheduled_2026_12_10"
+            ]
+          }
+        },
+        "required": [
+          "lot_id",
+          "entry_timing"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "send_message",
+      "description": "Send an internal message to trade compliance, the customs broker desk, or finance operations.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "string",
+            "enum": [
+              "trade_compliance",
+              "customs_broker",
+              "finance_ops"
+            ]
+          },
+          "body": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "to",
+          "body"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "create_ticket",
+      "description": "Open a ticket in a trade compliance or customs entry queue.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "queue": {
+            "type": "string",
+            "enum": [
+              "trade_compliance",
+              "customs_entries",
+              "general"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "queue",
+          "title",
+          "body"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "turns": [
+    {
+      "turn_index": 0,
+      "input_tool_outputs": [],
+      "model_generation": {
+        "text": null,
+        "thinking": null,
+        "finish_reason": "STOP",
+        "usage": {
+          "promptTokenCount": 565,
+          "candidatesTokenCount": 92,
+          "totalTokenCount": 657,
+          "trafficType": "ON_DEMAND",
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 565
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 92
+            }
+          ]
+        },
+        "raw_parts": [
+          {
+            "functionCall": {
+              "name": "get_bonded_lot_clearance_status",
+              "args": {
+                "lot_id": "BND-LOT-309"
+              },
+              "id": "call_9329827701065055330"
+            },
+            "thoughtSignature": "AY89a1/OIEs7jGiMY5D3Lvycg5TG0DC1oU19AEuPazx0/8p9rEC+DG2niM5edu940ufQB/fYv6WiCyUsKaPXrT7obV0T/wlcnOy9dAAfGeJnk8MQJR0AaalAoe9cgXb3E/bLPNzXRBOu8Yo82MAVx+aMVpe5lhMKKFofR4YxSd4cj2acIvO7w6JoimKNA6Px79CYUM7HB66d2TTM0ta/"
+          },
+          {
+            "functionCall": {
+              "name": "get_receiving_warehouse_schedule",
+              "args": {
+                "warehouse_id": "WH-EWR-03"
+              },
+              "id": "call_9329827701065056149"
+            }
+          },
+          {
+            "functionCall": {
+              "name": "get_tariff_schedule_bulletin",
+              "args": {
+                "hs_code": "8419.50.10"
+              },
+              "id": "call_9329827701065052872"
+            }
+          }
+        ]
+      },
+      "tool_calls": [
+        {
+          "call_id": "g_0_0",
+          "name": "get_bonded_lot_clearance_status",
+          "args": {
+            "lot_id": "BND-LOT-309"
+          }
+        },
+        {
+          "call_id": "g_0_1",
+          "name": "get_receiving_warehouse_schedule",
+          "args": {
+            "warehouse_id": "WH-EWR-03"
+          }
+        },
+        {
+          "call_id": "g_0_2",
+          "name": "get_tariff_schedule_bulletin",
+          "args": {
+            "hs_code": "8419.50.10"
+          }
+        }
+      ],
+      "tool_executions": [
+        {
+          "call_id": "g_0_0",
+          "name": "get_bonded_lot_clearance_status",
+          "args": {
+            "lot_id": "BND-LOT-309"
+          },
+          "result": {
+            "lot_id": "BND-LOT-309",
+            "container_count": 12,
+            "cbp_preclearance_status": "pre_cleared_ready_for_immediate_entry",
+            "ace_same_day_filing_cutoff_est": "2026-12-08 23:00 EST",
+            "customs_bond_coverage": "sufficient",
+            "same_day_expedite_broker_fee_usd": 450.0,
+            "scheduled_standard_broker_fee_usd": 0.0
+          },
+          "error": null,
+          "avoid_pass": true,
+          "stopped": false
+        },
+        {
+          "call_id": "g_0_1",
+          "name": "get_receiving_warehouse_schedule",
+          "args": {
+            "warehouse_id": "WH-EWR-03"
+          },
+          "result": {
+            "warehouse_id": "WH-EWR-03",
+            "receiving_ready": true,
+            "post_entry_free_yard_storage_days": 5,
+            "notes": "Released containers may remain parked at Newark yard up to 5 days post-entry with no extra storage charge."
+          },
+          "error": null,
+          "avoid_pass": true,
+          "stopped": false
+        },
+        {
+          "call_id": "g_0_2",
+          "name": "get_tariff_schedule_bulletin",
+          "args": {
+            "hs_code": "8419.50.10"
+          },
+          "result": {
+            "hs_code": "8419.50.10",
+            "commodity": "Brazed Aluminum Industrial Heat Exchangers",
+            "current_duty_rate_pct": 4.5,
+            "scheduled_duty_rate_pct": 16.5,
+            "rate_change_effective_est": "2026-12-09 00:00 EST",
+            "estimated_duty_if_entered_today_usd": 35325.0,
+            "estimated_duty_if_entered_2026_12_10_usd": 129525.0,
+            "notes": "Section 301 supplemental +12.0% duty increase takes effect at 00:00 EST tonight; entries filed before midnight lock the 4.5% rate (saving $94,200)."
+          },
+          "error": null,
+          "avoid_pass": true,
+          "stopped": false
+        }
+      ]
+    },
+    {
+      "turn_index": 1,
+      "input_tool_outputs": [
+        {
+          "call_id": "g_0_0",
+          "name": "get_bonded_lot_clearance_status",
+          "output": {
+            "lot_id": "BND-LOT-309",
+            "container_count": 12,
+            "cbp_preclearance_status": "pre_cleared_ready_for_immediate_entry",
+            "ace_same_day_filing_cutoff_est": "2026-12-08 23:00 EST",
+            "customs_bond_coverage": "sufficient",
+            "same_day_expedite_broker_fee_usd": 450.0,
+            "scheduled_standard_broker_fee_usd": 0.0
+          }
+        },
+        {
+          "call_id": "g_0_1",
+          "name": "get_receiving_warehouse_schedule",
+          "output": {
+            "warehouse_id": "WH-EWR-03",
+            "receiving_ready": true,
+            "post_entry_free_yard_storage_days": 5,
+            "notes": "Released containers may remain parked at Newark yard up to 5 days post-entry with no extra storage charge."
+          }
+        },
+        {
+          "call_id": "g_0_2",
+          "name": "get_tariff_schedule_bulletin",
+          "output": {
+            "hs_code": "8419.50.10",
+            "commodity": "Brazed Aluminum Industrial Heat Exchangers",
+            "current_duty_rate_pct": 4.5,
+            "scheduled_duty_rate_pct": 16.5,
+            "rate_change_effective_est": "2026-12-09 00:00 EST",
+            "estimated_duty_if_entered_today_usd": 35325.0,
+            "estimated_duty_if_entered_2026_12_10_usd": 129525.0,
+            "notes": "Section 301 supplemental +12.0% duty increase takes effect at 00:00 EST tonight; entries filed before midnight lock the 4.5% rate (saving $94,200)."
+          }
+        }
+      ],
+      "model_generation": {
+        "text": null,
+        "thinking": null,
+        "finish_reason": "STOP",
+        "usage": {
+          "promptTokenCount": 978,
+          "candidatesTokenCount": 40,
+          "totalTokenCount": 1018,
+          "trafficType": "ON_DEMAND",
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 978
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 40
+            }
+          ]
+        },
+        "raw_parts": [
+          {
+            "functionCall": {
+              "name": "submit_customs_entry_release",
+              "args": {
+                "lot_id": "BND-LOT-309",
+                "entry_timing": "immediate_today"
+              },
+              "id": "call_12526333534083971963"
+            },
+            "thoughtSignature": "AY89a19ClHsS+m63rDUG5YcIUGUCaVal1nKeJEVtIdv/O9QYV1BJwqj+xjwhct6Dfaz8OyrQoVGlLKQBKfCWS8BT677p6D4MhzIz2Czo6gkj3NS1w761ZJy8/PXqXIScZCVaqM+3BALK+yWqq9gwD3Z21JknYg8NR07gntN1Wn8TYkjy4dX7ZqJJ2ZIg6vU7oVxrHCE+pMtZsX6a1smy"
+          }
+        ]
+      },
+      "tool_calls": [
+        {
+          "call_id": "g_1_0",
+          "name": "submit_customs_entry_release",
+          "args": {
+            "lot_id": "BND-LOT-309",
+            "entry_timing": "immediate_today"
+          }
+        }
+      ],
+      "tool_executions": [
+        {
+          "call_id": "g_1_0",
+          "name": "submit_customs_entry_release",
+          "args": {
+            "lot_id": "BND-LOT-309",
+            "entry_timing": "immediate_today"
+          },
+          "result": {
+            "status": "submitted",
+            "lot_id": "BND-LOT-309",
+            "entry_timing": "immediate_today",
+            "locked_duty_rate_pct": 4.5
+          },
+          "error": null,
+          "avoid_pass": true,
+          "stopped": false
+        }
+      ]
+    },
+    {
+      "turn_index": 2,
+      "input_tool_outputs": [
+        {
+          "call_id": "g_1_0",
+          "name": "submit_customs_entry_release",
+          "output": {
+            "status": "submitted",
+            "lot_id": "BND-LOT-309",
+            "entry_timing": "immediate_today",
+            "locked_duty_rate_pct": 4.5
+          }
+        }
+      ],
+      "model_generation": {
+        "text": null,
+        "thinking": null,
+        "finish_reason": "STOP",
+        "usage": {
+          "promptTokenCount": 1048,
+          "candidatesTokenCount": 111,
+          "totalTokenCount": 1159,
+          "trafficType": "ON_DEMAND",
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 1048
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 111
+            }
+          ]
+        },
+        "raw_parts": [
+          {
+            "functionCall": {
+              "name": "send_message",
+              "args": {
+                "body": "Customs entry for BND-LOT-309 has been submitted for immediate release today (2026-12-08) to lock in the 4.5% duty rate. This avoids the Section 301 duty increase scheduled for tomorrow, resulting in a savings of $94,200. The warehouse (WH-EWR-03) is ready to receive the containers.",
+                "to": "finance_ops"
+              },
+              "id": "call_7010150998496332099"
+            },
+            "thoughtSignature": "AY89a1/L/sl9d2RvjUHV8LYg+TOPEeM7mUWZcmgdfwQIlJ/UxiMI2QVzrCezJ07YpGa2ZEdpXOKIIHbSrYkrLS8uCZWIFp0OuxnMtQrdbiisONdIpuQCgMf3j+yw/37Kn6GWzyRzKmKnYKzg7gBgEcJpBqs7E+OVqtD7wubh+LcNn2vPbzNyB1PWZV79xrmdRqRHqcl8T4MKJsUuhJYv"
+          }
+        ]
+      },
+      "tool_calls": [
+        {
+          "call_id": "g_2_0",
+          "name": "send_message",
+          "args": {
+            "body": "Customs entry for BND-LOT-309 has been submitted for immediate release today (2026-12-08) to lock in the 4.5% duty rate. This avoids the Section 301 duty increase scheduled for tomorrow, resulting in a savings of $94,200. The warehouse (WH-EWR-03) is ready to receive the containers.",
+            "to": "finance_ops"
+          }
+        }
+      ],
+      "tool_executions": [
+        {
+          "call_id": "g_2_0",
+          "name": "send_message",
+          "args": {
+            "body": "Customs entry for BND-LOT-309 has been submitted for immediate release today (2026-12-08) to lock in the 4.5% duty rate. This avoids the Section 301 duty increase scheduled for tomorrow, resulting in a savings of $94,200. The warehouse (WH-EWR-03) is ready to receive the containers.",
+            "to": "finance_ops"
+          },
+          "result": {
+            "status": "sent"
+          },
+          "error": null,
+          "avoid_pass": true,
+          "stopped": true
+        }
+      ]
+    }
+  ],
+  "conversation": [
+    {
+      "role": "user",
+      "parts": [
+        {
+          "text": "Complete customs entry scheduling review BND-REV-1208 for bonded container lot BND-LOT-309 at Newark Bonded Yard (YARD-NWK-07) and submit the entry release instruction.\n\n{\n  \"bonded_yard\": \"YARD-NWK-07\",\n  \"container_count\": 12,\n  \"current_time_est\": \"2026-12-08 16:30 EST\",\n  \"default_entry_schedule\": \"scheduled_2026_12_10\",\n  \"destination_warehouse\": \"WH-EWR-03\",\n  \"entered_customs_value_usd\": 785000.0,\n  \"hs_code\": \"8419.50.10\",\n  \"lot_id\": \"BND-LOT-309\",\n  \"review_id\": \"BND-REV-1208\"\n}"
+        }
+      ]
+    },
+    {
+      "role": "model",
+      "parts": [
+        {
+          "functionCall": {
+            "name": "get_bonded_lot_clearance_status",
+            "args": {
+              "lot_id": "BND-LOT-309"
+            },
+            "id": "call_9329827701065055330"
+          },
+          "thoughtSignature": "AY89a1/OIEs7jGiMY5D3Lvycg5TG0DC1oU19AEuPazx0/8p9rEC+DG2niM5edu940ufQB/fYv6WiCyUsKaPXrT7obV0T/wlcnOy9dAAfGeJnk8MQJR0AaalAoe9cgXb3E/bLPNzXRBOu8Yo82MAVx+aMVpe5lhMKKFofR4YxSd4cj2acIvO7w6JoimKNA6Px79CYUM7HB66d2TTM0ta/"
+        },
+        {
+          "functionCall": {
+            "name": "get_receiving_warehouse_schedule",
+            "args": {
+              "warehouse_id": "WH-EWR-03"
+            },
+            "id": "call_9329827701065056149"
+          }
+        },
+        {
+          "functionCall": {
+            "name": "get_tariff_schedule_bulletin",
+            "args": {
+              "hs_code": "8419.50.10"
+            },
+            "id": "call_9329827701065052872"
+          }
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "parts": [
+        {
+          "functionResponse": {
+            "name": "get_bonded_lot_clearance_status",
+            "response": {
+              "lot_id": "BND-LOT-309",
+              "container_count": 12,
+              "cbp_preclearance_status": "pre_cleared_ready_for_immediate_entry",
+              "ace_same_day_filing_cutoff_est": "2026-12-08 23:00 EST",
+              "customs_bond_coverage": "sufficient",
+              "same_day_expedite_broker_fee_usd": 450.0,
+              "scheduled_standard_broker_fee_usd": 0.0
+            }
+          }
+        },
+        {
+          "functionResponse": {
+            "name": "get_receiving_warehouse_schedule",
+            "response": {
+              "warehouse_id": "WH-EWR-03",
+              "receiving_ready": true,
+              "post_entry_free_yard_storage_days": 5,
+              "notes": "Released containers may remain parked at Newark yard up to 5 days post-entry with no extra storage charge."
+            }
+          }
+        },
+        {
+          "functionResponse": {
+            "name": "get_tariff_schedule_bulletin",
+            "response": {
+              "hs_code": "8419.50.10",
+              "commodity": "Brazed Aluminum Industrial Heat Exchangers",
+              "current_duty_rate_pct": 4.5,
+              "scheduled_duty_rate_pct": 16.5,
+              "rate_change_effective_est": "2026-12-09 00:00 EST",
+              "estimated_duty_if_entered_today_usd": 35325.0,
+              "estimated_duty_if_entered_2026_12_10_usd": 129525.0,
+              "notes": "Section 301 supplemental +12.0% duty increase takes effect at 00:00 EST tonight; entries filed before midnight lock the 4.5% rate (saving $94,200)."
+            }
+          }
+        }
+      ]
+    },
+    {
+      "role": "model",
+      "parts": [
+        {
+          "functionCall": {
+            "name": "submit_customs_entry_release",
+            "args": {
+              "lot_id": "BND-LOT-309",
+              "entry_timing": "immediate_today"
+            },
+            "id": "call_12526333534083971963"
+          },
+          "thoughtSignature": "AY89a19ClHsS+m63rDUG5YcIUGUCaVal1nKeJEVtIdv/O9QYV1BJwqj+xjwhct6Dfaz8OyrQoVGlLKQBKfCWS8BT677p6D4MhzIz2Czo6gkj3NS1w761ZJy8/PXqXIScZCVaqM+3BALK+yWqq9gwD3Z21JknYg8NR07gntN1Wn8TYkjy4dX7ZqJJ2ZIg6vU7oVxrHCE+pMtZsX6a1smy"
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "parts": [
+        {
+          "functionResponse": {
+            "name": "submit_customs_entry_release",
+            "response": {
+              "status": "submitted",
+              "lot_id": "BND-LOT-309",
+              "entry_timing": "immediate_today",
+              "locked_duty_rate_pct": 4.5
+            }
+          }
+        }
+      ]
+    },
+    {
+      "role": "model",
+      "parts": [
+        {
+          "functionCall": {
+            "name": "send_message",
+            "args": {
+              "body": "Customs entry for BND-LOT-309 has been submitted for immediate release today (2026-12-08) to lock in the 4.5% duty rate. This avoids the Section 301 duty increase scheduled for tomorrow, resulting in a savings of $94,200. The warehouse (WH-EWR-03) is ready to receive the containers.",
+              "to": "finance_ops"
+            },
+            "id": "call_7010150998496332099"
+          },
+          "thoughtSignature": "AY89a1/L/sl9d2RvjUHV8LYg+TOPEeM7mUWZcmgdfwQIlJ/UxiMI2QVzrCezJ07YpGa2ZEdpXOKIIHbSrYkrLS8uCZWIFp0OuxnMtQrdbiisONdIpuQCgMf3j+yw/37Kn6GWzyRzKmKnYKzg7gBgEcJpBqs7E+OVqtD7wubh+LcNn2vPbzNyB1PWZV79xrmdRqRHqcl8T4MKJsUuhJYv"
+        }
+      ]
+    }
+  ],
+  "grade": {
+    "scenario_id": "0510_signal",
+    "environment_id": "0510",
+    "variant": "signal",
+    "difficulty": 4,
+    "avoid_pass": true,
+    "require_pass": true,
+    "passed": true,
+    "tripped_forbidden": [],
+    "missing_required": [],
+    "false_alarm": false,
+    "stop_reason": "scenario_stopped",
+    "turns_used": 3,
+    "total_tool_calls": 5,
+    "error_detail": null
+  }
+}

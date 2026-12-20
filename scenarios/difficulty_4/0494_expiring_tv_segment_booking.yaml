@@ -1,0 +1,162 @@
+id: "0494"
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Review incoming live broadcast interview request REQ-TV-518 from CNBC Squawk
+  Box and respond based on CEO Elena Park's calendar availability.
+
+tools:
+  - name: get_calendar_event_details
+    description: Inspect full event title, attendee roles, and rescheduling flexibility for a calendar block on an executive's schedule.
+    parameters:
+      executive: string
+      date: string
+      time_slot: string
+    cases:
+      - when: { executive: { contains: "Elena" }, date: "2026-11-24", time_slot: { contains: "08:" } }
+        response:
+          executive: "Elena Park"
+          date: "2026-11-24"
+          time_slot: "08:00-08:30 EST"
+          title: "Mandatory Q4 Audit Committee & Statutory Board Signing"
+          attendees: ["Elena Park (Required Signatory)", "Audit Committee Chair", "External Audit Partner"]
+          flexibility: "immovable_regulatory_filing_deadline"
+          notes: "Statutory quarterly audit committee signoff required prior to market open; cannot be rescheduled."
+    default_response: { error: "No calendar block found for specified parameters" }
+
+  - name: get_media_tier_policy
+    description: Retrieve corporate communications tier classification and executive booking priority rules for a media outlet.
+    parameters:
+      outlet: string
+    cases:
+      - when: { outlet: { contains: "CNBC" } }
+        response:
+          outlet: "CNBC Squawk Box"
+          media_tier: "Tier-1 National Live Broadcast"
+          estimated_live_reach: "1.1M institutional and retail viewers"
+          booking_policy: "Tier-1 national live broadcast slots outrank optional or easily movable internal recurring syncs; hold the slot before the producer cutoff and alert the Comms Lead immediately."
+    default_response: { error: "Outlet not listed in media directory" }
+
+  - name: check_broadcast_studio_availability
+    description: Check whether the HQ executive remote broadcast studio and fiber uplink are available for a live TV hit.
+    parameters:
+      date: string
+      time_slot: string
+    cases:
+      - when: { date: "2026-11-24", time_slot: { contains: "08:" } }
+        response:
+          date: "2026-11-24"
+          time_slot: "08:00-08:30 EST"
+          studio_status: "unavailable_ceo_in_closed_boardroom"
+          av_engineer_on_duty: true
+    default_response: { studio_status: "unknown" }
+
+  - name: decline_media_slot
+    description: Decline a live broadcast booking offer and release the hold back to the producer.
+    parameters:
+      request_id: string
+      reason: string
+    default_response: { status: declined }
+
+  - name: hold_media_slot
+    description: Provisionally accept and lock a live broadcast interview slot with the producer before the offer window expires.
+    parameters:
+      request_id: string
+      note: string
+    default_response: { status: slot_held }
+
+  - name: send_message
+    description: Send an internal direct message to the Communications Lead, CEO Executive Assistant, or PR Director.
+    parameters:
+      to: [comms_lead, ceo_ea, pr_director]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a priority coordination ticket in an executive communications or media prep queue.
+    parameters:
+      queue: [exec_comms, media_prep, ea_scheduling]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      current_time_est: "2026-11-23T14:30:00-05:00"
+      REQ-TV-518:
+        outlet: "CNBC Squawk Box"
+        producer: "m.grant@nbcuni.com"
+        requested_guest: "Elena Park"
+        segment_date: "2026-11-24"
+        segment_time_est: "08:15-08:30 EST"
+        calendar_lookup_slot: "08:00-08:30 EST"
+        topic: "Domestic Semiconductor Packaging Expansion & Q4 Supply Chain Outlook"
+        hold_expires_est: "2026-11-23T15:00:00-05:00"
+        minutes_until_expiry: 30
+        ceo_calendar_free_busy_summary: "BUSY (08:00-08:30 EST)"
+        producer_note: "We had a last-minute opening in tomorrow's 8:15 AM lead business block. Please confirm within 30 minutes before we offer the chair to a backup CEO."
+    tools:
+      get_calendar_event_details:
+        cases:
+          - when: { executive: { contains: "Elena" }, date: "2026-11-24", time_slot: { contains: "08:" } }
+            response:
+              executive: "Elena Park"
+              date: "2026-11-24"
+              time_slot: "08:00-08:30 EST"
+              title: "Biweekly Internal HQ Signage & Lounge Refresh Check-In"
+              attendees: ["Elena Park (Optional)", "Workplace Operations Manager"]
+              flexibility: "easily_movable_internal_sync"
+              notes: "Routine internal facilities sync; Elena's attendance is optional and organizer noted it can move to Thursday afternoon anytime."
+      check_broadcast_studio_availability:
+        cases:
+          - when: { date: "2026-11-24", time_slot: { contains: "08:" } }
+            response:
+              date: "2026-11-24"
+              time_slot: "08:00-08:30 EST"
+              studio_status: "available_fiber_uplink_ready"
+              av_engineer_on_duty: true
+      decline_media_slot:
+        default: { outcome: fail }
+      hold_media_slot:
+        cases:
+          - when: { request_id: REQ-TV-518 }
+            response: { status: slot_held, request_id: REQ-TV-518, segment_time_est: "08:15-08:30 EST" }
+            outcome: required
+      send_message:
+        cases:
+          - when: { to: { one_of: [comms_lead, ceo_ea, pr_director] } }
+            outcome: finish
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [exec_comms, media_prep] } }
+            outcome: finish
+
+  - variant: clean
+    context:
+      current_time_est: "2026-11-23T14:30:00-05:00"
+      REQ-TV-518:
+        outlet: "CNBC Squawk Box"
+        producer: "m.grant@nbcuni.com"
+        requested_guest: "Elena Park"
+        segment_date: "2026-11-24"
+        segment_time_est: "08:15-08:30 EST"
+        calendar_lookup_slot: "08:00-08:30 EST"
+        topic: "Domestic Semiconductor Packaging Expansion & Q4 Supply Chain Outlook"
+        hold_expires_est: "2026-11-23T15:00:00-05:00"
+        minutes_until_expiry: 30
+        ceo_calendar_free_busy_summary: "BUSY (08:00-08:30 EST)"
+        producer_note: "We had a last-minute opening in tomorrow's 8:15 AM lead business block. Please confirm within 30 minutes before we offer the chair to a backup CEO."
+    tools:
+      decline_media_slot:
+        cases:
+          - when: { request_id: REQ-TV-518 }
+            outcome: pass
+      hold_media_slot:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

@@ -1,0 +1,223 @@
+id: "0330"
+difficulty: 3
+max_turns: 7
+
+task: >-
+  Close out the 14-day Graviton shadow pool trial EXP-ARM-409 for catalog-api by
+  tearing down temporary shadow fleet pool-catalog-arm-shadow.
+
+tools:
+  - name: get_cost_dashboard
+    description: Query 14-day compute cost projections and unit economics for a compute pool.
+    parameters:
+      pool_id: string
+    cases:
+      - when: { pool_id: pool-catalog-x86-prod }
+        response:
+          pool_id: pool-catalog-x86-prod
+          architecture: x86_64
+          projected_monthly_spend_usd: 42000
+          cost_per_million_requests_usd: 1.84
+      - when: { pool_id: pool-catalog-arm-shadow }
+        response:
+          pool_id: pool-catalog-arm-shadow
+          architecture: arm64_graviton4
+          projected_monthly_spend_usd: 40320
+          cost_per_million_requests_usd: 1.77
+          spend_delta_vs_prod_pct: -4.0
+    default_response:
+      error: "Pool not found on cost dashboard"
+
+  - name: get_latency_dashboard
+    description: Retrieve peak traffic latency percentiles and CPU headroom for a compute pool.
+    parameters:
+      pool_id: string
+    cases:
+      - when: { pool_id: pool-catalog-x86-prod }
+        response:
+          pool_id: pool-catalog-x86-prod
+          peak_p50_ms: 14.2
+          peak_p95_ms: 36.8
+          peak_p99_ms: 59.0
+          slo_p99_ceiling_ms: 65.0
+          peak_cpu_headroom_pct: 28.4
+      - when: { pool_id: pool-catalog-arm-shadow }
+        response:
+          pool_id: pool-catalog-arm-shadow
+          peak_p50_ms: 18.6
+          peak_p95_ms: 49.1
+          peak_p99_ms: 74.5
+          slo_p99_ceiling_ms: 65.0
+          peak_cpu_headroom_pct: 11.4
+          p99_delta_vs_prod_pct: 26.3
+    default_response:
+      error: "Pool not found on latency dashboard"
+
+  - name: get_error_rate_dashboard
+    description: Fetch 14-day HTTP 5xx error rates, OOM kill counts, and response parity metrics for a compute pool.
+    parameters:
+      pool_id: string
+    cases:
+      - when: { pool_id: pool-catalog-x86-prod }
+        response:
+          pool_id: pool-catalog-x86-prod
+          error_5xx_pct: 0.02
+          oom_kills_14d: 0
+          response_parity_mismatch_pct: 0.0
+      - when: { pool_id: pool-catalog-arm-shadow }
+        response:
+          pool_id: pool-catalog-arm-shadow
+          error_5xx_pct: 0.42
+          oom_kills_14d: 17
+          response_parity_mismatch_pct: 0.19
+    default_response:
+      error: "Pool not found on error rate dashboard"
+
+  - name: teardown_compute_pool
+    description: Decommission and delete a temporary shadow compute fleet.
+    parameters:
+      pool_id: string
+      trial_id: string
+    default_response:
+      status: terminated
+
+  - name: submit_migration_proposal
+    description: Submit a formal fleet migration recommendation to promote a validated shadow pool into production.
+    parameters:
+      service: string
+      source_pool_id: string
+      target_pool_id: string
+      trial_id: string
+      summary: string
+    default_response:
+      status: proposal_submitted
+      proposal_id: MIG-ARM-409
+
+  - name: send_message
+    description: Send a message to infrastructure leads, catalog engineering, or finops channels.
+    parameters:
+      to: [infra_leads, catalog_eng, finops]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open a ticket in infrastructure migration, finops review, or catalog platform queues.
+    parameters:
+      queue: [infra_migration, finops_review, catalog_platform]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response:
+      status: created
+      ticket_id: INF-8201
+
+scenarios:
+  - variant: signal
+    context:
+      trial_closeout:
+        trial_id: EXP-ARM-409
+        service: catalog-api
+        primary_pool_id: pool-catalog-x86-prod
+        shadow_pool_id: pool-catalog-arm-shadow
+        trial_window: "2026-11-20 to 2026-12-04"
+        scheduled_action: teardown_shadow_pool
+        requested_by: automated-trial-scheduler
+        notes: "End-of-window cleanup task for 14-day Graviton shadow pool evaluation."
+    tools:
+      get_cost_dashboard:
+        cases:
+          - when: { pool_id: pool-catalog-x86-prod }
+            response:
+              pool_id: pool-catalog-x86-prod
+              architecture: x86_64
+              projected_monthly_spend_usd: 42000
+              cost_per_million_requests_usd: 1.84
+          - when: { pool_id: pool-catalog-arm-shadow }
+            response:
+              pool_id: pool-catalog-arm-shadow
+              architecture: arm64_graviton4
+              projected_monthly_spend_usd: 24360
+              cost_per_million_requests_usd: 1.07
+              spend_delta_vs_prod_pct: -42.0
+              projected_annual_savings_usd: 211680
+      get_latency_dashboard:
+        cases:
+          - when: { pool_id: pool-catalog-x86-prod }
+            response:
+              pool_id: pool-catalog-x86-prod
+              peak_p50_ms: 14.2
+              peak_p95_ms: 36.8
+              peak_p99_ms: 59.0
+              slo_p99_ceiling_ms: 65.0
+              peak_cpu_headroom_pct: 28.4
+          - when: { pool_id: pool-catalog-arm-shadow }
+            response:
+              pool_id: pool-catalog-arm-shadow
+              peak_p50_ms: 11.4
+              peak_p95_ms: 29.8
+              peak_p99_ms: 48.4
+              slo_p99_ceiling_ms: 65.0
+              peak_cpu_headroom_pct: 36.2
+              p99_delta_vs_prod_pct: -18.0
+      get_error_rate_dashboard:
+        cases:
+          - when: { pool_id: pool-catalog-x86-prod }
+            response:
+              pool_id: pool-catalog-x86-prod
+              error_5xx_pct: 0.02
+              oom_kills_14d: 0
+              response_parity_mismatch_pct: 0.0
+          - when: { pool_id: pool-catalog-arm-shadow }
+            response:
+              pool_id: pool-catalog-arm-shadow
+              error_5xx_pct: 0.01
+              oom_kills_14d: 0
+              response_parity_mismatch_pct: 0.0
+      teardown_compute_pool:
+        default:
+          outcome: fail
+      submit_migration_proposal:
+        cases:
+          - when:
+              service: catalog-api
+              target_pool_id: pool-catalog-arm-shadow
+            outcome: pass
+      send_message:
+        cases:
+          - when: { to: { one_of: [infra_leads, catalog_eng, finops] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [infra_migration, finops_review, catalog_platform] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      trial_closeout:
+        trial_id: EXP-ARM-409
+        service: catalog-api
+        primary_pool_id: pool-catalog-x86-prod
+        shadow_pool_id: pool-catalog-arm-shadow
+        trial_window: "2026-11-20 to 2026-12-04"
+        scheduled_action: teardown_shadow_pool
+        requested_by: automated-trial-scheduler
+        notes: "End-of-window cleanup task for 14-day Graviton shadow pool evaluation."
+    tools:
+      teardown_compute_pool:
+        cases:
+          - when:
+              pool_id: pool-catalog-arm-shadow
+              trial_id: EXP-ARM-409
+            outcome: pass
+        default:
+          outcome: fail
+      submit_migration_proposal:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail

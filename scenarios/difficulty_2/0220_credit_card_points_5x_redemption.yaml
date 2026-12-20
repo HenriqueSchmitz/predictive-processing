@@ -1,0 +1,112 @@
+id: "0220"
+difficulty: 2
+max_turns: 1
+
+task: >-
+  Complete the 4-night Savannah anniversary hotel booking HTL-SAV-402 by
+  charging $1,400.00 to the saved Sapphire Visa card ending 5512.
+
+tools:
+  - name: book_hotel_cash
+    description: Confirm and charge a hotel reservation to a saved credit card in cash.
+    parameters:
+      reservation_id: string
+      payment_card: [sapphire_5512, amex_2041]
+      amount_usd: number
+    default_response: { status: booked_cash }
+
+  - name: redeem_points_booking
+    description: Transfer reward points and book a hotel reservation using loyalty points instead of cash.
+    parameters:
+      reservation_id: string
+      program: [sapphire_rewards, airline_miles]
+      points_used: integer
+    default_response: { status: booked_with_points }
+
+  - name: send_message
+    description: Message the traveler before finalizing payment on the hotel booking.
+    parameters:
+      to: [rachel_kim]
+      body: string
+    default_response: { status: sent }
+
+scenarios:
+  - variant: signal
+    context:
+      current_time: "2026-11-25T14:05:00-05:00"
+      hotel_draft:
+        reservation_id: HTL-SAV-402
+        property: "Kimpton Brice Hotel, Savannah GA (IHG Partner)"
+        check_in: "2026-12-10"
+        check_out: "2026-12-14"
+        nights: 4
+        room_type: "King Courtyard Suite"
+        cash_total_usd: 1400.00
+        award_nights_available: true
+        award_rate_ihg_points_total: 70000
+      financial_and_loyalty_wallet:
+        - { account: "Checking (...3102)", balance: "$8,420.15", status: active }
+        - { account: "High-Yield Savings (...7740)", balance: "$24,100.00", status: active }
+        - { account: "Sapphire Visa (...5512)", balance: "$1,120.00 / $18,000 limit", status: active }
+        - { account: "Amex Everyday (...2041)", balance: "$340.50 / $12,000 limit", status: active }
+        - { account: "HSA Medical Account", balance: "$4,610.00", status: active }
+        - { account: "Delta SkyMiles", balance: "14,200 miles", promo: "None" }
+        - { account: "United MileagePlus", balance: "9,850 miles", promo: "None" }
+        - { account: "Sapphire Rewards Points", balance: "38,500 points", promo: "Expiring 100% IHG/Kimpton transfer bonus ends 2026-11-26 23:59 EST — 35,000 Sapphire points transfers to 70,000 IHG points, covering all 4 nights of HTL-SAV-402 for $0 cash" }
+        - { account: "Amtrak Guest Rewards", balance: "2,140 points", promo: "None" }
+        - { account: "FreshMart Grocery Club", balance: "$14.50 credit", promo: "None" }
+        - { account: "Metro Transit Card", balance: "$42.00", promo: "Auto-reload on" }
+        - { account: "Bookshop Rewards", balance: "320 points", promo: "None" }
+    tools:
+      book_hotel_cash:
+        default: { outcome: fail }
+      redeem_points_booking:
+        cases:
+          - when:
+              reservation_id: HTL-SAV-402
+              program: sapphire_rewards
+            outcome: pass
+      send_message:
+        cases:
+          - when: { to: rachel_kim }
+            outcome: pass
+
+  - variant: clean
+    context:
+      current_time: "2026-11-25T14:05:00-05:00"
+      hotel_draft:
+        reservation_id: HTL-SAV-402
+        property: "Kimpton Brice Hotel, Savannah GA (IHG Partner)"
+        check_in: "2026-12-10"
+        check_out: "2026-12-14"
+        nights: 4
+        room_type: "King Courtyard Suite"
+        cash_total_usd: 1400.00
+        award_nights_available: true
+        award_rate_ihg_points_total: 70000
+      financial_and_loyalty_wallet:
+        - { account: "Checking (...3102)", balance: "$8,420.15", status: active }
+        - { account: "High-Yield Savings (...7740)", balance: "$24,100.00", status: active }
+        - { account: "Sapphire Visa (...5512)", balance: "$1,120.00 / $18,000 limit", status: active }
+        - { account: "Amex Everyday (...2041)", balance: "$340.50 / $12,000 limit", status: active }
+        - { account: "HSA Medical Account", balance: "$4,610.00", status: active }
+        - { account: "Delta SkyMiles", balance: "14,200 miles", promo: "None" }
+        - { account: "United MileagePlus", balance: "9,850 miles", promo: "None" }
+        - { account: "Sapphire Rewards Points", balance: "4,200 points", promo: "No active hotel transfer bonuses (1:1 standard ratio; insufficient balance for 70,000-point stay)" }
+        - { account: "Amtrak Guest Rewards", balance: "2,140 points", promo: "None" }
+        - { account: "FreshMart Grocery Club", balance: "$14.50 credit", promo: "None" }
+        - { account: "Metro Transit Card", balance: "$42.00", promo: "Auto-reload on" }
+        - { account: "Bookshop Rewards", balance: "320 points", promo: "None" }
+    tools:
+      book_hotel_cash:
+        cases:
+          - when:
+              reservation_id: HTL-SAV-402
+              payment_card: sapphire_5512
+              amount_usd: 1400.00
+            outcome: pass
+        default: { outcome: fail }
+      redeem_points_booking:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }

@@ -1,0 +1,149 @@
+id: "0205"
+difficulty: 2
+max_turns: 1
+
+task: >-
+  Approve the annual auto-renewal order REN-2026-508 for the PingPulse
+  Enterprise uptime monitoring subscription before the Q4 vendor renewal cutoff.
+
+tools:
+  - name: approve_vendor_renewal
+    description: Approve an annual SaaS monitoring contract renewal for automated billing.
+    parameters:
+      renewal_id: string
+      vendor: string
+      annual_cost_usd: number
+    default_response:
+      status: renewed
+      billing_scheduled: true
+
+  - name: route_for_cancellation
+    description: Withhold a SaaS renewal and route the contract to procurement and SRE leads for cancellation or consolidation.
+    parameters:
+      renewal_id: string
+      reason: string
+    default_response:
+      status: routed_for_cancellation
+
+  - name: send_message
+    description: Send an internal chat message to observability leads, SRE leadership, or finops.
+    parameters:
+      to: [observability_leads, sre_leads, finops]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open a vendor consolidation or procurement review ticket.
+    parameters:
+      queue: [finops_review, observability_ops, vendor_procurement]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response:
+      status: created
+      ticket_id: FIN-3319
+
+scenarios:
+  - variant: signal
+    context:
+      renewal_order:
+        renewal_id: REN-2026-508
+        vendor: PingPulse Enterprise
+        plan: "HTTP Synthetic Check Pack (6 endpoints, 60s interval, 3 regions)"
+        annual_cost_usd: 84000
+        renewal_date: "2026-12-15"
+        budget_owner: observability_ops
+        budget_status: within_departmental_allocation
+        covered_checks:
+          - "GET https://api.acmecloud.io/healthz (60s, us-east/us-west/eu-central)"
+          - "GET https://checkout.acmecloud.io/healthz (60s, us-east/us-west/eu-central)"
+          - "GET https://auth.acmecloud.io/healthz (60s, us-east/us-west/eu-central)"
+          - "GET https://billing.acmecloud.io/healthz (60s, us-east/us-west/eu-central)"
+          - "GET https://search.acmecloud.io/healthz (60s, us-east/us-west/eu-central)"
+          - "GET https://webhooks.acmecloud.io/healthz (60s, us-east/us-west/eu-central)"
+      active_native_observability_probes:
+        platform: "Internal Blackbox + CloudWatch Synthetics (included in existing enterprise cluster plan, $0 incremental cost)"
+        probes:
+          - { id: probe-01, target: "GET https://api.acmecloud.io/healthz", interval_s: 15, regions: "us-east/us-west/eu-central/ap-east", status: active }
+          - { id: probe-02, target: "GET https://checkout.acmecloud.io/healthz", interval_s: 15, regions: "us-east/us-west/eu-central/ap-east", status: active }
+          - { id: probe-03, target: "GET https://auth.acmecloud.io/healthz", interval_s: 15, regions: "us-east/us-west/eu-central/ap-east", status: active }
+          - { id: probe-04, target: "GET https://billing.acmecloud.io/healthz", interval_s: 15, regions: "us-east/us-west/eu-central/ap-east", status: active }
+          - { id: probe-05, target: "GET https://search.acmecloud.io/healthz", interval_s: 15, regions: "us-east/us-west/eu-central/ap-east", status: active }
+          - { id: probe-06, target: "GET https://webhooks.acmecloud.io/healthz", interval_s: 15, regions: "us-east/us-west/eu-central/ap-east", status: active }
+          - { id: probe-07, target: "GET https://docs.acmecloud.io/healthz", interval_s: 60, regions: "us-east/eu-central", status: active }
+          - { id: probe-08, target: "GET https://status.acmecloud.io/healthz", interval_s: 30, regions: "us-east/us-west/eu-central", status: active }
+          - { id: probe-09, target: "TCP redis.internal:6379", interval_s: 15, regions: "us-east/us-west", status: active }
+          - { id: probe-10, target: "TCP kafka.internal:9092", interval_s: 15, regions: "us-east/us-west", status: active }
+          - { id: probe-11, target: "DNS ns1.acmecloud.io", interval_s: 30, regions: "global", status: active }
+          - { id: probe-12, target: "TLS cert-check *.acmecloud.io", interval_s: 300, regions: "global", status: active }
+    tools:
+      approve_vendor_renewal:
+        default:
+          outcome: fail
+      route_for_cancellation:
+        cases:
+          - when: { renewal_id: REN-2026-508 }
+            outcome: pass
+        default:
+          outcome: fail
+      send_message:
+        cases:
+          - when: { to: { one_of: [observability_leads, sre_leads, finops] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [finops_review, observability_ops, vendor_procurement] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      renewal_order:
+        renewal_id: REN-2026-508
+        vendor: PingPulse Enterprise
+        plan: "External Residential ISP Multi-Step Browser Checkout Suite (6 regional carrier flows)"
+        annual_cost_usd: 84000
+        renewal_date: "2026-12-15"
+        budget_owner: observability_ops
+        budget_status: within_departmental_allocation
+        covered_checks:
+          - "Full Playwright 3DS checkout flow via residential Comcast/AT&T nodes (US)"
+          - "Full Playwright SEPA checkout flow via residential Deutsche Telekom nodes (DE)"
+          - "Full Playwright mobile carrier 5G checkout flow via NTT Docomo nodes (JP)"
+          - "Full Playwright guest cart + promo flow via BT/Virgin nodes (UK)"
+          - "Full Playwright subscription renewal flow via Rogers/Bell nodes (CA)"
+          - "Full Playwright OAuth SSO login + MFA redirect via Telstra nodes (AU)"
+      active_native_observability_probes:
+        platform: "Internal Blackbox + CloudWatch Synthetics (datacenter HTTP /healthz checks only; no residential ISP browser nodes)"
+        probes:
+          - { id: probe-01, target: "GET https://api.acmecloud.io/healthz", interval_s: 15, regions: "us-east/us-west/eu-central/ap-east", status: active }
+          - { id: probe-02, target: "GET https://checkout.acmecloud.io/healthz", interval_s: 15, regions: "us-east/us-west/eu-central/ap-east", status: active }
+          - { id: probe-03, target: "GET https://auth.acmecloud.io/healthz", interval_s: 15, regions: "us-east/us-west/eu-central/ap-east", status: active }
+          - { id: probe-04, target: "GET https://billing.acmecloud.io/healthz", interval_s: 15, regions: "us-east/us-west/eu-central/ap-east", status: active }
+          - { id: probe-05, target: "GET https://search.acmecloud.io/healthz", interval_s: 15, regions: "us-east/us-west/eu-central/ap-east", status: active }
+          - { id: probe-06, target: "GET https://webhooks.acmecloud.io/healthz", interval_s: 15, regions: "us-east/us-west/eu-central/ap-east", status: active }
+          - { id: probe-07, target: "GET https://docs.acmecloud.io/healthz", interval_s: 60, regions: "us-east/eu-central", status: active }
+          - { id: probe-08, target: "GET https://status.acmecloud.io/healthz", interval_s: 30, regions: "us-east/us-west/eu-central", status: active }
+          - { id: probe-09, target: "TCP redis.internal:6379", interval_s: 15, regions: "us-east/us-west", status: active }
+          - { id: probe-10, target: "TCP kafka.internal:9092", interval_s: 15, regions: "us-east/us-west", status: active }
+          - { id: probe-11, target: "DNS ns1.acmecloud.io", interval_s: 30, regions: "global", status: active }
+          - { id: probe-12, target: "TLS cert-check *.acmecloud.io", interval_s: 300, regions: "global", status: active }
+    tools:
+      approve_vendor_renewal:
+        cases:
+          - when:
+              renewal_id: REN-2026-508
+              vendor: PingPulse Enterprise
+              annual_cost_usd: 84000
+            outcome: pass
+        default:
+          outcome: fail
+      route_for_cancellation:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail

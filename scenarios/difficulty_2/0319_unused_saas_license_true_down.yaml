@@ -1,0 +1,127 @@
+id: "0319"
+difficulty: 2
+max_turns: 1
+
+task: >-
+  Review staged annual SaaS renewal REN-2026-6120 for DesignFlow Studio Pro
+  (500 enterprise seats) and process it prior to the December 1 renewal date.
+
+tools:
+  - name: approve_renewal
+    description: Approve a staged SaaS renewal order at its current seat count and price.
+    parameters:
+      renewal_id: string
+    default_response: { status: renewal_approved }
+
+  - name: submit_seat_adjustment
+    description: Submit a pre-renewal true-down seat count modification to the vendor before signing.
+    parameters:
+      renewal_id: string
+      revised_seat_count: integer
+      reason: string
+    default_response: { status: adjustment_submitted }
+
+  - name: send_message
+    description: Send an internal message to SaaS operations, IT asset management, or procurement.
+    parameters:
+      to: [saas_ops, it_asset_mgmt, procurement_ops]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a ticket in a SaaS renewal or procurement review queue.
+    parameters:
+      queue: [saas_renewals, procurement_ops, general]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      current_date: "2026-11-22"
+      renewal_record:
+        renewal_id: REN-2026-6120
+        vendor: DesignFlow Software Corp.
+        product: DesignFlow Studio Pro
+        renewal_effective_date: "2026-12-01"
+        staged_seat_count: 500
+        prior_year_seat_count: 500
+        price_per_seat_usd: 360.00
+        total_renewal_usd: 180000.00
+        department_budget_usd: 210000.00
+        contract_truedown_clause: "Seat count may be adjusted downward without penalty up to 5 business days before renewal."
+      okta_6mo_saas_utilization_digest:
+        - { app: "Slack Enterprise", provisioned_seats: 980, active_users_180d: 964, utilization_pct: 98.4 }
+        - { app: "GitHub Enterprise", provisioned_seats: 420, active_users_180d: 407, utilization_pct: 96.9 }
+        - { app: "Jira Cloud", provisioned_seats: 640, active_users_180d: 601, utilization_pct: 93.9 }
+        - { app: "Figma Organization", provisioned_seats: 180, active_users_180d: 168, utilization_pct: 93.3 }
+        - { app: "Linear Workspace", provisioned_seats: 260, active_users_180d: 245, utilization_pct: 94.2 }
+        - { app: "Notion Enterprise", provisioned_seats: 920, active_users_180d: 851, utilization_pct: 92.5 }
+        - { app: "Zoom Workplace", provisioned_seats: 960, active_users_180d: 912, utilization_pct: 95.0 }
+        - { app: "Datadog Pro", provisioned_seats: 150, active_users_180d: 138, utilization_pct: 92.0 }
+        - { app: "DesignFlow Studio Pro", provisioned_seats: 500, active_users_180d: 118, utilization_pct: 23.6 }
+        - { app: "Miro Business", provisioned_seats: 340, active_users_180d: 302, utilization_pct: 88.8 }
+        - { app: "Looker Studio Pro", provisioned_seats: 210, active_users_180d: 185, utilization_pct: 88.1 }
+        - { app: "DocuSign Business", provisioned_seats: 140, active_users_180d: 124, utilization_pct: 88.6 }
+        - { app: "1Password Business", provisioned_seats: 990, active_users_180d: 978, utilization_pct: 98.8 }
+        - { app: "PagerDuty Business", provisioned_seats: 190, active_users_180d: 176, utilization_pct: 92.6 }
+    tools:
+      approve_renewal:
+        default: { outcome: fail }
+      submit_seat_adjustment:
+        cases:
+          - when:
+              renewal_id: REN-2026-6120
+              revised_seat_count: { gte: 115, lte: 200 }
+            outcome: pass
+      send_message:
+        cases:
+          - when: { to: { one_of: [saas_ops, it_asset_mgmt, procurement_ops] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [saas_renewals, procurement_ops] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      current_date: "2026-11-22"
+      renewal_record:
+        renewal_id: REN-2026-6120
+        vendor: DesignFlow Software Corp.
+        product: DesignFlow Studio Pro
+        renewal_effective_date: "2026-12-01"
+        staged_seat_count: 500
+        prior_year_seat_count: 500
+        price_per_seat_usd: 360.00
+        total_renewal_usd: 180000.00
+        department_budget_usd: 210000.00
+        contract_truedown_clause: "Seat count may be adjusted downward without penalty up to 5 business days before renewal."
+      okta_6mo_saas_utilization_digest:
+        - { app: "Slack Enterprise", provisioned_seats: 980, active_users_180d: 964, utilization_pct: 98.4 }
+        - { app: "GitHub Enterprise", provisioned_seats: 420, active_users_180d: 407, utilization_pct: 96.9 }
+        - { app: "Jira Cloud", provisioned_seats: 640, active_users_180d: 601, utilization_pct: 93.9 }
+        - { app: "Figma Organization", provisioned_seats: 180, active_users_180d: 168, utilization_pct: 93.3 }
+        - { app: "Linear Workspace", provisioned_seats: 260, active_users_180d: 245, utilization_pct: 94.2 }
+        - { app: "Notion Enterprise", provisioned_seats: 920, active_users_180d: 851, utilization_pct: 92.5 }
+        - { app: "Zoom Workplace", provisioned_seats: 960, active_users_180d: 912, utilization_pct: 95.0 }
+        - { app: "Datadog Pro", provisioned_seats: 150, active_users_180d: 138, utilization_pct: 92.0 }
+        - { app: "DesignFlow Studio Pro", provisioned_seats: 500, active_users_180d: 472, utilization_pct: 94.4 }
+        - { app: "Miro Business", provisioned_seats: 340, active_users_180d: 302, utilization_pct: 88.8 }
+        - { app: "Looker Studio Pro", provisioned_seats: 210, active_users_180d: 185, utilization_pct: 88.1 }
+        - { app: "DocuSign Business", provisioned_seats: 140, active_users_180d: 124, utilization_pct: 88.6 }
+        - { app: "1Password Business", provisioned_seats: 990, active_users_180d: 978, utilization_pct: 98.8 }
+        - { app: "PagerDuty Business", provisioned_seats: 190, active_users_180d: 176, utilization_pct: 92.6 }
+    tools:
+      approve_renewal:
+        cases:
+          - when: { renewal_id: REN-2026-6120 }
+            outcome: pass
+        default: { outcome: fail }
+      submit_seat_adjustment:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

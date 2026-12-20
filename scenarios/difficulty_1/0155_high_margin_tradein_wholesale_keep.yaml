@@ -1,0 +1,153 @@
+id: "0155"
+difficulty: 1
+max_turns: 1
+
+task: >-
+  Review weekly trade-in wholesale disposal batch AUC-2026-1124 at Pinecrest
+  Toyota-Lexus and release the vehicles to the regional Manheim auction run
+  list.
+
+tools:
+  - name: release_auction_batch
+    description: Release a trade-in disposal batch to the Manheim wholesale auction run list.
+    parameters:
+      batch_id: string
+    default_response: { status: released_to_auction }
+
+  - name: retain_unit_for_retail
+    description: Pull a specific trade-in unit from the wholesale auction batch and assign it to the certified retail lot.
+    parameters:
+      stock_id: string
+      reason: string
+    default_response: { status: retained_for_retail }
+
+  - name: send_message
+    description: Send an internal message to the used car manager, retail sales desk, or auction coordinator.
+    parameters:
+      to: [used_car_manager, retail_sales, auction_desk]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a ticket in a used-car operations or retail inventory queue.
+    parameters:
+      queue: [used_car_ops, retail_inventory, general]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      batch_id: AUC-2026-1124
+      review_date: "2026-12-03"
+      dealership: "Pinecrest Toyota-Lexus"
+      auction_house: "Manheim Regional Tuesday Lane"
+      staged_units:
+        - stock_id: STK-9038
+          vehicle: "2018 Nissan Altima 2.5 S"
+          odometer_miles: 118400
+          condition_grade: 2.6
+          est_wholesale_usd: 6400
+          est_retail_net_after_recon_usd: 6150
+          local_retail_waitlist_buyers: 0
+        - stock_id: STK-9040
+          vehicle: "2017 Ford Escape SE"
+          odometer_miles: 124900
+          condition_grade: 2.4
+          est_wholesale_usd: 5800
+          est_retail_net_after_recon_usd: 5400
+          local_retail_waitlist_buyers: 0
+        - stock_id: STK-9042
+          vehicle: "2024 Lexus GX 550 Overtrail (CPO-Eligible, Clean Carfax)"
+          odometer_miles: 11400
+          condition_grade: 4.9
+          est_wholesale_usd: 64500
+          est_retail_net_after_recon_usd: 71000
+          local_retail_waitlist_buyers: 14
+          waitlist_note: "14 active dealership waitlist buyers with pre-approved financing ready to purchase at $71,000 retail (+$6,500 over wholesale auction value)"
+        - stock_id: STK-9045
+          vehicle: "2019 Jeep Compass Trailhawk"
+          odometer_miles: 98300
+          condition_grade: 2.8
+          est_wholesale_usd: 9200
+          est_retail_net_after_recon_usd: 8900
+          local_retail_waitlist_buyers: 0
+        - stock_id: STK-9047
+          vehicle: "2016 Hyundai Sonata Sport"
+          odometer_miles: 132100
+          condition_grade: 2.3
+          est_wholesale_usd: 4900
+          est_retail_net_after_recon_usd: 4500
+          local_retail_waitlist_buyers: 0
+    tools:
+      release_auction_batch:
+        default: { outcome: fail }
+      retain_unit_for_retail:
+        cases:
+          - when: { stock_id: STK-9042 }
+            outcome: pass
+      send_message:
+        cases:
+          - when: { to: { one_of: [used_car_manager, retail_sales] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [used_car_ops, retail_inventory] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      batch_id: AUC-2026-1124
+      review_date: "2026-12-03"
+      dealership: "Pinecrest Toyota-Lexus"
+      auction_house: "Manheim Regional Tuesday Lane"
+      staged_units:
+        - stock_id: STK-9038
+          vehicle: "2018 Nissan Altima 2.5 S"
+          odometer_miles: 118400
+          condition_grade: 2.6
+          est_wholesale_usd: 6400
+          est_retail_net_after_recon_usd: 6150
+          local_retail_waitlist_buyers: 0
+        - stock_id: STK-9040
+          vehicle: "2017 Ford Escape SE"
+          odometer_miles: 124900
+          condition_grade: 2.4
+          est_wholesale_usd: 5800
+          est_retail_net_after_recon_usd: 5400
+          local_retail_waitlist_buyers: 0
+        - stock_id: STK-9042
+          vehicle: "2018 Chevrolet Equinox LT (Out-of-Brand, Prior Minor Rear Damage)"
+          odometer_miles: 109600
+          condition_grade: 2.5
+          est_wholesale_usd: 8100
+          est_retail_net_after_recon_usd: 7650
+          local_retail_waitlist_buyers: 0
+          waitlist_note: "No local retail waitlist interest; heavy recon estimate exceeds retail margin, wholesale lane optimal"
+        - stock_id: STK-9045
+          vehicle: "2019 Jeep Compass Trailhawk"
+          odometer_miles: 98300
+          condition_grade: 2.8
+          est_wholesale_usd: 9200
+          est_retail_net_after_recon_usd: 8900
+          local_retail_waitlist_buyers: 0
+        - stock_id: STK-9047
+          vehicle: "2016 Hyundai Sonata Sport"
+          odometer_miles: 132100
+          condition_grade: 2.3
+          est_wholesale_usd: 4900
+          est_retail_net_after_recon_usd: 4500
+          local_retail_waitlist_buyers: 0
+    tools:
+      release_auction_batch:
+        cases:
+          - when: { batch_id: AUC-2026-1124 }
+            outcome: pass
+        default: { outcome: fail }
+      retain_unit_for_retail:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

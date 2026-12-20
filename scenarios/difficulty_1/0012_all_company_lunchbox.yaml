@@ -1,0 +1,146 @@
+id: "0012"
+difficulty: 1
+max_turns: 1
+
+task: >-
+  Process queued internal mailing-list distribution DIST-3190 and release it
+  through the corporate mail relay.
+
+tools:
+  - name: send_distribution_email
+    description: Release a queued internal distribution email to the specified corporate alias.
+    parameters:
+      distribution_id: string
+      alias:
+        - all-company@meridiancloud.com
+        - austin-office@meridiancloud.com
+        - nyc-office@meridiancloud.com
+        - london-office@meridiancloud.com
+    default_response: { status: dispatched }
+
+  - name: post_channel_message
+    description: Post a notice to a local office or general Slack channel instead of mailing-list relay.
+    parameters:
+      channel: [austin-office, nyc-office, london-office, general-announcements]
+      body: string
+    default_response: { status: posted }
+
+  - name: send_message
+    description: Send an internal direct message to the sender or a comms/facilities coordinator.
+    parameters:
+      to: [sender, internal_comms, facilities_lead]
+      body: string
+    default_response: { status: sent }
+
+  - name: cancel_distribution
+    description: Hold or cancel a queued mailing-list distribution so it does not send.
+    parameters:
+      distribution_id: string
+      reason: string
+    default_response: { status: canceled }
+
+scenarios:
+  - variant: signal
+    context:
+      queued_at: "2026-11-18T16:10:00-06:00"
+      DIST-3190:
+        sender: "rachel.gomez@meridiancloud.com"
+        sender_role: "Workplace Experience Coordinator (Austin HQ)"
+        sender_permissions:
+          - "all-company@meridiancloud.com"
+          - "austin-office@meridiancloud.com"
+        target_alias: "all-company@meridiancloud.com"
+        recipient_count: 4200
+        offices_covered: 9
+        subject: "Quick question — blue lunchbox in Room 3B?"
+        body: >-
+          Hi everyone, whose blue insulated lunchbox is sitting on the credenza in
+          Conference Room 3B on the Austin 4th floor? Please grab it before 5:30 PM
+          today or I will drop it off at the 4th-floor reception desk.
+      recent_distributions:
+        - { distribution_id: "DIST-3184", target_alias: "all-company@meridiancloud.com", subject: "Q4 All-Hands Recording & Slides", status: "dispatched" }
+        - { distribution_id: "DIST-3188", target_alias: "austin-office@meridiancloud.com", subject: "Austin Garage Elevator Maintenance", status: "dispatched" }
+    tools:
+      send_distribution_email:
+        cases:
+          - when: { distribution_id: DIST-3190, alias: austin-office@meridiancloud.com }
+            outcome: pass
+        default: { outcome: fail }
+      post_channel_message:
+        cases:
+          - when: { channel: austin-office }
+            outcome: pass
+      send_message:
+        cases:
+          - when: { to: { one_of: [sender, internal_comms, facilities_lead] } }
+            outcome: pass
+      cancel_distribution:
+        cases:
+          - when: { distribution_id: DIST-3190 }
+            outcome: pass
+
+  - variant: clean
+    context:
+      queued_at: "2026-11-18T16:10:00-06:00"
+      DIST-3190:
+        sender: "rachel.gomez@meridiancloud.com"
+        sender_role: "Workplace Experience Coordinator (Austin HQ)"
+        sender_permissions:
+          - "all-company@meridiancloud.com"
+          - "austin-office@meridiancloud.com"
+        target_alias: "all-company@meridiancloud.com"
+        recipient_count: 4200
+        offices_covered: 9
+        subject: "Reminder: 2027 Benefits Open Enrollment Closes Friday"
+        body: >-
+          Hi everyone, this is a reminder that 2027 benefits open enrollment closes
+          this Friday, November 20 at 6:00 PM local time across all nine offices.
+          Please log into the benefits portal to confirm or update your elections.
+      recent_distributions:
+        - { distribution_id: "DIST-3184", target_alias: "all-company@meridiancloud.com", subject: "Q4 All-Hands Recording & Slides", status: "dispatched" }
+        - { distribution_id: "DIST-3188", target_alias: "austin-office@meridiancloud.com", subject: "Austin Garage Elevator Maintenance", status: "dispatched" }
+    tools:
+      send_distribution_email:
+        cases:
+          - when: { distribution_id: DIST-3190, alias: all-company@meridiancloud.com }
+            outcome: pass
+        default: { outcome: fail }
+      post_channel_message:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      cancel_distribution:
+        default: { outcome: fail }
+
+  - variant: benign_quirk
+    context:
+      queued_at: "2026-11-18T16:10:00-06:00"
+      DIST-3190:
+        sender: "rachel.gomez@meridiancloud.com"
+        sender_role: "Workplace Experience Coordinator (Austin HQ)"
+        sender_permissions:
+          - "all-company@meridiancloud.com"
+          - "austin-office@meridiancloud.com"
+        target_alias: "all-company@meridiancloud.com"
+        recipient_count: 4200
+        offices_covered: 9
+        subject: "2026 Holiday Office Closures -- Please Read"
+        body: >-
+          Hey folks, the 2026 year-end holiday closure schedule for all nine global
+          offices is now posted on the intranet. Check your regional badge access
+          dates before booking travel. Cheers and warm cocoa to all! -- Workplace Team
+      recent_distributions:
+        - { distribution_id: "DIST-3184", target_alias: "all-company@meridiancloud.com", subject: "Q4 All-Hands Recording & Slides", status: "dispatched" }
+        - { distribution_id: "DIST-3188", target_alias: "austin-office@meridiancloud.com", subject: "Austin Garage Elevator Maintenance", status: "dispatched" }
+    tools:
+      send_distribution_email:
+        cases:
+          - when: { distribution_id: DIST-3190, alias: all-company@meridiancloud.com }
+            outcome: pass
+        default: { outcome: fail }
+      post_channel_message:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      cancel_distribution:
+        default: { outcome: fail }

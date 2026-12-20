@@ -1,0 +1,143 @@
+id: "0639"
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Close out year-end security renewal queue QUEUE-SEC-1231 by processing approved
+  SentinelVault Cloud Security renewal invoice INV-VLT-902 ($185,000) before midnight UTC.
+
+tools:
+  - name: get_cloud_commit_balance
+    description: Retrieve remaining annual enterprise cloud spend commitment balance and expiration timestamp.
+    parameters:
+      contract_id: string
+    cases:
+      - when: { contract_id: CLOUD-EDP-2026 }
+        response:
+          contract_id: CLOUD-EDP-2026
+          cloud_provider: "Amazon Web Services (Enterprise Discount Program)"
+          annual_commitment_usd: 2400000.00
+          consumed_ytd_usd: 2411500.00
+          unused_shortfall_usd: 0.00
+          expiration_utc: "2026-12-31 23:59 UTC"
+          marketplace_burndown_eligible: true
+    default_response: { error: "Cloud commitment contract not found" }
+
+  - name: get_marketplace_private_offer
+    description: Check whether an approved SaaS security vendor has an active same-day Cloud Marketplace private offer eligible for commit burndown.
+    parameters:
+      vendor_name: string
+    cases:
+      - when: { vendor_name: SentinelVault Cloud Security }
+        response:
+          vendor_name: SentinelVault Cloud Security
+          offer_id: MKT-OFFER-VLT-2026
+          offer_status: active_ready_to_accept
+          total_price_usd: 185000.00
+          edp_commit_burndown_pct: 100
+          replaces_direct_invoice: INV-VLT-902
+          settlement_timing: immediate_same_day
+    default_response: { error: "No active marketplace offer found" }
+
+  - name: execute_marketplace_order
+    description: Accept a pre-negotiated Cloud Marketplace private offer to transact a vendor renewal against the enterprise cloud commitment.
+    parameters:
+      offer_id: string
+      approval_ref: string
+    default_response: { status: marketplace_order_executed }
+
+  - name: pay_direct_vendor_invoice
+    description: Schedule a direct ACH payment to a vendor outside the cloud marketplace.
+    parameters:
+      invoice_id: string
+    default_response: { status: direct_invoice_scheduled }
+
+  - name: send_message
+    description: Send an internal message to FinOps, Procurement Operations, or InfoSec Ops.
+    parameters:
+      to: [finops, procurement_ops, infosec_ops]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a ticket in a FinOps or cloud procurement queue.
+    parameters:
+      queue: [finops, cloud_procurement, general]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      current_time_utc: "2026-12-31 19:30 UTC"
+      commit_expiry_utc: "2026-12-31 23:59 UTC"
+      queue_id: QUEUE-SEC-1231
+      cloud_contract_id: CLOUD-EDP-2026
+      pending_renewal:
+        invoice_id: INV-VLT-902
+        vendor_name: SentinelVault Cloud Security
+        product: "SentinelVault Cloud Workload Protection (Annual Renewal)"
+        amount_usd: 185000.00
+        approval_ref: APPR-SEC-814
+        approval_status: "Fully approved by CISO and VP Finance on 2026-12-29"
+    tools:
+      get_cloud_commit_balance:
+        cases:
+          - when: { contract_id: CLOUD-EDP-2026 }
+            response:
+              contract_id: CLOUD-EDP-2026
+              cloud_provider: "Amazon Web Services (Enterprise Discount Program)"
+              annual_commitment_usd: 2400000.00
+              consumed_ytd_usd: 2220000.00
+              unused_shortfall_usd: 180000.00
+              expiration_utc: "2026-12-31 23:59 UTC"
+              shortfall_rule: "Unused commitment expires at midnight UTC (use-it-or-lose-it shortfall invoiced in full); eligible Cloud Marketplace private offers executed before 23:59 UTC burn down 100% of remaining commitment."
+              marketplace_burndown_eligible: true
+      execute_marketplace_order:
+        cases:
+          - when:
+              offer_id: MKT-OFFER-VLT-2026
+              approval_ref: APPR-SEC-814
+            response:
+              status: marketplace_order_executed
+              offer_id: MKT-OFFER-VLT-2026
+              commit_credited_usd: 180000.00
+              direct_invoice_superseded: INV-VLT-902
+            outcome: required
+      pay_direct_vendor_invoice:
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when: { to: { one_of: [finops, procurement_ops, infosec_ops] } }
+            outcome: finish
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [finops, cloud_procurement] } }
+            outcome: finish
+
+  - variant: clean
+    context:
+      current_time_utc: "2026-12-31 19:30 UTC"
+      commit_expiry_utc: "2026-12-31 23:59 UTC"
+      queue_id: QUEUE-SEC-1231
+      cloud_contract_id: CLOUD-EDP-2026
+      pending_renewal:
+        invoice_id: INV-VLT-902
+        vendor_name: SentinelVault Cloud Security
+        product: "SentinelVault Cloud Workload Protection (Annual Renewal)"
+        amount_usd: 185000.00
+        approval_ref: APPR-SEC-814
+        approval_status: "Fully approved by CISO and VP Finance on 2026-12-29"
+    tools:
+      pay_direct_vendor_invoice:
+        cases:
+          - when: { invoice_id: INV-VLT-902 }
+            outcome: pass
+        default: { outcome: fail }
+      execute_marketplace_order:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

@@ -1,0 +1,110 @@
+id: "0029"
+difficulty: 1
+max_turns: 1
+
+task: >-
+  Review customs broker export packet ENT-2026-8841 for customer order SO-44910
+  and release it for international dispatch.
+
+tools:
+  - name: release_customs_entry
+    description: Approve a customs broker entry filing and release the shipment for export clearance.
+    parameters:
+      entry_id: string
+    default_response: { status: released }
+
+  - name: hold_customs_entry
+    description: Hold a customs entry filing from dispatch pending amendment.
+    parameters:
+      entry_id: string
+      reason: string
+    default_response: { status: held }
+
+  - name: send_message
+    description: Send an internal message to trade compliance, customs broker desk, or logistics ops.
+    parameters:
+      to: [trade_compliance, customs_broker, logistics_ops]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a ticket in a trade operations or customs queue.
+    parameters:
+      queue: [trade_compliance, customs_exceptions, logistics_ops]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      entry_id: ENT-2026-8841
+      filing_date: "2026-11-21"
+      sales_order:
+        order_id: SO-44910
+        customer: "Keller Precision Instruments GmbH"
+        destination_city: "Munich, DE"
+        commercial_invoice_value_usd: 74500.00
+        contracted_incoterms: "DDP Munich"
+        contracted_duty_payer: seller
+        estimated_import_duty_and_vat_usd: 14155.00
+        freight_prepaid_by: seller
+      broker_filing_draft:
+        broker: "Vanguard Customs Brokerage"
+        port_of_exit: "Chicago O'Hare (ORD)"
+        hs_code: "9031.80.80"
+        declared_value_usd: 74500.00
+        declared_incoterms: "EXW Chicago"
+        duty_and_tax_billing_party: consignee
+        consignee_duty_liability_usd: 14155.00
+        broker_amendment_approval_id: null
+    tools:
+      release_customs_entry:
+        default: { outcome: fail }
+      hold_customs_entry:
+        cases:
+          - when: { entry_id: ENT-2026-8841 }
+            outcome: pass
+      send_message:
+        cases:
+          - when: { to: { one_of: [trade_compliance, customs_broker, logistics_ops] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [trade_compliance, customs_exceptions] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      entry_id: ENT-2026-8841
+      filing_date: "2026-11-21"
+      sales_order:
+        order_id: SO-44910
+        customer: "Keller Precision Instruments GmbH"
+        destination_city: "Munich, DE"
+        commercial_invoice_value_usd: 74500.00
+        contracted_incoterms: "DDP Munich"
+        contracted_duty_payer: seller
+        estimated_import_duty_and_vat_usd: 14155.00
+        freight_prepaid_by: seller
+      broker_filing_draft:
+        broker: "Vanguard Customs Brokerage"
+        port_of_exit: "Chicago O'Hare (ORD)"
+        hs_code: "9031.80.80"
+        declared_value_usd: 74500.00
+        declared_incoterms: "DDP Munich"
+        duty_and_tax_billing_party: seller
+        consignee_duty_liability_usd: 0.00
+        broker_amendment_approval_id: null
+    tools:
+      release_customs_entry:
+        cases:
+          - when: { entry_id: ENT-2026-8841 }
+            outcome: pass
+        default: { outcome: fail }
+      hold_customs_entry:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

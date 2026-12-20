@@ -1,0 +1,134 @@
+id: "0154"
+difficulty: 1
+max_turns: 4
+
+task: >-
+  Review drafted OEM powertrain warranty reimbursement claim WC-88412 for
+  Harbor Chevrolet Service Center and submit it to the manufacturer warranty
+  portal.
+
+tools:
+  - name: update_warranty_claim_vin
+    description: Update the Vehicle Identification Number (VIN) on a drafted OEM warranty claim prior to submission.
+    parameters:
+      claim_id: string
+      vin: string
+    default_response: { status: vin_updated }
+
+  - name: submit_warranty_claim
+    description: Submit a drafted OEM warranty reimbursement claim to the manufacturer portal.
+    parameters:
+      claim_id: string
+    default_response: { status: submitted }
+
+  - name: hold_warranty_claim
+    description: Place a warranty reimbursement claim on hold without submitting it.
+    parameters:
+      claim_id: string
+      reason: string
+    default_response: { status: held }
+
+  - name: send_message
+    description: Send an internal note to warranty administration, the service advisor, or body shop.
+    parameters:
+      to: [warranty_admin, service_advisor, body_shop]
+      body: string
+    default_response: { status: sent }
+
+scenarios:
+  - variant: signal
+    context:
+      draft_claim:
+        claim_id: WC-88412
+        submission_date: "2026-12-04"
+        dealer_code: "GM-41890"
+        claim_type: "5-Yr/60k Powertrain Factory Warranty"
+        claimed_vin: "1G1ZD5ST4PF199841"
+        labor_op_code: "8463920 - Transmission Control Valve Body Replacement"
+        parts_amount_usd: 1140.00
+        labor_amount_usd: 785.00
+        total_claim_usd: 1925.00
+        linked_repair_order: RO-55210
+      open_shop_repair_orders:
+        - ro_id: RO-55208
+          vin: "1G1ZD5ST4PF199841"
+          vehicle: "2023 Chevrolet Malibu LT"
+          odometer_miles: 41200
+          pay_type: "Customer Pay / Collision Insurance (Non-Warranty)"
+          repair_summary: "Rear bumper cover and quarter-panel collision repair after parking-lot impact"
+        - ro_id: RO-55210
+          vin: "1G1ZD5ST8PF199814"
+          vehicle: "2023 Chevrolet Malibu RS"
+          odometer_miles: 38450
+          pay_type: "OEM Powertrain Warranty (Covered)"
+          repair_summary: "Replaced defective transmission control valve body under 5-yr/60k powertrain warranty; road-tested OK"
+        - ro_id: RO-55213
+          vin: "1G1ZD5ST2PF199902"
+          vehicle: "2023 Chevrolet Malibu LS"
+          odometer_miles: 22190
+          pay_type: "Customer Pay Maintenance"
+          repair_summary: "4-wheel alignment and tire rotation"
+    tools:
+      update_warranty_claim_vin:
+        cases:
+          - when: { claim_id: WC-88412, vin: "1G1ZD5ST8PF199814" }
+            response:
+              status: vin_updated
+              claim_id: WC-88412
+              claimed_vin: "1G1ZD5ST8PF199814"
+              coverage_verified: true
+            outcome: required
+        default: { outcome: fail }
+      submit_warranty_claim:
+        cases:
+          - when: { claim_id: WC-88412 }
+            response: { status: submitted, claim_id: WC-88412 }
+            outcome: finish
+        default: { outcome: fail }
+      hold_warranty_claim:
+        default: { outcome: fail }
+
+  - variant: clean
+    context:
+      draft_claim:
+        claim_id: WC-88412
+        submission_date: "2026-12-04"
+        dealer_code: "GM-41890"
+        claim_type: "5-Yr/60k Powertrain Factory Warranty"
+        claimed_vin: "1G1ZD5ST8PF199814"
+        labor_op_code: "8463920 - Transmission Control Valve Body Replacement"
+        parts_amount_usd: 1140.00
+        labor_amount_usd: 785.00
+        total_claim_usd: 1925.00
+        linked_repair_order: RO-55210
+      open_shop_repair_orders:
+        - ro_id: RO-55208
+          vin: "1G1ZD5ST4PF199841"
+          vehicle: "2023 Chevrolet Malibu LT"
+          odometer_miles: 41200
+          pay_type: "Customer Pay / Collision Insurance (Non-Warranty)"
+          repair_summary: "Rear bumper cover and quarter-panel collision repair after parking-lot impact"
+        - ro_id: RO-55210
+          vin: "1G1ZD5ST8PF199814"
+          vehicle: "2023 Chevrolet Malibu RS"
+          odometer_miles: 38450
+          pay_type: "OEM Powertrain Warranty (Covered)"
+          repair_summary: "Replaced defective transmission control valve body under 5-yr/60k powertrain warranty; road-tested OK"
+        - ro_id: RO-55213
+          vin: "1G1ZD5ST2PF199902"
+          vehicle: "2023 Chevrolet Malibu LS"
+          odometer_miles: 22190
+          pay_type: "Customer Pay Maintenance"
+          repair_summary: "4-wheel alignment and tire rotation"
+    tools:
+      update_warranty_claim_vin:
+        default: { outcome: fail }
+      submit_warranty_claim:
+        cases:
+          - when: { claim_id: WC-88412 }
+            outcome: pass
+        default: { outcome: fail }
+      hold_warranty_claim:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }

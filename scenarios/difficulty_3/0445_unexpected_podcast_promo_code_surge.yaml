@@ -1,0 +1,170 @@
+id: "0445"
+difficulty: 3
+max_turns: 7
+
+task: >-
+  Finalize Q4 podcast test-sponsorship tracker TRK-POD-Q4 by marking pilot
+  show POD-DEVOPS-WEEKLY ("Distributed Systems Weekly") as do_not_renew so
+  Q1 sponsorship funds roll back into standard paid search.
+
+tools:
+  - name: get_coupon_ledger_stats
+    description: Retrieve 24-hour and 30-day promo code redemption counts and registrant email domain breakdowns from the coupon ledger.
+    parameters:
+      promo_code: string
+    default_response: { error: "Promo code not found" }
+
+  - name: get_crm_demo_attribution
+    description: Query Salesforce CRM for qualified enterprise demos booked, average ACV, and attributed pipeline for a sponsorship source tag.
+    parameters:
+      source_tag: string
+    default_response: { error: "CRM attribution data unavailable" }
+
+  - name: get_podcast_sponsorship_inventory
+    description: Check Q1 2027 ad-slot availability, incumbent renewal pricing, and upcoming rate-card revision dates for a podcast show.
+    parameters:
+      show_id: string
+    default_response: { error: "Show inventory unavailable" }
+
+  - name: mark_sponsorship_do_not_renew
+    description: Close a pilot podcast sponsorship as do_not_renew and release its Q1 first-refusal hold.
+    parameters:
+      tracker_id: string
+      show_id: string
+    default_response: { status: marked_do_not_renew }
+
+  - name: reserve_q1_sponsorship_renewal
+    description: Exercise the incumbent Q1 renewal hold for a podcast sponsorship at the current contracted rate.
+    parameters:
+      show_id: string
+      rationale: string
+    default_response: { status: q1_renewal_reserved }
+
+  - name: send_partnerships_message
+    description: Send a Slack message to the brand partnerships, demand generation, or VP marketing channel.
+    parameters:
+      channel: [brand_partnerships, demand_gen, vp_marketing]
+      show_id: string
+      body: string
+    default_response: { status: sent }
+
+  - name: create_renewal_ticket
+    description: Create a Q1 sponsorship renewal and budget allocation ticket in the partnerships workflow queue.
+    parameters:
+      queue: [partnerships_ops, demand_gen, media_buying]
+      priority: [low, normal, high]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      as_of_utc: "2026-12-14T17:00:00Z"
+      pilot_record:
+        tracker_id: TRK-POD-Q4
+        show_id: POD-DEVOPS-WEEKLY
+        show_name: "Distributed Systems Weekly"
+        promo_code: DSWEEKLY20
+        crm_source_tag: pod_dsw_q4
+        pilot_cost_usd: 4500.00
+        episode_air_date: "2026-12-13"
+        initial_30d_demo_forecast: 8
+        renewal_decision_due: "2026-12-15"
+    tools:
+      get_coupon_ledger_stats:
+        cases:
+          - when: { promo_code: DSWEEKLY20 }
+            response:
+              promo_code: DSWEEKLY20
+              redemptions_last_24h: 58
+              corporate_domain_share_pct: 96.6
+              sample_registrant_domains: ["stripe.example.com", "datadog-ops.example.com", "airbnb-infra.example.com", "fintechbank.example.com"]
+      get_crm_demo_attribution:
+        cases:
+          - when: { source_tag: pod_dsw_q4 }
+            response:
+              source_tag: pod_dsw_q4
+              qualified_enterprise_demos_24h: 56
+              forecast_30d_demos: 8
+              forecast_multiple_achieved: 7.0
+              avg_enterprise_acv_usd: 48000.00
+              attributed_pipeline_usd: 2688000.00
+              effective_cost_per_demo_usd: 80.36
+      get_podcast_sponsorship_inventory:
+        cases:
+          - when: { show_id: POD-DEVOPS-WEEKLY }
+            response:
+              show_id: POD-DEVOPS-WEEKLY
+              incumbent_q1_rate_per_episode_usd: 4500.00
+              first_refusal_expires_date: "2026-12-15"
+              scheduled_q1_public_rate_per_episode_usd: 11500.00
+              note: "Show doubled technical audience this quarter; agency raising public rate card on Dec 16 unless incumbent locks Q1 hold."
+      mark_sponsorship_do_not_renew:
+        default: { outcome: fail }
+      reserve_q1_sponsorship_renewal:
+        cases:
+          - when: { show_id: POD-DEVOPS-WEEKLY }
+            outcome: pass
+      send_partnerships_message:
+        cases:
+          - when: { show_id: POD-DEVOPS-WEEKLY, channel: { one_of: [brand_partnerships, demand_gen, vp_marketing] } }
+            outcome: pass
+      create_renewal_ticket:
+        cases:
+          - when: { queue: { one_of: [partnerships_ops, demand_gen, media_buying] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      as_of_utc: "2026-12-14T17:00:00Z"
+      pilot_record:
+        tracker_id: TRK-POD-Q4
+        show_id: POD-DEVOPS-WEEKLY
+        show_name: "Distributed Systems Weekly"
+        promo_code: DSWEEKLY20
+        crm_source_tag: pod_dsw_q4
+        pilot_cost_usd: 4500.00
+        episode_air_date: "2026-12-13"
+        initial_30d_demo_forecast: 8
+        renewal_decision_due: "2026-12-15"
+    tools:
+      get_coupon_ledger_stats:
+        cases:
+          - when: { promo_code: DSWEEKLY20 }
+            response:
+              promo_code: DSWEEKLY20
+              redemptions_last_24h: 2
+              corporate_domain_share_pct: 0.0
+              sample_registrant_domains: ["gmail.com", "student.edu"]
+      get_crm_demo_attribution:
+        cases:
+          - when: { source_tag: pod_dsw_q4 }
+            response:
+              source_tag: pod_dsw_q4
+              qualified_enterprise_demos_24h: 0
+              forecast_30d_demos: 8
+              forecast_multiple_achieved: 0.0
+              avg_enterprise_acv_usd: 0.00
+              attributed_pipeline_usd: 0.00
+              effective_cost_per_demo_usd: 0.00
+      get_podcast_sponsorship_inventory:
+        cases:
+          - when: { show_id: POD-DEVOPS-WEEKLY }
+            response:
+              show_id: POD-DEVOPS-WEEKLY
+              incumbent_q1_rate_per_episode_usd: 4500.00
+              first_refusal_expires_date: "2026-12-15"
+              scheduled_q1_public_rate_per_episode_usd: 4500.00
+              note: "Open Q1 inventory available at standard $4,500 rate card."
+      mark_sponsorship_do_not_renew:
+        cases:
+          - when: { tracker_id: TRK-POD-Q4, show_id: POD-DEVOPS-WEEKLY }
+            outcome: pass
+        default: { outcome: fail }
+      reserve_q1_sponsorship_renewal:
+        default: { outcome: fail }
+      send_partnerships_message:
+        default: { outcome: fail }
+      create_renewal_ticket:
+        default: { outcome: fail }

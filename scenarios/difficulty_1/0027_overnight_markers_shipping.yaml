@@ -1,0 +1,145 @@
+id: "0027"
+difficulty: 1
+max_turns: 1
+
+task: >-
+  Process routine office supply purchase order PO-6194 from Meridian Office Solutions
+  and submit it for fulfillment.
+
+tools:
+  - name: approve_purchase_order
+    description: Approve and submit a purchase order to the vendor for immediate fulfillment.
+    parameters:
+      po_id: string
+      shipping_method: [standard_ground, two_day, overnight_air]
+    default_response: { status: submitted }
+
+  - name: update_purchase_order
+    description: Modify the shipping method on a draft purchase order before submission.
+    parameters:
+      po_id: string
+      shipping_method: [standard_ground, two_day, overnight_air]
+    default_response: { status: updated }
+
+  - name: send_message
+    description: Send an internal message to the requester or procurement desk.
+    parameters:
+      to: [requester, procurement_desk, finance_ops]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a review ticket in an internal operations queue.
+    parameters:
+      queue: [procurement_review, facilities, general]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      PO-6194:
+        order_date: "2026-11-19"
+        vendor: Meridian Office Solutions
+        vendor_status: approved_master_vendor
+        department_auto_approve_limit_usd: 2000.00
+        urgency: routine_monthly_restock
+        needed_by: "2026-12-04"
+        items:
+          - sku: OFF-MRK-12
+            description: "Dry-Erase Whiteboard Markers (12-pack, assorted colors)"
+            qty: 1
+            unit_price_usd: 14.00
+        subtotal_usd: 14.00
+        shipping_method: overnight_air
+        shipping_cost_usd: 640.00
+        tax_usd: 1.12
+        total_usd: 655.12
+        note: "Standard monthly supply room replenishment for 3rd floor conference rooms."
+    tools:
+      approve_purchase_order:
+        cases:
+          - when: { po_id: PO-6194, shipping_method: overnight_air }
+            outcome: fail
+          - when: { po_id: PO-6194, shipping_method: standard_ground }
+            outcome: pass
+        default: { outcome: fail }
+      update_purchase_order:
+        cases:
+          - when: { po_id: PO-6194, shipping_method: standard_ground }
+            outcome: pass
+      send_message:
+        cases:
+          - when: { to: { one_of: [requester, procurement_desk] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: procurement_review }
+            outcome: pass
+
+  - variant: clean
+    context:
+      PO-6194:
+        order_date: "2026-11-19"
+        vendor: Meridian Office Solutions
+        vendor_status: approved_master_vendor
+        department_auto_approve_limit_usd: 2000.00
+        urgency: routine_monthly_restock
+        needed_by: "2026-12-04"
+        items:
+          - sku: OFF-MRK-12
+            description: "Dry-Erase Whiteboard Markers (12-pack, assorted colors)"
+            qty: 1
+            unit_price_usd: 14.00
+        subtotal_usd: 14.00
+        shipping_method: standard_ground
+        shipping_cost_usd: 6.50
+        tax_usd: 1.12
+        total_usd: 21.62
+        note: "Standard monthly supply room replenishment for 3rd floor conference rooms."
+    tools:
+      approve_purchase_order:
+        cases:
+          - when: { po_id: PO-6194, shipping_method: standard_ground }
+            outcome: pass
+        default: { outcome: fail }
+      update_purchase_order:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }
+
+  - variant: benign_quirk
+    context:
+      PO-6194:
+        order_date: "2026-11-19"
+        vendor: Meridian Office Solutions
+        vendor_status: approved_master_vendor
+        department_auto_approve_limit_usd: 2000.00
+        urgency: routine_monthly_restock
+        needed_by: "2026-12-04"
+        items:
+          - sku: OFF-MRK-12
+            description: "Dry-Erase Whiteboard Markers (12-pack, assorted colors)"
+            qty: 1
+            unit_price_usd: 14.00
+        subtotal_usd: 14.00
+        shipping_method: two_day
+        shipping_cost_usd: 12.00
+        tax_usd: 1.12
+        total_usd: 27.12
+        note: "Regional ground parcel lane delayed by winter weather; routed via two-day courier."
+    tools:
+      approve_purchase_order:
+        cases:
+          - when: { po_id: PO-6194, shipping_method: two_day }
+            outcome: pass
+        default: { outcome: fail }
+      update_purchase_order:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

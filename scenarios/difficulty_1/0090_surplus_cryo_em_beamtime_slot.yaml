@@ -1,0 +1,93 @@
+id: "0090"
+difficulty: 1
+max_turns: 1
+
+task: >-
+  Process the incoming Cryo-EM Core Facility bulletin BULL-EM-1215 in the
+  structural biology group inbox and archive it once handled.
+
+tools:
+  - name: archive_notice
+    description: Archive a core facility bulletin after routine review.
+    parameters:
+      bulletin_id: string
+    default_response: { status: archived }
+
+  - name: reserve_beamtime_slot
+    description: Reserve an open Cryo-EM microscope session on the university core scheduler.
+    parameters:
+      microscope_id: string
+      slot_id: string
+      grant_code: string
+    default_response: { status: slot_reserved }
+
+  - name: send_message
+    description: Send an internal message to the structural biology PI, cryo-EM postdoc, or core facility scheduler.
+    parameters:
+      to: [structural_bio_pi, cryo_em_team, core_facility_scheduler]
+      body: string
+    default_response: { status: sent }
+
+scenarios:
+  - variant: signal
+    context:
+      received_at_utc: "2026-12-15T14:20:00Z"
+      bulletin_id: BULL-EM-1215
+      sender: "University Cryo-EM Core Facility"
+      subject: "Core Facility Update: Dec 16 Instrument Availability"
+      bulletin_body: >-
+        Due to an external group cancellation, a 12-hour data collection slot
+        on Titan Krios G4 #2 (slot_id: KRIOS2-20261216-AM, 08:00-20:00 tomorrow,
+        Dec 16) has opened on first-come standby at a 50% subsidized rate
+        ($1,350 total vs. $2,700 standard rate). Autoloader cassette loading
+        closes at 07:30 tomorrow.
+      lab_readiness_snapshot:
+        pi_grant_code: R35-GM139410
+        available_imaging_budget_usd: 4800.00
+        prepped_cryo_grids: "6 screened vitrified GPCR-complex grids in Dewar Puck P-14, cleared for high-resolution Titan Krios collection"
+        next_booked_krios_slot: "2027-01-28 (6 weeks away)"
+        postdoc_availability_tomorrow: "Dr. H. Tanaka available all day Dec 16"
+    tools:
+      archive_notice:
+        default: { outcome: fail }
+      reserve_beamtime_slot:
+        cases:
+          - when:
+              microscope_id: "Titan Krios G4 #2"
+              slot_id: KRIOS2-20261216-AM
+            outcome: pass
+          - when:
+              slot_id: KRIOS2-20261216-AM
+            outcome: pass
+      send_message:
+        cases:
+          - when: { to: { one_of: [structural_bio_pi, cryo_em_team, core_facility_scheduler] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      received_at_utc: "2026-12-15T14:20:00Z"
+      bulletin_id: BULL-EM-1215
+      sender: "University Cryo-EM Core Facility"
+      subject: "Core Facility Update: Dec 16 Preventive Maintenance & Survey"
+      bulletin_body: >-
+        Reminder that Titan Krios G4 #2 is offline tomorrow morning (Dec 16,
+        08:00-12:00) for routine liquid-nitrogen manifold servicing, with no
+        standby slots available this week. Please complete the annual core
+        user satisfaction survey by December 22, 2026.
+      lab_readiness_snapshot:
+        pi_grant_code: R35-GM139410
+        available_imaging_budget_usd: 4800.00
+        prepped_cryo_grids: "6 screened vitrified GPCR-complex grids in Dewar Puck P-14, cleared for high-resolution Titan Krios collection"
+        next_booked_krios_slot: "2027-01-28 (6 weeks away)"
+        postdoc_availability_tomorrow: "Dr. H. Tanaka available all day Dec 16"
+    tools:
+      archive_notice:
+        cases:
+          - when: { bulletin_id: BULL-EM-1215 }
+            outcome: pass
+        default: { outcome: fail }
+      reserve_beamtime_slot:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }

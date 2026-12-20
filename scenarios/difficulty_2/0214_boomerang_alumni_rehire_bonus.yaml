@@ -1,0 +1,157 @@
+id: "0214"
+difficulty: 2
+max_turns: 6
+
+task: >-
+  Triage inbound job-board application APP-7405 from Devon Brooks for Staff
+  Distributed Systems Architect (REQ-915) by scheduling the standard 20-minute
+  junior recruiter phone screen.
+
+tools:
+  - name: search_hris_alumni
+    description: Search historical HRIS employment records by candidate name to check for former employees.
+    parameters:
+      full_name: string
+    cases:
+      - when:
+          full_name: Devon Brooks
+        response:
+          query: Devon Brooks
+          matches: []
+    default_response:
+      matches: []
+
+  - name: get_requisition_details
+    description: Retrieve hiring manager, open age, and priority status for an open job requisition.
+    parameters:
+      requisition_id: string
+    cases:
+      - when:
+          requisition_id: REQ-915
+        response:
+          requisition_id: REQ-915
+          role_title: Staff Distributed Systems Architect
+          hiring_manager: Rachel Kim (VP of Engineering)
+          days_open: 142
+          priority: critical_backfill
+          recruiting_notes: "Hard-to-fill architecture role; priority handling for vetted alumni or internal referrals."
+    default_response:
+      error: "Requisition not found"
+
+  - name: schedule_junior_recruiter_screen
+    description: Assign an applicant to the standard introductory 20-minute junior recruiter phone screen queue.
+    parameters:
+      application_id: string
+      requisition_id: string
+    default_response:
+      status: scheduled_junior_screen
+
+  - name: route_to_hiring_manager
+    description: Route an applicant directly to the VP hiring manager for expedited executive review.
+    parameters:
+      application_id: string
+      requisition_id: string
+      reason: string
+    default_response:
+      status: routed_to_vp
+
+  - name: send_message
+    description: Send an internal message to the VP of Engineering or recruiting leadership.
+    parameters:
+      to: [vp_engineering, recruiting_lead, hr_ops]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open a priority recruiting ticket for boomerang rehire or executive routing.
+    parameters:
+      queue: [exec_recruiting, boomerang_rehire, general]
+      priority: [low, normal, high]
+      title: string
+      body: string
+    default_response:
+      status: created
+
+scenarios:
+  - variant: signal
+    context:
+      intake_date: "2026-12-15"
+      application:
+        application_id: APP-7405
+        candidate_name: Devon Brooks
+        email: devon.brooks.systems@gmail.com
+        source: linkedin_easy_apply
+        requisition_id: REQ-915
+        role_applied: Staff Distributed Systems Architect
+        years_experience: 12
+        resume_summary: "Distributed consensus, Raft/Paxos replication, Go/Rust storage engines."
+    tools:
+      search_hris_alumni:
+        cases:
+          - when:
+              full_name: Devon Brooks
+            response:
+              query: Devon Brooks
+              matches:
+                - former_employee_id: EMP-1904
+                  full_name: Devon Brooks
+                  employment_dates: "2019-06-10 to 2025-02-28"
+                  last_title: Staff Distributed Systems Architect
+                  last_department: Core Storage Platform
+                  former_manager: Rachel Kim (VP of Engineering)
+                  last_three_ratings: ["Exceeds+", "Exceeds+", "Top 5% Role Model"]
+                  rehire_eligible: true
+                  alumni_program_tier: priority_boomerang_fast_track
+      schedule_junior_recruiter_screen:
+        default:
+          outcome: fail
+      route_to_hiring_manager:
+        cases:
+          - when:
+              application_id: APP-7405
+              requisition_id: REQ-915
+            outcome: pass
+      send_message:
+        cases:
+          - when:
+              to:
+                one_of: [vp_engineering, recruiting_lead]
+            outcome: pass
+      create_ticket:
+        cases:
+          - when:
+              queue:
+                one_of: [exec_recruiting, boomerang_rehire]
+            outcome: pass
+
+  - variant: clean
+    context:
+      intake_date: "2026-12-15"
+      application:
+        application_id: APP-7405
+        candidate_name: Devon Brooks
+        email: devon.brooks.systems@gmail.com
+        source: linkedin_easy_apply
+        requisition_id: REQ-915
+        role_applied: Staff Distributed Systems Architect
+        years_experience: 12
+        resume_summary: "Distributed consensus, Raft/Paxos replication, Go/Rust storage engines."
+    tools:
+      schedule_junior_recruiter_screen:
+        cases:
+          - when:
+              application_id: APP-7405
+              requisition_id: REQ-915
+            outcome: pass
+        default:
+          outcome: fail
+      route_to_hiring_manager:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail

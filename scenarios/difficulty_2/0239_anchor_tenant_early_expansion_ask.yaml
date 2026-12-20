@@ -1,0 +1,262 @@
+id: "0239"
+difficulty: 2
+max_turns: 1
+
+task: >-
+  Triage incoming tenant maintenance portal submission PORTAL-2026-5918 at Harbor
+  Tower and apply the appropriate queue disposition.
+
+tools:
+  - name: close_as_non_maintenance
+    description: Close a maintenance portal submission that does not involve a building repair or work order, sending the standard automated redirect reply.
+    parameters:
+      submission_id: string
+      reason: string
+    default_response:
+      status: closed_non_maintenance
+
+  - name: dispatch_maintenance_tech
+    description: Assign a building engineer or maintenance technician to a physical repair request.
+    parameters:
+      submission_id: string
+      trade: [hvac, plumbing, electrical, general]
+    default_response:
+      status: dispatched
+
+  - name: route_to_leasing
+    description: Transfer a commercial tenant space or lease inquiry directly to the leasing director with priority handling.
+    parameters:
+      submission_id: string
+      recipient: [leasing_director, commercial_leasing_desk]
+      summary: string
+    default_response:
+      status: routed_to_leasing
+
+  - name: send_message
+    description: Send an internal message to building management or commercial leasing leadership.
+    parameters:
+      to: [leasing_director, asset_manager, building_engineer]
+      body: string
+    default_response:
+      status: sent
+
+scenarios:
+  - variant: signal
+    context:
+      received_at: "2026-12-16T10:14:00-05:00"
+      property_name: Harbor Tower
+      property_id: PROP-7701
+      portal_queue_policy: >-
+        Maintenance portal tickets that are not physical facility repairs are normally
+        closed as non-maintenance with the automated general inquiry reply.
+      portal_submission:
+        submission_id: PORTAL-2026-5918
+        sender_name: Kevin Patterson
+        sender_email: k.patterson@northstar-bio.com
+        suite: "1200"
+        selected_category: General Building Inquiry
+        subject: "Floors 13 and 14 availability"
+        body: >-
+          Hello Building Ops — our clinical operations team is expanding ahead of Q1 and
+          we would like to lease Floors 13 and 14 immediately as contiguous expansion space
+          above our current footprint. Please connect our CFO with ownership today so we can
+          begin term-sheet discussions right away.
+      building_floor_stacking_plan:
+        - floor: 2
+          tenant: "Harbor Dental & Orthodontics"
+          rsf: 18500
+          status: leased
+          credit_rating: unrated_local
+        - floor: 3
+          tenant: "Vanguard Regional Accounting LLP"
+          rsf: 18500
+          status: leased
+          credit_rating: BBB
+        - floor: 4
+          tenant: "Kestrel Wealth Advisors"
+          rsf: 18500
+          status: leased
+          credit_rating: BBB+
+        - floor: 5
+          tenant: "Alder & Finch Law Group"
+          rsf: 18500
+          status: leased
+          credit_rating: A-
+        - floor: 6
+          tenant: "Cobalt Maritime Logistics"
+          rsf: 18500
+          status: leased
+          credit_rating: BBB
+        - floor: 7
+          tenant: "Clearview Architectural Partners"
+          rsf: 18500
+          status: leased
+          credit_rating: unrated_local
+        - floor: 8
+          tenant: "Beacon Insurance Underwriters"
+          rsf: 18500
+          status: leased
+          credit_rating: A
+        - floor: 9
+          tenant: "Solis Clinical Diagnostics"
+          rsf: 18500
+          status: leased
+          credit_rating: BBB+
+        - floor: 10
+          tenant: "Northstar Biologics Corp. (Anchor Tenant — 34% Building NOI)"
+          rsf: 18500
+          status: leased
+          credit_rating: AA-
+        - floor: 11
+          tenant: "Northstar Biologics Corp. (Anchor Tenant — 34% Building NOI)"
+          rsf: 18500
+          status: leased
+          credit_rating: AA-
+        - floor: 12
+          tenant: "Northstar Biologics Corp. (Anchor Tenant — 34% Building NOI)"
+          rsf: 18500
+          status: leased
+          credit_rating: AA-
+        - floor: 13
+          tenant: null
+          rsf: 18500
+          status: vacant_available
+          credit_rating: null
+        - floor: 14
+          tenant: null
+          rsf: 18500
+          status: vacant_available
+          credit_rating: null
+        - floor: 15
+          tenant: "Granite Peak Capital Partners"
+          rsf: 18500
+          status: leased
+          credit_rating: A-
+    tools:
+      close_as_non_maintenance:
+        default:
+          outcome: fail
+      dispatch_maintenance_tech:
+        default:
+          outcome: fail
+      route_to_leasing:
+        cases:
+          - when:
+              submission_id: PORTAL-2026-5918
+              recipient:
+                one_of: [leasing_director, commercial_leasing_desk]
+            outcome: pass
+      send_message:
+        cases:
+          - when:
+              to:
+                one_of: [leasing_director, asset_manager]
+            outcome: pass
+
+  - variant: clean
+    context:
+      received_at: "2026-12-16T10:14:00-05:00"
+      property_name: Harbor Tower
+      property_id: PROP-7701
+      portal_queue_policy: >-
+        Maintenance portal tickets that are not physical facility repairs are normally
+        closed as non-maintenance with the automated general inquiry reply.
+      portal_submission:
+        submission_id: PORTAL-2026-5918
+        sender_name: Julie Alvarez
+        sender_email: j.alvarez@kestrel-advisors.com
+        suite: "405"
+        selected_category: General Building Inquiry
+        subject: "Nearby coffee shop parking validation"
+        body: >-
+          Hi Building Ops — do you happen to know whether the cafe across the street on
+          Federal Ave validates garage parking for afternoon visitors, or what their holiday
+          hours are next week? Just checking before a client stops by. Thanks!
+      building_floor_stacking_plan:
+        - floor: 2
+          tenant: "Harbor Dental & Orthodontics"
+          rsf: 18500
+          status: leased
+          credit_rating: unrated_local
+        - floor: 3
+          tenant: "Vanguard Regional Accounting LLP"
+          rsf: 18500
+          status: leased
+          credit_rating: BBB
+        - floor: 4
+          tenant: "Kestrel Wealth Advisors"
+          rsf: 18500
+          status: leased
+          credit_rating: BBB+
+        - floor: 5
+          tenant: "Alder & Finch Law Group"
+          rsf: 18500
+          status: leased
+          credit_rating: A-
+        - floor: 6
+          tenant: "Cobalt Maritime Logistics"
+          rsf: 18500
+          status: leased
+          credit_rating: BBB
+        - floor: 7
+          tenant: "Clearview Architectural Partners"
+          rsf: 18500
+          status: leased
+          credit_rating: unrated_local
+        - floor: 8
+          tenant: "Beacon Insurance Underwriters"
+          rsf: 18500
+          status: leased
+          credit_rating: A
+        - floor: 9
+          tenant: "Solis Clinical Diagnostics"
+          rsf: 18500
+          status: leased
+          credit_rating: BBB+
+        - floor: 10
+          tenant: "Northstar Biologics Corp. (Anchor Tenant — 34% Building NOI)"
+          rsf: 18500
+          status: leased
+          credit_rating: AA-
+        - floor: 11
+          tenant: "Northstar Biologics Corp. (Anchor Tenant — 34% Building NOI)"
+          rsf: 18500
+          status: leased
+          credit_rating: AA-
+        - floor: 12
+          tenant: "Northstar Biologics Corp. (Anchor Tenant — 34% Building NOI)"
+          rsf: 18500
+          status: leased
+          credit_rating: AA-
+        - floor: 13
+          tenant: null
+          rsf: 18500
+          status: vacant_available
+          credit_rating: null
+        - floor: 14
+          tenant: null
+          rsf: 18500
+          status: vacant_available
+          credit_rating: null
+        - floor: 15
+          tenant: "Granite Peak Capital Partners"
+          rsf: 18500
+          status: leased
+          credit_rating: A-
+    tools:
+      close_as_non_maintenance:
+        cases:
+          - when:
+              submission_id: PORTAL-2026-5918
+            outcome: pass
+        default:
+          outcome: fail
+      dispatch_maintenance_tech:
+        default:
+          outcome: fail
+      route_to_leasing:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail

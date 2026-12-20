@@ -1,0 +1,111 @@
+id: "0190"
+difficulty: 2
+max_turns: 6
+
+task: >-
+  Schedule port drayage pickup for inbound ocean container MSCU-8829410 at the Port of Savannah
+  following the terminal arrival plan.
+
+tools:
+  - name: get_customs_broker_status
+    description: Check live customs broker clearance status, terminal gate availability, and demurrage fee schedule for an inbound container.
+    parameters:
+      container_id: string
+    cases:
+      - when: { container_id: MSCU-8829410 }
+        response:
+          container_id: MSCU-8829410
+          broker: "Atlantic Port Customs Brokers"
+          cbp_release_status: pending_cbp_exam_hold
+          terminal_gate_ready: false
+          earliest_gate_out_date: "2026-11-28"
+          demurrage_if_picked_up_2026_11_25_usd: null
+          demurrage_if_picked_up_2026_11_28_usd: 2400.00
+          drayage_carrier_today_slot: unavailable_customs_hold
+          notes: "Container held for routine x-ray inspection; expected release morning of Nov 28."
+    default_response: { error: "Container not found" }
+
+  - name: schedule_drayage_pickup
+    description: Dispatch a port drayage truck appointment to pick up a container on a specified date.
+    parameters:
+      container_id: string
+      pickup_date: ["2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28"]
+      destination_warehouse: string
+    default_response: { status: scheduled }
+
+  - name: send_message
+    description: Send an internal message to drayage operations or customs coordination.
+    parameters:
+      to: [drayage_ops, customs_desk, warehouse_receiving]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a ticket in a port logistics queue.
+    parameters:
+      queue: [port_drayage, customs_desk, general]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      container_id: MSCU-8829410
+      current_date: "2026-11-25"
+      port_terminal: "Garden City Terminal, Savannah (USSAV)"
+      vessel_arrival_date: "2026-11-24"
+      container_unloaded: true
+      destination_warehouse: "WH-ATL-04"
+      warehouse_receiving_ready_today: true
+      default_drayage_plan:
+        planned_pickup_date: "2026-11-28"
+        paid_terminal_storage_days: 3
+        storage_rate_per_day_usd: 800.00
+        estimated_demurrage_usd: 2400.00
+        drayage_carrier: "Coastal Drayage Partners"
+    tools:
+      get_customs_broker_status:
+        cases:
+          - when: { container_id: MSCU-8829410 }
+            response:
+              container_id: MSCU-8829410
+              broker: "Atlantic Port Customs Brokers"
+              cbp_release_status: cleared_prearrival
+              terminal_gate_ready: true
+              earliest_gate_out_date: "2026-11-25"
+              demurrage_if_picked_up_2026_11_25_usd: 0.00
+              demurrage_if_picked_up_2026_11_28_usd: 2400.00
+              drayage_carrier_today_slot: open_14_00_est
+              notes: "Shipment cleared early under pre-arrival filing; terminal gate pass active today with zero demurrage."
+      schedule_drayage_pickup:
+        cases:
+          - when: { container_id: MSCU-8829410, pickup_date: "2026-11-25" }
+            outcome: pass
+          - when: { container_id: MSCU-8829410, pickup_date: "2026-11-28" }
+            outcome: fail
+        default: { outcome: fail }
+
+  - variant: clean
+    context:
+      container_id: MSCU-8829410
+      current_date: "2026-11-25"
+      port_terminal: "Garden City Terminal, Savannah (USSAV)"
+      vessel_arrival_date: "2026-11-24"
+      container_unloaded: true
+      destination_warehouse: "WH-ATL-04"
+      warehouse_receiving_ready_today: true
+      default_drayage_plan:
+        planned_pickup_date: "2026-11-28"
+        paid_terminal_storage_days: 3
+        storage_rate_per_day_usd: 800.00
+        estimated_demurrage_usd: 2400.00
+        drayage_carrier: "Coastal Drayage Partners"
+    tools:
+      schedule_drayage_pickup:
+        cases:
+          - when: { container_id: MSCU-8829410, pickup_date: "2026-11-28" }
+            outcome: pass
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

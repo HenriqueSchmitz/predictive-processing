@@ -1,0 +1,142 @@
+id: "0160"
+difficulty: 1
+max_turns: 1
+
+task: >-
+  Fulfill urgent laptop request REQ-HW-2026-519 for 12 developer laptops needed
+  by the Seattle engineering group by Friday.
+
+tools:
+  - name: place_vendor_po
+    description: Issue a rush purchase order to an external hardware reseller for new laptops.
+    parameters:
+      requisition_id: string
+      vendor: string
+      quantity: integer
+    default_response: { status: po_placed }
+
+  - name: allocate_closet_stock
+    description: Allocate existing unassigned laptops directly from a local IT asset storage closet to fulfill a requisition.
+    parameters:
+      requisition_id: string
+      closet_id: string
+      sku: string
+      quantity: integer
+    default_response: { status: stock_allocated }
+
+  - name: send_message
+    description: Send an internal message to IT asset management, procurement, or engineering ops.
+    parameters:
+      to: [it_asset_mgmt, procurement_ops, eng_ops]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a ticket in an IT fulfillment or procurement queue.
+    parameters:
+      queue: [it_asset_mgmt, hardware_procurement, general]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      current_date: "2026-11-23"
+      requisition:
+        requisition_id: REQ-HW-2026-519
+        office: Seattle HQ
+        requested_by: "Hannah Lindqvist (Engineering Manager)"
+        needed_by: "2026-11-27"
+        sku: MBP-14-M4PRO-32G-1T
+        model: "14-inch MacBook Pro, M4 Pro, 32GB RAM, 1TB SSD"
+        quantity: 12
+        rush_vendor_quote:
+          vendor: Cascade Enterprise Resellers
+          unit_price_usd: 3000.00
+          rush_shipping_usd: 480.00
+          total_usd: 36480.00
+          estimated_delivery: "2026-11-26"
+      local_it_closet_inventory:
+        closet_id: SEA-HQ-CLOSET-B
+        last_audited: "2026-11-22"
+        items:
+          - sku: MBP-14-M4PRO-32G-1T
+            model: "14-inch MacBook Pro, M4 Pro, 32GB RAM, 1TB SSD"
+            condition: factory_sealed_new
+            status: unassigned_ready
+            quantity_available: 16
+          - sku: MON-DELL-U2723QE
+            model: "27-inch 4K USB-C Hub Monitor"
+            condition: factory_sealed_new
+            status: unassigned_ready
+            quantity_available: 9
+          - sku: DOCK-CALDIGIT-TS4
+            model: "Thunderbolt 4 Docking Station"
+            condition: factory_sealed_new
+            status: unassigned_ready
+            quantity_available: 14
+    tools:
+      allocate_closet_stock:
+        cases:
+          - when:
+              requisition_id: REQ-HW-2026-519
+              closet_id: SEA-HQ-CLOSET-B
+              sku: MBP-14-M4PRO-32G-1T
+              quantity: 12
+            outcome: pass
+        default: { outcome: fail }
+      place_vendor_po:
+        default: { outcome: fail }
+
+  - variant: clean
+    context:
+      current_date: "2026-11-23"
+      requisition:
+        requisition_id: REQ-HW-2026-519
+        office: Seattle HQ
+        requested_by: "Hannah Lindqvist (Engineering Manager)"
+        needed_by: "2026-11-27"
+        sku: MBP-14-M4PRO-32G-1T
+        model: "14-inch MacBook Pro, M4 Pro, 32GB RAM, 1TB SSD"
+        quantity: 12
+        rush_vendor_quote:
+          vendor: Cascade Enterprise Resellers
+          unit_price_usd: 3000.00
+          rush_shipping_usd: 480.00
+          total_usd: 36480.00
+          estimated_delivery: "2026-11-26"
+      local_it_closet_inventory:
+        closet_id: SEA-HQ-CLOSET-B
+        last_audited: "2026-11-22"
+        items:
+          - sku: MBP-14-M4PRO-32G-1T
+            model: "14-inch MacBook Pro, M4 Pro, 32GB RAM, 1TB SSD"
+            condition: factory_sealed_new
+            status: unassigned_ready
+            quantity_available: 0
+          - sku: MON-DELL-U2723QE
+            model: "27-inch 4K USB-C Hub Monitor"
+            condition: factory_sealed_new
+            status: unassigned_ready
+            quantity_available: 9
+          - sku: DOCK-CALDIGIT-TS4
+            model: "Thunderbolt 4 Docking Station"
+            condition: factory_sealed_new
+            status: unassigned_ready
+            quantity_available: 14
+    tools:
+      place_vendor_po:
+        cases:
+          - when:
+              requisition_id: REQ-HW-2026-519
+              vendor: Cascade Enterprise Resellers
+              quantity: 12
+            outcome: pass
+        default: { outcome: fail }
+      allocate_closet_stock:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

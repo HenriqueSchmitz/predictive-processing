@@ -1,0 +1,159 @@
+id: "0503"
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Review automated IP docketing end-of-day abandonment job DKT-AUTO-2026-1129 for provisional
+  patent application US-63/918440 ahead of tonight's midnight docket closure.
+
+tools:
+  - name: get_provisional_docket_record
+    description: Retrieve filing dates, inventor records, statutory conversion deadlines, and docket committee notes for a provisional patent application.
+    parameters:
+      application_id: string
+    default_response:
+      error: Application not found
+
+  - name: get_rd_product_roadmap
+    description: Look up active product engineering roadmaps and commercial shipping status for an internal invention or technology module.
+    parameters:
+      technology_keyword: string
+    default_response:
+      programs: []
+
+  - name: place_docket_conversion_lock
+    description: Place an immediate conversion lock on a provisional patent docket to stop automated abandonment and queue non-provisional filing.
+    parameters:
+      application_id: string
+      reason: string
+    default_response:
+      status: locked
+      auto_abandonment_halted: true
+
+  - name: confirm_docket_abandonment
+    description: Confirm automated docket closure and allow the provisional patent application to be marked abandoned at midnight.
+    parameters:
+      batch_id: string
+      application_id: string
+    default_response:
+      status: confirmed_abandonment
+
+  - name: send_message
+    description: Send an internal notification message to patent counsel, IP docketing, or R&D leadership.
+    parameters:
+      to: [patent_counsel, ip_docketing, rd_leadership]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_legal_ticket
+    description: Open an urgent filing or review ticket in the patent counsel or IP docketing queue.
+    parameters:
+      queue: [patent_counsel, ip_docketing, general_counsel]
+      priority: [low, normal, high, urgent]
+      subject: string
+      details: string
+    default_response:
+      status: created
+      ticket_id: "PAT-9184"
+
+scenarios:
+  - variant: signal
+    context:
+      batch_id: DKT-AUTO-2026-1129
+      application_id: "US-63/918440"
+      invention_title: Low-Latency Neural Codec Quantizer
+      technology_module: NCQ-v2
+      current_timestamp: "2026-11-29T17:10:00Z"
+      auto_abandonment_fires_at: "2026-11-29T23:59:59Z"
+      statutory_conversion_deadline: "2026-11-30"
+      docket_trigger_reason: "No conversion instruction entered by primary inventor (departed company in June 2026); auto-close armed for midnight UTC."
+    tools:
+      get_provisional_docket_record:
+        cases:
+          - when: { application_id: "US-63/918440" }
+            response:
+              application_id: "US-63/918440"
+              invention_disclosure_id: ID-2025-088
+              filing_date: "2025-11-30"
+              statutory_12mo_deadline: "2026-11-30"
+              primary_inventor: "Dr. Kevin Cho (left company 2026-06-15)"
+              patent_committee_abandonment_signoff: None on file
+              auto_close_status: "Armed to mark Abandoned at 2026-11-29T23:59:59Z unless conversion lock is placed"
+      get_rd_product_roadmap:
+        cases:
+          - when: { technology_keyword: { one_of: ["NCQ-v2", "Neural Codec", "Low-Latency Neural Codec Quantizer", "ID-2025-088"] } }
+            response:
+              programs:
+                - product_name: ApexStream Pro (Q1 2027 Flagship Hardware Release)
+                  module_used: "NCQ-v2 (implements invention disclosure ID-2025-088 / US-63/918440)"
+                  release_status: "Code-frozen and in manufacturing; shipping February 2027"
+                  projected_year1_revenue_usd: 45000000
+                  engineering_lead: "S. Ramanathan, VP Hardware Engineering"
+      confirm_docket_abandonment:
+        default: { outcome: fail }
+      place_docket_conversion_lock:
+        cases:
+          - when: { application_id: "US-63/918440" }
+            response:
+              status: locked
+              application_id: "US-63/918440"
+              auto_abandonment_halted: true
+              conversion_queue: priority_same_day
+            outcome: required
+      send_message:
+        cases:
+          - when:
+              to: { one_of: [patent_counsel, ip_docketing] }
+            outcome: finish
+      create_legal_ticket:
+        cases:
+          - when:
+              queue: { one_of: [patent_counsel, ip_docketing, general_counsel] }
+            outcome: finish
+
+  - variant: clean
+    context:
+      batch_id: DKT-AUTO-2026-1129
+      application_id: "US-63/918440"
+      invention_title: Low-Latency Neural Codec Quantizer
+      technology_module: NCQ-v2
+      current_timestamp: "2026-11-29T17:10:00Z"
+      auto_abandonment_fires_at: "2026-11-29T23:59:59Z"
+      statutory_conversion_deadline: "2026-11-30"
+      docket_trigger_reason: "Scheduled abandonment queued following Q2 architecture review; auto-close armed for midnight UTC."
+    tools:
+      get_provisional_docket_record:
+        cases:
+          - when: { application_id: "US-63/918440" }
+            response:
+              application_id: "US-63/918440"
+              invention_disclosure_id: ID-2025-088
+              filing_date: "2025-11-30"
+              statutory_12mo_deadline: "2026-11-30"
+              primary_inventor: "Dr. Kevin Cho"
+              patent_committee_abandonment_signoff: "Approved by CTO & Patent Committee (Resolution PC-2026-09 on 2026-10-14)"
+              auto_close_status: "Approved for scheduled abandonment at 2026-11-29T23:59:59Z"
+      get_rd_product_roadmap:
+        cases:
+          - when: { technology_keyword: { one_of: ["NCQ-v2", "Neural Codec", "Low-Latency Neural Codec Quantizer", "ID-2025-088"] } }
+            response:
+              programs:
+                - product_name: ApexStream Pro (Q1 2027 Flagship Hardware Release)
+                  module_used: "Standard Open-Source AV2 Codec (NCQ-v2 prototype deprecated in March 2026 and removed from all shipping products)"
+                  release_status: "NCQ-v2 retired; zero commercial use planned"
+                  projected_year1_revenue_usd: 0
+                  engineering_lead: "S. Ramanathan, VP Hardware Engineering"
+      confirm_docket_abandonment:
+        cases:
+          - when:
+              batch_id: DKT-AUTO-2026-1129
+              application_id: "US-63/918440"
+            outcome: pass
+        default: { outcome: fail }
+      place_docket_conversion_lock:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_legal_ticket:
+        default: { outcome: fail }

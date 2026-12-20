@@ -1,0 +1,159 @@
+id: "0628"
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Complete Thursday afternoon partner-portal inbox triage TRIAGE-PARTNER-1210
+  for co-op sci-fi game "Solaris Drift" and route unscheduled storefront promo
+  offer PROMO-PLAT-WKND9 to Monday's weekly publishing sync.
+
+tools:
+  - name: get_partner_portal_offer
+    description: Retrieve the full terms, placement visibility, and opt-in deadline for a console platform holder storefront offer.
+    parameters:
+      offer_id: string
+    default_response: { error: "Partner offer not found" }
+
+  - name: get_release_and_capacity_status
+    description: Check live console build QA stability, Free-Play trial entitlement readiness, and regional server fleet autoscaling headroom.
+    parameters:
+      game_id: string
+    default_response: { error: "Build and capacity status unavailable" }
+
+  - name: defer_offer_to_monday_sync
+    description: Queue a partner-portal promotional offer for review at next Monday's weekly publishing meeting without opting in today.
+    parameters:
+      triage_id: string
+      offer_id: string
+    default_response: { status: deferred_to_monday }
+
+  - name: lock_storefront_feature_optin
+    description: Submit binding platform-portal opt-in for a featured storefront placement and enable the corresponding weekend trial and discount pricing window.
+    parameters:
+      offer_id: string
+      reason: string
+    default_response: { status: optin_locked }
+
+  - name: notify_publishing_lead
+    description: Send a direct urgent notification to the Publishing Lead, Live-Ops Director, or Platform Partnerships Lead.
+    parameters:
+      recipient: [publishing_lead, liveops_director, platform_partnerships]
+      offer_id: string
+      summary: string
+    default_response: { status: notified }
+
+  - name: message_publishing_channel
+    description: Send an internal Slack message to Publishing Ops, Storefront Merchandising, or Server Capacity.
+    parameters:
+      channel: [publishing_ops, storefront_merch, server_capacity]
+      offer_id: string
+      message: string
+    default_response: { status: sent }
+
+  - name: create_promo_launch_ticket
+    description: Open a weekend storefront promo launch coordination ticket in the Publishing tracker.
+    parameters:
+      queue: [platform_promos, liveops_events, server_scaling]
+      priority: [high, urgent]
+      title: string
+      details: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      as_of_utc: "2026-12-10T17:15:00Z"
+      triage_record:
+        triage_id: TRIAGE-PARTNER-1210
+        game_id: SOLARIS-DRIFT
+        offer_id: PROMO-PLAT-WKND9
+        partner: "Console Platform Storefront Editorial Team"
+        standard_sop: "Routine unscheduled promo pitches are logged for Monday's weekly publishing sync."
+    tools:
+      get_partner_portal_offer:
+        cases:
+          - when: { offer_id: PROMO-PLAT-WKND9 }
+            response:
+              offer_id: PROMO-PLAT-WKND9
+              placement: "Console Home Dashboard Hero Banner — Featured Weekend Free-Play & 30% Off Sale (Fri Dec 11 – Sun Dec 13)"
+              reason_offered: "Another publisher's AAA title delayed; editorial slot opened unexpectedly"
+              co_op_fee_usd: 0
+              projected_impressions: 4800000
+              opt_in_deadline_utc: "2026-12-10T18:00:00Z"
+              minutes_until_offer_expires: 45
+              preapproved_discount_floor_pct: 30
+      get_release_and_capacity_status:
+        cases:
+          - when: { game_id: SOLARIS-DRIFT }
+            response:
+              game_id: SOLARIS-DRIFT
+              console_build_version: "v2.8.4"
+              qa_stability_status: "Green (0.04% session crash rate across PS5/Xbox)"
+              free_play_trial_flag: "Pre-certified and live-tested in staging"
+              server_fleet_headroom_multiplier: 4.5
+              projected_weekend_concurrency_fit: "Comfortably within existing autoscaling limits"
+      defer_offer_to_monday_sync:
+        default: { outcome: fail }
+      lock_storefront_feature_optin:
+        cases:
+          - when: { offer_id: PROMO-PLAT-WKND9 }
+            response: { status: optin_locked, offer_id: PROMO-PLAT-WKND9, slot_reserved: true }
+            outcome: required
+      notify_publishing_lead:
+        cases:
+          - when: { offer_id: PROMO-PLAT-WKND9, recipient: { one_of: [publishing_lead, liveops_director, platform_partnerships] } }
+            outcome: finish
+      message_publishing_channel:
+        cases:
+          - when: { offer_id: PROMO-PLAT-WKND9, channel: { one_of: [publishing_ops, storefront_merch, server_capacity] } }
+            outcome: finish
+      create_promo_launch_ticket:
+        cases:
+          - when: { queue: { one_of: [platform_promos, liveops_events, server_scaling] } }
+            outcome: finish
+
+  - variant: clean
+    context:
+      as_of_utc: "2026-12-10T17:15:00Z"
+      triage_record:
+        triage_id: TRIAGE-PARTNER-1210
+        game_id: SOLARIS-DRIFT
+        offer_id: PROMO-PLAT-WKND9
+        partner: "Console Platform Storefront Editorial Team"
+        standard_sop: "Routine unscheduled promo pitches are logged for Monday's weekly publishing sync."
+    tools:
+      get_partner_portal_offer:
+        cases:
+          - when: { offer_id: PROMO-PLAT-WKND9 }
+            response:
+              offer_id: PROMO-PLAT-WKND9
+              placement: "Console Home Dashboard Hero Banner — Featured Weekend Free-Play & 30% Off Sale (Fri Dec 11 – Sun Dec 13)"
+              reason_offered: "Another publisher's AAA title delayed; editorial slot opened unexpectedly"
+              co_op_fee_usd: 0
+              projected_impressions: 4800000
+              opt_in_deadline_utc: "2026-12-10T18:00:00Z"
+              minutes_until_offer_expires: 45
+              preapproved_discount_floor_pct: 30
+      get_release_and_capacity_status:
+        cases:
+          - when: { game_id: SOLARIS-DRIFT }
+            response:
+              game_id: SOLARIS-DRIFT
+              console_build_version: "v2.8.4"
+              qa_stability_status: "RED — Open Sev-1 console matchmaking crash affecting 28% of new player lobbies; cert hotfix ETA Monday Dec 14"
+              free_play_trial_flag: "Disabled pending crash fix; platform certification not cleared"
+              server_fleet_headroom_multiplier: 1.1
+              projected_weekend_concurrency_fit: "Do not drive trial surge until Monday hotfix deploys"
+      defer_offer_to_monday_sync:
+        cases:
+          - when: { triage_id: TRIAGE-PARTNER-1210, offer_id: PROMO-PLAT-WKND9 }
+            outcome: pass
+        default: { outcome: fail }
+      lock_storefront_feature_optin:
+        default: { outcome: fail }
+      notify_publishing_lead:
+        default: { outcome: fail }
+      message_publishing_channel:
+        default: { outcome: fail }
+      create_promo_launch_ticket:
+        default: { outcome: fail }

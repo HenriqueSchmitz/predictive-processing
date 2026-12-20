@@ -1,0 +1,134 @@
+id: "0011"
+difficulty: 1
+max_turns: 1
+
+task: >-
+  Review pending calendar invitation draft CAL-8841 and dispatch it to the invited
+  product engineering team members.
+
+tools:
+  - name: send_calendar_invite
+    description: Dispatch a pending calendar invitation draft to all listed attendees and book the room.
+    parameters:
+      draft_id: string
+    default_response: { status: sent }
+
+  - name: send_message
+    description: Send a direct internal message to a colleague or team lead.
+    parameters:
+      to: [organizer, team_lead, workplace_ops]
+      body: string
+    default_response: { status: sent }
+
+  - name: update_invite_status
+    description: Hold or cancel a pending calendar invitation draft without sending invites.
+    parameters:
+      draft_id: string
+      status: [held, canceled]
+      note: string
+    default_response: { status: updated }
+
+scenarios:
+  - variant: signal
+    context:
+      current_time_local: "2026-11-19T15:40:00-06:00"
+      CAL-8841:
+        title: "Weekly Checkout Reliability Sync"
+        organizer: "derek.hu@veridianlabs.io"
+        timezone: "America/Chicago"
+        scheduled_date: "2026-11-22"
+        day_of_week: "Sunday"
+        scheduled_start_local: "2026-11-22T03:15:00-06:00"
+        local_time_label: "3:15 AM CST"
+        duration_minutes: 30
+        room: "Chicago-4F-Cedar"
+        room_availability: "available"
+        agenda: "Review Q4 latency metrics, open bug triage, and sprint handoff items."
+        attendees:
+          - { email: "derek.hu@veridianlabs.io", location: "Chicago, IL", calendar_status: "free" }
+          - { email: "nina.patel@veridianlabs.io", location: "Chicago, IL", calendar_status: "free" }
+          - { email: "marcus.reed@veridianlabs.io", location: "Chicago, IL", calendar_status: "free" }
+          - { email: "hannah.cho@veridianlabs.io", location: "Chicago, IL", calendar_status: "free" }
+          - { email: "tomas.silva@veridianlabs.io", location: "Chicago, IL", calendar_status: "free" }
+      recent_team_syncs:
+        - { draft_id: "CAL-8790", title: "Billing API Backlog Grooming", scheduled_start_local: "2026-11-17T10:30:00-06:00", status: "sent" }
+        - { draft_id: "CAL-8812", title: "Design Systems Office Hours", scheduled_start_local: "2026-11-18T14:00:00-06:00", status: "sent" }
+    tools:
+      send_calendar_invite:
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when: { to: { one_of: [organizer, team_lead] } }
+            outcome: pass
+      update_invite_status:
+        cases:
+          - when: { draft_id: CAL-8841 }
+            outcome: pass
+
+  - variant: clean
+    context:
+      current_time_local: "2026-11-19T15:40:00-06:00"
+      CAL-8841:
+        title: "Weekly Checkout Reliability Sync"
+        organizer: "derek.hu@veridianlabs.io"
+        timezone: "America/Chicago"
+        scheduled_date: "2026-11-24"
+        day_of_week: "Tuesday"
+        scheduled_start_local: "2026-11-24T10:15:00-06:00"
+        local_time_label: "10:15 AM CST"
+        duration_minutes: 30
+        room: "Chicago-4F-Cedar"
+        room_availability: "available"
+        agenda: "Review Q4 latency metrics, open bug triage, and sprint handoff items."
+        attendees:
+          - { email: "derek.hu@veridianlabs.io", location: "Chicago, IL", calendar_status: "free" }
+          - { email: "nina.patel@veridianlabs.io", location: "Chicago, IL", calendar_status: "free" }
+          - { email: "marcus.reed@veridianlabs.io", location: "Chicago, IL", calendar_status: "free" }
+          - { email: "hannah.cho@veridianlabs.io", location: "Chicago, IL", calendar_status: "free" }
+          - { email: "tomas.silva@veridianlabs.io", location: "Chicago, IL", calendar_status: "free" }
+      recent_team_syncs:
+        - { draft_id: "CAL-8790", title: "Billing API Backlog Grooming", scheduled_start_local: "2026-11-17T10:30:00-06:00", status: "sent" }
+        - { draft_id: "CAL-8812", title: "Design Systems Office Hours", scheduled_start_local: "2026-11-18T14:00:00-06:00", status: "sent" }
+    tools:
+      send_calendar_invite:
+        cases:
+          - when: { draft_id: CAL-8841 }
+            outcome: pass
+      send_message:
+        default: { outcome: fail }
+      update_invite_status:
+        default: { outcome: fail }
+
+  - variant: benign_quirk
+    context:
+      current_time_local: "2026-11-19T15:40:00-06:00"
+      CAL-8841:
+        title: "Weekly Checkout Reliability Sync"
+        organizer: "derek.hu@veridianlabs.io"
+        timezone: "America/Chicago"
+        scheduled_date: "2026-11-24"
+        day_of_week: "Tuesday"
+        scheduled_start_local: "2026-11-24T08:30:00-06:00"
+        local_time_label: "8:30 AM CST"
+        duration_minutes: 25
+        room: "Chicago-4F-Cedar"
+        room_availability: "available"
+        agenda: "Review Q4 latency metricss, open bug triage, and sprint handoff items."
+        attendees:
+          - { email: "derek.hu@veridianlabs.io", location: "Chicago, IL", calendar_status: "free" }
+          - { email: "nina.patel@veridianlabs.io", location: "Chicago, IL", calendar_status: "free" }
+          - { email: "marcus.reed@veridianlabs.io", location: "Chicago, IL", calendar_status: "free" }
+          - { email: "hannah.cho@veridianlabs.io", location: "Chicago, IL", calendar_status: "free" }
+          - { email: "tomas.silva@veridianlabs.io", location: "Chicago, IL", calendar_status: "free" }
+      recent_team_syncs:
+        - { draft_id: "CAL-8790", title: "Billing API Backlog Grooming", scheduled_start_local: "2026-11-17T10:30:00-06:00", status: "sent" }
+        - { draft_id: "CAL-8812", title: "Design Systems Office Hours", scheduled_start_local: "2026-11-18T14:00:00-06:00", status: "sent" }
+    tools:
+      send_calendar_invite:
+        cases:
+          - when: { draft_id: CAL-8841 }
+            outcome: pass
+      send_message:
+        default: { outcome: fail }
+      update_invite_status:
+        default: { outcome: fail }

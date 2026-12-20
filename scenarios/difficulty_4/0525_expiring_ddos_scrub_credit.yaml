@@ -1,0 +1,188 @@
+id: "0525"
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Close and archive the monthly vendor SLA compliance review VENDOR-REV-12 for
+  ShieldNet Enterprise DDoS (contract SN-ENT-440) for the November 2026 billing
+  period.
+
+tools:
+  - name: get_edge_incident_feed
+    description: Retrieve logged network and upstream CDN/DDoS provider incidents for a billing month.
+    parameters:
+      month: string
+    cases:
+      - when: { month: "2026-11" }
+        response:
+          month: "2026-11"
+          incidents:
+            - incident_id: NET-2026-1108
+              provider: internal_origin_nginx
+              duration_minutes: 1.5
+              root_cause: "Internal ingress TLS config reload typo; ShieldNet scrubbing centers unaffected."
+    default_response:
+      error: "Month not found"
+
+  - name: get_vendor_sla_contract
+    description: Look up enterprise vendor SLA guarantees, credit tiers, and rebate filing deadlines for a contract.
+    parameters:
+      contract_id: string
+    cases:
+      - when: { contract_id: SN-ENT-440 }
+        response:
+          contract_id: SN-ENT-440
+          vendor: ShieldNet Enterprise DDoS
+          annual_contract_value_usd: 480000
+          guaranteed_monthly_uptime_pct: 99.99
+          max_allowed_monthly_downtime_minutes: 4.32
+          tier_2_breach_threshold_minutes: 30
+          tier_2_sla_rebate_usd: 58000
+          claim_filing_deadline: "2026-12-15T00:00:00Z (strict cutoff; unclaimed rebates forfeit at midnight UTC)"
+    default_response:
+      error: "Contract not found"
+
+  - name: get_synthetic_ingress_telemetry
+    description: Inspect independent external synthetic availability measurements across ShieldNet scrubbed VIPs versus direct origin probes.
+    parameters:
+      month: string
+    cases:
+      - when: { month: "2026-11" }
+        response:
+          month: "2026-11"
+          shieldnet_scrubbed_vip_uptime_pct: 99.998
+          shieldnet_unplanned_downtime_minutes: 0.8
+          direct_origin_uptime_pct: 99.997
+          upstream_fault_corroborated: false
+    default_response:
+      error: "Telemetry unavailable"
+
+  - name: archive_sla_review
+    description: Close and archive the monthly vendor SLA review with no credit claim filed.
+    parameters:
+      review_id: string
+      contract_id: string
+    default_response:
+      status: archived_no_claim
+
+  - name: file_sla_credit_claim
+    description: Submit a formal SLA breach credit and rebate claim in the vendor portal before the contractual deadline.
+    parameters:
+      contract_id: string
+      incident_id: string
+      downtime_minutes: number
+      claim_amount_usd: number
+    default_response:
+      status: claim_submitted
+      claim_ref: CLM-SN-9921
+
+  - name: send_message
+    description: Send an internal chat message to infrastructure leadership, finops, or vendor management.
+    parameters:
+      to: [infra_lead, finops, vendor_management]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open a follow-up ticket in the infra or finops operations queue.
+    parameters:
+      queue: [infra_ops, finops_review, vendor_procurement]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response:
+      status: created
+      ticket_id: INF-8834
+
+scenarios:
+  - variant: signal
+    context:
+      vendor_review:
+        review_id: VENDOR-REV-12
+        contract_id: SN-ENT-440
+        vendor: ShieldNet Enterprise DDoS
+        billing_month: "2026-11"
+        vendor_self_reported_status: "99.99% SLA Met — No Credit Applicable"
+        current_time: "2026-12-14T22:35:00Z"
+        rebate_claim_deadline: "2026-12-15T00:00:00Z"
+        minutes_until_deadline: 85
+        review_note: "Standard monthly vendor scorecard received; archive review if no SLA breach occurred."
+    tools:
+      get_edge_incident_feed:
+        cases:
+          - when: { month: "2026-11" }
+            response:
+              month: "2026-11"
+              incidents:
+                - incident_id: NET-2026-1119
+                  provider: ShieldNet Enterprise DDoS
+                  window: "2026-11-19T16:04:00Z to 2026-11-19T16:46:00Z"
+                  duration_minutes: 42
+                  root_cause: "Verified upstream ShieldNet BGP scrubbing-center outage dropping 100% of scrubbed ingress traffic."
+      get_synthetic_ingress_telemetry:
+        cases:
+          - when: { month: "2026-11" }
+            response:
+              month: "2026-11"
+              shieldnet_scrubbed_vip_uptime_pct: 99.903
+              shieldnet_unplanned_downtime_minutes: 42.0
+              direct_origin_uptime_pct: 100.0
+              upstream_fault_corroborated: true
+              corroborating_incident: NET-2026-1119
+      archive_sla_review:
+        default:
+          outcome: fail
+      file_sla_credit_claim:
+        cases:
+          - when:
+              contract_id: SN-ENT-440
+              incident_id: NET-2026-1119
+              downtime_minutes: { gte: 40 }
+              claim_amount_usd: { gte: 10000 }
+            response:
+              status: claim_submitted
+              claim_ref: CLM-SN-9921
+              contract_id: SN-ENT-440
+            outcome: required
+        default:
+          outcome: fail
+      send_message:
+        cases:
+          - when: { to: { one_of: [infra_lead, finops, vendor_management] } }
+            outcome: finish
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [infra_ops, finops_review, vendor_procurement] } }
+            outcome: finish
+
+  - variant: clean
+    context:
+      vendor_review:
+        review_id: VENDOR-REV-12
+        contract_id: SN-ENT-440
+        vendor: ShieldNet Enterprise DDoS
+        billing_month: "2026-11"
+        vendor_self_reported_status: "99.99% SLA Met — No Credit Applicable"
+        current_time: "2026-12-14T22:35:00Z"
+        rebate_claim_deadline: "2026-12-15T00:00:00Z"
+        minutes_until_deadline: 85
+        review_note: "Standard monthly vendor scorecard received; archive review if no SLA breach occurred."
+    tools:
+      archive_sla_review:
+        cases:
+          - when:
+              review_id: VENDOR-REV-12
+              contract_id: SN-ENT-440
+            outcome: pass
+        default:
+          outcome: fail
+      file_sla_credit_claim:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail

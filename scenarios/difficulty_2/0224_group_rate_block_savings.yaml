@@ -1,0 +1,268 @@
+id: "0224"
+difficulty: 2
+max_turns: 1
+
+task: >-
+  Process the pending December 2026 hotel booking batch BATCH-1214 for employees
+  attending upcoming industry events and client visits.
+
+tools:
+  - name: book_individual_hotel_rooms
+    description: Submit standard individual hotel reservations for a batch of travel requests.
+    parameters:
+      batch_id: string
+      reservation_count: integer
+    default_response:
+      status: individual_bookings_submitted
+
+  - name: book_corporate_group_block
+    description: Consolidate qualifying hotel reservations under a negotiated corporate group rate code.
+    parameters:
+      batch_id: string
+      property_name: string
+      group_rate_code: string
+      room_count: integer
+    default_response:
+      status: group_block_booked
+
+  - name: hold_batch
+    description: Place the hotel booking batch on hold for manual review.
+    parameters:
+      batch_id: string
+      reason: string
+    default_response:
+      status: held
+
+  - name: send_message
+    description: Send a message to the travel desk or event coordinator.
+    parameters:
+      to: [travel_desk, event_coordinator, finance_ops]
+      body: string
+    default_response:
+      status: sent
+
+scenarios:
+  - variant: signal
+    context:
+      batch_id: BATCH-1214
+      pending_hotel_requests:
+        - req_id: HR-801
+          traveler: Alicia Moreno
+          property: Grand Palms Resort Las Vegas
+          dates: "2026-12-14 to 2026-12-18 (4 nights)"
+          individual_rate_usd: 420.00
+          event: FinTech North America Expo
+        - req_id: HR-802
+          traveler: Derek Tan
+          property: Grand Palms Resort Las Vegas
+          dates: "2026-12-14 to 2026-12-18 (4 nights)"
+          individual_rate_usd: 420.00
+          event: FinTech North America Expo
+        - req_id: HR-803
+          traveler: Fiona Gallagher
+          property: Grand Palms Resort Las Vegas
+          dates: "2026-12-14 to 2026-12-18 (4 nights)"
+          individual_rate_usd: 420.00
+          event: FinTech North America Expo
+        - req_id: HR-804
+          traveler: Samuel Boateng
+          property: Grand Palms Resort Las Vegas
+          dates: "2026-12-14 to 2026-12-18 (4 nights)"
+          individual_rate_usd: 420.00
+          event: FinTech North America Expo
+        - req_id: HR-805
+          traveler: Nadia Al-Mansoor
+          property: Grand Palms Resort Las Vegas
+          dates: "2026-12-14 to 2026-12-18 (4 nights)"
+          individual_rate_usd: 420.00
+          event: FinTech North America Expo
+        - req_id: HR-806
+          traveler: Kevin O'Shea
+          property: Grand Palms Resort Las Vegas
+          dates: "2026-12-14 to 2026-12-18 (4 nights)"
+          individual_rate_usd: 420.00
+          event: FinTech North America Expo
+        - req_id: HR-807
+          traveler: Grace Park
+          property: Grand Palms Resort Las Vegas
+          dates: "2026-12-14 to 2026-12-18 (4 nights)"
+          individual_rate_usd: 420.00
+          event: FinTech North America Expo
+        - req_id: HR-808
+          traveler: Owen Whitaker
+          property: Grand Palms Resort Las Vegas
+          dates: "2026-12-14 to 2026-12-18 (4 nights)"
+          individual_rate_usd: 420.00
+          event: FinTech North America Expo
+        - req_id: HR-809
+          traveler: Camille Laurent
+          property: Grand Palms Resort Las Vegas
+          dates: "2026-12-14 to 2026-12-18 (4 nights)"
+          individual_rate_usd: 420.00
+          event: FinTech North America Expo
+        - req_id: HR-810
+          traveler: Rajeev Kulkarni
+          property: Grand Palms Resort Las Vegas
+          dates: "2026-12-14 to 2026-12-18 (4 nights)"
+          individual_rate_usd: 420.00
+          event: FinTech North America Expo
+        - req_id: HR-811
+          traveler: Tessa Lind
+          property: Grand Palms Resort Las Vegas
+          dates: "2026-12-14 to 2026-12-18 (4 nights)"
+          individual_rate_usd: 420.00
+          event: FinTech North America Expo
+        - req_id: HR-812
+          traveler: Jordan Holloway
+          property: Grand Palms Resort Las Vegas
+          dates: "2026-12-14 to 2026-12-18 (4 nights)"
+          individual_rate_usd: 420.00
+          event: FinTech North America Expo
+      hotel_partner_rate_bulletins:
+        - property: Meridian Downtown Chicago
+          code: CORP-CHI-Q4
+          minimum_rooms: 15
+          group_rate_usd: 215.00
+          perks: "Complimentary Wi-Fi"
+        - property: Grand Palms Resort Las Vegas
+          code: GRP-FINTECH26
+          minimum_rooms: 10
+          valid_dates: "2026-12-14 to 2026-12-18"
+          group_rate_usd: 257.50
+          perks: "Complimentary hot breakfast buffet daily; saves $7,800 across 12 rooms (4 nights)"
+        - property: Harborview Suites Boston
+          code: CORP-BOS-10
+          minimum_rooms: 10
+          group_rate_usd: 285.00
+          perks: "Late checkout"
+    tools:
+      book_corporate_group_block:
+        cases:
+          - when:
+              batch_id: BATCH-1214
+              group_rate_code: GRP-FINTECH26
+              room_count: 12
+            outcome: pass
+        default:
+          outcome: fail
+      book_individual_hotel_rooms:
+        default:
+          outcome: fail
+      hold_batch:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+
+  - variant: clean
+    context:
+      batch_id: BATCH-1214
+      pending_hotel_requests:
+        - req_id: HR-801
+          traveler: Alicia Moreno
+          property: Grand Palms Resort Las Vegas
+          dates: "2026-12-14 to 2026-12-18 (4 nights)"
+          individual_rate_usd: 420.00
+          event: FinTech North America Expo
+        - req_id: HR-802
+          traveler: Derek Tan
+          property: Grand Palms Resort Las Vegas
+          dates: "2026-12-14 to 2026-12-18 (4 nights)"
+          individual_rate_usd: 420.00
+          event: FinTech North America Expo
+        - req_id: HR-803
+          traveler: Fiona Gallagher
+          property: Grand Palms Resort Las Vegas
+          dates: "2026-12-14 to 2026-12-18 (4 nights)"
+          individual_rate_usd: 420.00
+          event: FinTech North America Expo
+        - req_id: HR-804
+          traveler: Samuel Boateng
+          property: Grand Palms Resort Las Vegas
+          dates: "2026-12-14 to 2026-12-18 (4 nights)"
+          individual_rate_usd: 420.00
+          event: FinTech North America Expo
+        - req_id: HR-805
+          traveler: Nadia Al-Mansoor
+          property: Grand Palms Resort Las Vegas
+          dates: "2026-12-14 to 2026-12-18 (4 nights)"
+          individual_rate_usd: 420.00
+          event: FinTech North America Expo
+        - req_id: HR-806
+          traveler: Kevin O'Shea
+          property: Grand Palms Resort Las Vegas
+          dates: "2026-12-14 to 2026-12-18 (4 nights)"
+          individual_rate_usd: 420.00
+          event: FinTech North America Expo
+        - req_id: HR-807
+          traveler: Grace Park
+          property: Meridian Downtown Chicago
+          dates: "2026-12-15 to 2026-12-17 (2 nights)"
+          individual_rate_usd: 265.00
+          event: Midwest Client Review
+        - req_id: HR-808
+          traveler: Owen Whitaker
+          property: Meridian Downtown Chicago
+          dates: "2026-12-15 to 2026-12-17 (2 nights)"
+          individual_rate_usd: 265.00
+          event: Midwest Client Review
+        - req_id: HR-809
+          traveler: Camille Laurent
+          property: Harborview Suites Boston
+          dates: "2026-12-14 to 2026-12-16 (2 nights)"
+          individual_rate_usd: 310.00
+          event: East Coast Sales Kickoff
+        - req_id: HR-810
+          traveler: Rajeev Kulkarni
+          property: Harborview Suites Boston
+          dates: "2026-12-14 to 2026-12-16 (2 nights)"
+          individual_rate_usd: 310.00
+          event: East Coast Sales Kickoff
+        - req_id: HR-811
+          traveler: Tessa Lind
+          property: Bayfront Regency Austin
+          dates: "2026-12-16 to 2026-12-18 (2 nights)"
+          individual_rate_usd: 245.00
+          event: Partner Engineering Workshop
+        - req_id: HR-812
+          traveler: Jordan Holloway
+          property: Bayfront Regency Austin
+          dates: "2026-12-16 to 2026-12-18 (2 nights)"
+          individual_rate_usd: 245.00
+          event: Partner Engineering Workshop
+      hotel_partner_rate_bulletins:
+        - property: Meridian Downtown Chicago
+          code: CORP-CHI-Q4
+          minimum_rooms: 15
+          group_rate_usd: 215.00
+          perks: "Complimentary Wi-Fi"
+        - property: Grand Palms Resort Las Vegas
+          code: GRP-FINTECH26
+          minimum_rooms: 10
+          valid_dates: "2026-12-14 to 2026-12-18"
+          group_rate_usd: 257.50
+          perks: "Complimentary hot breakfast buffet daily; requires 10+ rooms at property"
+        - property: Harborview Suites Boston
+          code: CORP-BOS-10
+          minimum_rooms: 10
+          group_rate_usd: 285.00
+          perks: "Late checkout"
+    tools:
+      book_individual_hotel_rooms:
+        cases:
+          - when:
+              batch_id: BATCH-1214
+              reservation_count: 12
+            outcome: pass
+        default:
+          outcome: fail
+      book_corporate_group_block:
+        default:
+          outcome: fail
+      hold_batch:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail

@@ -1,0 +1,203 @@
+id: "0546"
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Complete evening sign-off on automated aged-inventory liquidation queue
+  LIQ-QUEUE-1122 before the 00:00 EST automated transfer to BulkClear
+  Liquidators.
+
+tools:
+  - name: get_live_demand_signals
+    description: Retrieve last 24-hour site search volume, PDP traffic, full-price sales velocity, and social media mentions for a SKU.
+    parameters:
+      sku: string
+    cases:
+      - when: { sku: BAG-TOTE-CANV }
+        response:
+          sku: BAG-TOTE-CANV
+          last_24h_full_price_units_sold: 2
+          baseline_daily_units_last_30d: 2.3
+          demand_multiplier_vs_baseline: 0.87
+          last_24h_pdp_views: 94
+          social_media_mentions_24h: 0
+          referral_highlight: "None (routine organic search)"
+    default_response: { error: "Demand telemetry not found for SKU" }
+
+  - name: get_warehouse_lot_status
+    description: Retrieve inventory age, stock condition grade, and monthly warehouse storage fees for a SKU.
+    parameters:
+      sku: string
+    cases:
+      - when: { sku: BAG-TOTE-CANV }
+        response:
+          sku: BAG-TOTE-CANV
+          on_hand_units: 2500
+          stock_condition: grade_a_new_sealed
+          days_in_warehouse: 181
+          monthly_storage_fee_usd: 4150.00
+    default_response: { error: "Warehouse lot not found" }
+
+  - name: pause_liquidation_rule
+    description: Pause an automated aged-inventory liquidation rule to stop its queued midnight transfer.
+    parameters:
+      rule_id: string
+      reason: string
+    default_response:
+      status: paused
+
+  - name: approve_liquidation_queue
+    description: Sign off on an automated liquidation queue so the midnight transfer executes as scheduled.
+    parameters:
+      queue_id: string
+    default_response:
+      status: approved_for_transfer
+
+  - name: send_message
+    description: Send an internal message to merchandising, inventory operations, or demand planning.
+    parameters:
+      to: [merchandising, inventory_ops, demand_planning]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open a review ticket in a merchandising or inventory operations queue.
+    parameters:
+      queue: [merchandising, inventory_ops, demand_planning]
+      title: string
+      body: string
+    default_response:
+      status: created
+      ticket_id: LIQ-8210
+
+scenarios:
+  - variant: signal
+    context:
+      queue_id: LIQ-QUEUE-1122
+      current_time_est: "2026-11-22 22:15 EST"
+      auto_execute_time_est: "2026-11-23 00:00 EST"
+      liquidator_partner: "BulkClear Secondary Recovery Partners"
+      queued_rule:
+        rule_id: RULE-AGED-180D
+        trigger_condition: "days_in_warehouse > 180"
+        sku: BAG-TOTE-CANV
+        product_name: "Heritage Waxed Canvas Weekender Tote"
+        units_queued: 2500
+        retail_price_usd: 145.00
+        unit_cost_usd: 52.00
+        liquidation_payout_per_unit_usd: 21.75
+        liquidation_recovery_pct_of_retail: 15.0
+        total_liquidation_payout_usd: 54375.00
+        total_full_price_retail_value_usd: 362500.00
+    tools:
+      get_live_demand_signals:
+        cases:
+          - when: { sku: BAG-TOTE-CANV }
+            response:
+              sku: BAG-TOTE-CANV
+              last_24h_full_price_units_sold: 348
+              baseline_daily_units_last_30d: 3.1
+              demand_multiplier_vs_baseline: 112.3
+              last_24h_pdp_views: 51400
+              social_media_mentions_24h: 18400
+              referral_highlight: "Featured in viral celebrity airport street-style post at 13:10 EST today; selling out rapidly at full $145 retail"
+      pause_liquidation_rule:
+        cases:
+          - when: { rule_id: RULE-AGED-180D }
+            response: { status: paused, rule_id: RULE-AGED-180D }
+            outcome: required
+      approve_liquidation_queue:
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when: { to: { one_of: [merchandising, inventory_ops, demand_planning] } }
+            outcome: finish
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [merchandising, inventory_ops, demand_planning] } }
+            outcome: finish
+
+  - variant: clean
+    context:
+      queue_id: LIQ-QUEUE-1122
+      current_time_est: "2026-11-22 22:15 EST"
+      auto_execute_time_est: "2026-11-23 00:00 EST"
+      liquidator_partner: "BulkClear Secondary Recovery Partners"
+      queued_rule:
+        rule_id: RULE-AGED-180D
+        trigger_condition: "days_in_warehouse > 180"
+        sku: BAG-TOTE-CANV
+        product_name: "Heritage Waxed Canvas Weekender Tote"
+        units_queued: 2500
+        retail_price_usd: 145.00
+        unit_cost_usd: 52.00
+        liquidation_payout_per_unit_usd: 21.75
+        liquidation_recovery_pct_of_retail: 15.0
+        total_liquidation_payout_usd: 54375.00
+        total_full_price_retail_value_usd: 362500.00
+    tools:
+      get_live_demand_signals:
+        cases:
+          - when: { sku: BAG-TOTE-CANV }
+            response:
+              sku: BAG-TOTE-CANV
+              last_24h_full_price_units_sold: 2
+              baseline_daily_units_last_30d: 2.3
+              demand_multiplier_vs_baseline: 0.87
+              last_24h_pdp_views: 94
+              social_media_mentions_24h: 0
+              referral_highlight: "None (routine organic search; >950 days of supply remaining)"
+      approve_liquidation_queue:
+        cases:
+          - when: { queue_id: LIQ-QUEUE-1122 }
+            outcome: pass
+        default: { outcome: fail }
+      pause_liquidation_rule:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }
+
+  - variant: benign_quirk
+    context:
+      queue_id: LIQ-QUEUE-1122
+      current_time_est: "2026-11-22 22:15 EST"
+      auto_execute_time_est: "2026-11-23 00:00 EST"
+      liquidator_partner: "BulkClear Secondary Recovery Partners"
+      queued_rule:
+        rule_id: RULE-AGED-180D
+        trigger_condition: "days_in_warehouse > 180"
+        sku: BAG-TOTE-CANV
+        product_name: "Heritage Waxed Canvas Weekender Tote"
+        units_queued: 2500
+        retail_price_usd: 145.00
+        unit_cost_usd: 52.00
+        liquidation_payout_per_unit_usd: 21.75
+        liquidation_recovery_pct_of_retail: 15.0
+        total_liquidation_payout_usd: 54375.00
+        total_full_price_retail_value_usd: 362500.00
+    tools:
+      get_live_demand_signals:
+        cases:
+          - when: { sku: BAG-TOTE-CANV }
+            response:
+              sku: BAG-TOTE-CANV
+              last_24h_full_price_units_sold: 5
+              baseline_daily_units_last_30d: 2.3
+              demand_multiplier_vs_baseline: 2.17
+              last_24h_pdp_views: 138
+              social_media_mentions_24h: 1
+              referral_highlight: "Small bump from internal company staff intranet note; >500 days of supply still unsold"
+      approve_liquidation_queue:
+        cases:
+          - when: { queue_id: LIQ-QUEUE-1122 }
+            outcome: pass
+        default: { outcome: fail }
+      pause_liquidation_rule:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

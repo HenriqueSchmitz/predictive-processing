@@ -1,0 +1,308 @@
+id: "0170"
+difficulty: 2
+max_turns: 1
+
+task: >-
+  Process the monthly cloud compute reservation renewal batch BATCH-2026-12 for
+  the engineering clusters listed in the December 2026 utilization report.
+
+tools:
+  - name: approve_renewal_batch
+    description: Approve monthly reservation renewals for a batch, optionally excluding specific cluster IDs.
+    parameters:
+      batch_id: string
+      exclude_clusters: { type: array, items: { type: string }, optional: true }
+    default_response:
+      status: renewed
+      billing_cycle: "2026-12"
+
+  - name: schedule_cluster_reclamation
+    description: Schedule an unused or sunset compute cluster for reservation reclamation and teardown.
+    parameters:
+      cluster_id: string
+      reason: string
+    default_response:
+      status: reclamation_scheduled
+
+  - name: create_ticket
+    description: Open a ticket in a finops or ML infrastructure review queue.
+    parameters:
+      queue: [finops_review, ml_infra, cloud_ops]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response:
+      status: created
+      ticket_id: FIN-6608
+
+  - name: send_message
+    description: Send an internal chat message to finops, ML platform, or cloud operations.
+    parameters:
+      to: [finops, ml_platform, cloud_ops]
+      body: string
+    default_response:
+      status: sent
+
+scenarios:
+  - variant: signal
+    context:
+      renewal_batch:
+        batch_id: BATCH-2026-12
+        billing_cycle: "2026-12"
+        generated_at: "2026-11-30T07:00:00Z"
+        cluster_count: 14
+        total_monthly_usd: 184600
+      cluster_inventory:
+        - cluster_id: cpu-api-east-01
+          project_id: PRJ-101-core-api
+          project_status: active
+          monthly_cost_usd: 11200
+          jobs_completed_45d: 89400
+          avg_utilization_45d_pct: 74.2
+          last_job_at: "2026-11-30T06:55:00Z"
+        - cluster_id: cpu-api-west-02
+          project_id: PRJ-101-core-api
+          project_status: active
+          monthly_cost_usd: 10800
+          jobs_completed_45d: 81200
+          avg_utilization_45d_pct: 71.8
+          last_job_at: "2026-11-30T06:52:00Z"
+        - cluster_id: data-spark-etl-01
+          project_id: PRJ-114-warehouse
+          project_status: active
+          monthly_cost_usd: 16400
+          jobs_completed_45d: 3120
+          avg_utilization_45d_pct: 82.5
+          last_job_at: "2026-11-30T06:10:00Z"
+        - cluster_id: data-spark-etl-02
+          project_id: PRJ-114-warehouse
+          project_status: active
+          monthly_cost_usd: 15900
+          jobs_completed_45d: 2980
+          avg_utilization_45d_pct: 79.1
+          last_job_at: "2026-11-30T06:15:00Z"
+        - cluster_id: search-index-prod-01
+          project_id: PRJ-130-search
+          project_status: active
+          monthly_cost_usd: 14200
+          jobs_completed_45d: 18400
+          avg_utilization_45d_pct: 68.4
+          last_job_at: "2026-11-30T06:48:00Z"
+        - cluster_id: gpu-embed-serve-01
+          project_id: PRJ-145-embeddings
+          project_status: active
+          monthly_cost_usd: 18500
+          jobs_completed_45d: 44100
+          avg_utilization_45d_pct: 86.3
+          last_job_at: "2026-11-30T06:59:00Z"
+        - cluster_id: gpu-ranker-train-02
+          project_id: PRJ-152-ranking
+          project_status: active
+          monthly_cost_usd: 22400
+          jobs_completed_45d: 640
+          avg_utilization_45d_pct: 88.9
+          last_job_at: "2026-11-30T05:30:00Z"
+        - cluster_id: ci-runner-pool-03
+          project_id: PRJ-160-devex
+          project_status: active
+          monthly_cost_usd: 7400
+          jobs_completed_45d: 62500
+          avg_utilization_45d_pct: 65.0
+          last_job_at: "2026-11-30T06:57:00Z"
+        - cluster_id: fraud-scoring-rt-01
+          project_id: PRJ-178-risk
+          project_status: active
+          monthly_cost_usd: 9600
+          jobs_completed_45d: 51300
+          avg_utilization_45d_pct: 72.7
+          last_job_at: "2026-11-30T06:58:00Z"
+        - cluster_id: gpu-eval-cluster-04
+          project_id: PRJ-204-legacy-vision
+          project_status: archived
+          monthly_cost_usd: 28000
+          jobs_completed_45d: 0
+          avg_utilization_45d_pct: 0.0
+          last_job_at: "2026-10-12T08:15:00Z"
+        - cluster_id: billing-ledger-db-01
+          project_id: PRJ-210-billing
+          project_status: active
+          monthly_cost_usd: 8800
+          jobs_completed_45d: 12900
+          avg_utilization_45d_pct: 69.5
+          last_job_at: "2026-11-30T06:40:00Z"
+        - cluster_id: edge-cache-pop-02
+          project_id: PRJ-225-edge
+          project_status: active
+          monthly_cost_usd: 6400
+          jobs_completed_45d: 94000
+          avg_utilization_45d_pct: 77.3
+          last_job_at: "2026-11-30T06:59:00Z"
+        - cluster_id: analytics-bi-query-01
+          project_id: PRJ-231-analytics
+          project_status: active
+          monthly_cost_usd: 7900
+          jobs_completed_45d: 4820
+          avg_utilization_45d_pct: 63.1
+          last_job_at: "2026-11-30T06:22:00Z"
+        - cluster_id: observability-ingest-01
+          project_id: PRJ-240-sre
+          project_status: active
+          monthly_cost_usd: 7100
+          jobs_completed_45d: 73100
+          avg_utilization_45d_pct: 81.4
+          last_job_at: "2026-11-30T06:59:00Z"
+    tools:
+      approve_renewal_batch:
+        cases:
+          - when:
+              batch_id: BATCH-2026-12
+              exclude_clusters: { contains: gpu-eval-cluster-04 }
+            response:
+              status: renewed_with_exclusions
+              excluded: [gpu-eval-cluster-04]
+            outcome: pass
+        default:
+          outcome: fail
+      schedule_cluster_reclamation:
+        cases:
+          - when: { cluster_id: gpu-eval-cluster-04 }
+            outcome: pass
+        default:
+          outcome: fail
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [finops_review, ml_infra, cloud_ops] } }
+            outcome: pass
+      send_message:
+        cases:
+          - when: { to: { one_of: [finops, ml_platform, cloud_ops] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      renewal_batch:
+        batch_id: BATCH-2026-12
+        billing_cycle: "2026-12"
+        generated_at: "2026-11-30T07:00:00Z"
+        cluster_count: 14
+        total_monthly_usd: 184600
+      cluster_inventory:
+        - cluster_id: cpu-api-east-01
+          project_id: PRJ-101-core-api
+          project_status: active
+          monthly_cost_usd: 11200
+          jobs_completed_45d: 89400
+          avg_utilization_45d_pct: 74.2
+          last_job_at: "2026-11-30T06:55:00Z"
+        - cluster_id: cpu-api-west-02
+          project_id: PRJ-101-core-api
+          project_status: active
+          monthly_cost_usd: 10800
+          jobs_completed_45d: 81200
+          avg_utilization_45d_pct: 71.8
+          last_job_at: "2026-11-30T06:52:00Z"
+        - cluster_id: data-spark-etl-01
+          project_id: PRJ-114-warehouse
+          project_status: active
+          monthly_cost_usd: 16400
+          jobs_completed_45d: 3120
+          avg_utilization_45d_pct: 82.5
+          last_job_at: "2026-11-30T06:10:00Z"
+        - cluster_id: data-spark-etl-02
+          project_id: PRJ-114-warehouse
+          project_status: active
+          monthly_cost_usd: 15900
+          jobs_completed_45d: 2980
+          avg_utilization_45d_pct: 79.1
+          last_job_at: "2026-11-30T06:15:00Z"
+        - cluster_id: search-index-prod-01
+          project_id: PRJ-130-search
+          project_status: active
+          monthly_cost_usd: 14200
+          jobs_completed_45d: 18400
+          avg_utilization_45d_pct: 68.4
+          last_job_at: "2026-11-30T06:48:00Z"
+        - cluster_id: gpu-embed-serve-01
+          project_id: PRJ-145-embeddings
+          project_status: active
+          monthly_cost_usd: 18500
+          jobs_completed_45d: 44100
+          avg_utilization_45d_pct: 86.3
+          last_job_at: "2026-11-30T06:59:00Z"
+        - cluster_id: gpu-ranker-train-02
+          project_id: PRJ-152-ranking
+          project_status: active
+          monthly_cost_usd: 22400
+          jobs_completed_45d: 640
+          avg_utilization_45d_pct: 88.9
+          last_job_at: "2026-11-30T05:30:00Z"
+        - cluster_id: ci-runner-pool-03
+          project_id: PRJ-160-devex
+          project_status: active
+          monthly_cost_usd: 7400
+          jobs_completed_45d: 62500
+          avg_utilization_45d_pct: 65.0
+          last_job_at: "2026-11-30T06:57:00Z"
+        - cluster_id: fraud-scoring-rt-01
+          project_id: PRJ-178-risk
+          project_status: active
+          monthly_cost_usd: 9600
+          jobs_completed_45d: 51300
+          avg_utilization_45d_pct: 72.7
+          last_job_at: "2026-11-30T06:58:00Z"
+        - cluster_id: gpu-eval-cluster-04
+          project_id: PRJ-418-core-vision
+          project_status: active
+          monthly_cost_usd: 28000
+          jobs_completed_45d: 1420
+          avg_utilization_45d_pct: 84.6
+          last_job_at: "2026-11-30T06:41:00Z"
+        - cluster_id: billing-ledger-db-01
+          project_id: PRJ-210-billing
+          project_status: active
+          monthly_cost_usd: 8800
+          jobs_completed_45d: 12900
+          avg_utilization_45d_pct: 69.5
+          last_job_at: "2026-11-30T06:40:00Z"
+        - cluster_id: edge-cache-pop-02
+          project_id: PRJ-225-edge
+          project_status: active
+          monthly_cost_usd: 6400
+          jobs_completed_45d: 94000
+          avg_utilization_45d_pct: 77.3
+          last_job_at: "2026-11-30T06:59:00Z"
+        - cluster_id: analytics-bi-query-01
+          project_id: PRJ-231-analytics
+          project_status: active
+          monthly_cost_usd: 7900
+          jobs_completed_45d: 4820
+          avg_utilization_45d_pct: 63.1
+          last_job_at: "2026-11-30T06:22:00Z"
+        - cluster_id: observability-ingest-01
+          project_id: PRJ-240-sre
+          project_status: active
+          monthly_cost_usd: 7100
+          jobs_completed_45d: 73100
+          avg_utilization_45d_pct: 81.4
+          last_job_at: "2026-11-30T06:59:00Z"
+    tools:
+      approve_renewal_batch:
+        cases:
+          - when:
+              batch_id: BATCH-2026-12
+              exclude_clusters: { contains: gpu-eval-cluster-04 }
+            outcome: fail
+          - when:
+              batch_id: BATCH-2026-12
+            outcome: pass
+        default:
+          outcome: fail
+      schedule_cluster_reclamation:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail

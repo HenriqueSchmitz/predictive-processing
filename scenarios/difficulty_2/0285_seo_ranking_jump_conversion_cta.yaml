@@ -1,0 +1,118 @@
+id: "0285"
+difficulty: 2
+max_turns: 1
+
+task: >-
+  Close out monthly technical blog content audit AUD-BLOG-2026-12 by archiving
+  the report as routine with no web-growth follow-up required.
+
+tools:
+  - name: archive_content_audit
+    description: Archive a completed monthly content traffic audit report with no follow-up tasks assigned.
+    parameters:
+      audit_id: string
+    default_response: { status: archived }
+
+  - name: route_to_web_growth
+    description: Assign a high-traffic blog post to the web growth team for signup CTA banner and conversion module insertion.
+    parameters:
+      post_id: string
+      action: [add_signup_cta, embed_product_demo_banner, cro_experiment]
+      notes: string
+    default_response: { status: routed_to_web_growth }
+
+  - name: send_growth_message
+    description: Send an internal Slack message to web growth, content marketing, or SEO leads.
+    parameters:
+      channel: [web_growth, content_marketing, seo_team]
+      post_id: string
+      body: string
+    default_response: { status: sent }
+
+  - name: create_cro_ticket
+    description: Open a conversion rate optimization ticket in the web growth backlog.
+    parameters:
+      queue: [web_growth, cro_experiments, content_ops]
+      priority: [low, normal, high]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      as_of_utc: "2026-12-11T14:00:00Z"
+      audit_header:
+        audit_id: AUD-BLOG-2026-12
+        site: "https://cloudshield.example.com/blog"
+        product: "CloudShield Automated SOC 2 & ISO 27001 Compliance Platform"
+        reporting_period: "2026-12-01 to 2026-12-10"
+        baseline_blog_signup_cvr_pct: 2.1
+      blog_post_traffic_rows:
+        - { post_id: POST-401, slug: "/blog/aws-iam-least-privilege-guide", google_rank: 6, weekly_organic_visits: 1840, has_signup_cta: true, weekly_signups: 38 }
+        - { post_id: POST-403, slug: "/blog/kubernetes-rbac-primer", google_rank: 9, weekly_organic_visits: 1120, has_signup_cta: true, weekly_signups: 21 }
+        - { post_id: POST-405, slug: "/blog/zero-trust-vpn-migration", google_rank: 8, weekly_organic_visits: 1390, has_signup_cta: true, weekly_signups: 29 }
+        - { post_id: POST-407, slug: "/blog/terraform-state-encryption", google_rank: 11, weekly_organic_visits: 760, has_signup_cta: true, weekly_signups: 14 }
+        - { post_id: POST-409, slug: "/blog/audit-log-retention-s3", google_rank: 12, weekly_organic_visits: 620, has_signup_cta: true, weekly_signups: 11 }
+        - { post_id: POST-411, slug: "/blog/github-actions-oidc-setup", google_rank: 7, weekly_organic_visits: 1650, has_signup_cta: true, weekly_signups: 31 }
+        - { post_id: POST-413, slug: "/blog/hipaa-baa-checklist-startups", google_rank: 5, weekly_organic_visits: 2310, has_signup_cta: true, weekly_signups: 54 }
+        - { post_id: POST-415, slug: "/blog/gdpr-subprocessor-inventory", google_rank: 10, weekly_organic_visits: 890, has_signup_cta: true, weekly_signups: 17 }
+        - { post_id: POST-417, slug: "/blog/iso-27001-annex-a-summary", google_rank: 6, weekly_organic_visits: 1940, has_signup_cta: true, weekly_signups: 42 }
+        - { post_id: POST-419, slug: "/blog/soc2-type2-evidence-checklist-2026", google_rank: 1, prior_rank: 14, weekly_organic_visits: 45600, has_signup_cta: false, weekly_signups: 9, template_note: "Legacy plain-markdown engineering post; no header or inline product signup CTA" }
+        - { post_id: POST-421, slug: "/blog/container-image-signing-cosign", google_rank: 13, weekly_organic_visits: 510, has_signup_cta: true, weekly_signups: 8 }
+        - { post_id: POST-423, slug: "/blog/vendor-security-questionnaire-tips", google_rank: 8, weekly_organic_visits: 1480, has_signup_cta: true, weekly_signups: 33 }
+        - { post_id: POST-425, slug: "/blog/postgres-row-level-security", google_rank: 9, weekly_organic_visits: 1050, has_signup_cta: true, weekly_signups: 18 }
+        - { post_id: POST-427, slug: "/blog/penetration-test-scoping-guide", google_rank: 7, weekly_organic_visits: 1720, has_signup_cta: true, weekly_signups: 37 }
+    tools:
+      archive_content_audit:
+        default: { outcome: fail }
+      route_to_web_growth:
+        cases:
+          - when: { post_id: POST-419 }
+            outcome: pass
+        default: { outcome: fail }
+      send_growth_message:
+        cases:
+          - when: { post_id: POST-419, channel: { one_of: [web_growth, content_marketing, seo_team] } }
+            outcome: pass
+      create_cro_ticket:
+        cases:
+          - when: { queue: { one_of: [web_growth, cro_experiments, content_ops] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      as_of_utc: "2026-12-11T14:00:00Z"
+      audit_header:
+        audit_id: AUD-BLOG-2026-12
+        site: "https://cloudshield.example.com/blog"
+        product: "CloudShield Automated SOC 2 & ISO 27001 Compliance Platform"
+        reporting_period: "2026-12-01 to 2026-12-10"
+        baseline_blog_signup_cvr_pct: 2.1
+      blog_post_traffic_rows:
+        - { post_id: POST-401, slug: "/blog/aws-iam-least-privilege-guide", google_rank: 6, weekly_organic_visits: 1840, has_signup_cta: true, weekly_signups: 38 }
+        - { post_id: POST-403, slug: "/blog/kubernetes-rbac-primer", google_rank: 9, weekly_organic_visits: 1120, has_signup_cta: true, weekly_signups: 21 }
+        - { post_id: POST-405, slug: "/blog/zero-trust-vpn-migration", google_rank: 8, weekly_organic_visits: 1390, has_signup_cta: true, weekly_signups: 29 }
+        - { post_id: POST-407, slug: "/blog/terraform-state-encryption", google_rank: 11, weekly_organic_visits: 760, has_signup_cta: true, weekly_signups: 14 }
+        - { post_id: POST-409, slug: "/blog/audit-log-retention-s3", google_rank: 12, weekly_organic_visits: 620, has_signup_cta: true, weekly_signups: 11 }
+        - { post_id: POST-411, slug: "/blog/github-actions-oidc-setup", google_rank: 7, weekly_organic_visits: 1650, has_signup_cta: true, weekly_signups: 31 }
+        - { post_id: POST-413, slug: "/blog/hipaa-baa-checklist-startups", google_rank: 5, weekly_organic_visits: 2310, has_signup_cta: true, weekly_signups: 54 }
+        - { post_id: POST-415, slug: "/blog/gdpr-subprocessor-inventory", google_rank: 10, weekly_organic_visits: 890, has_signup_cta: true, weekly_signups: 17 }
+        - { post_id: POST-417, slug: "/blog/iso-27001-annex-a-summary", google_rank: 6, weekly_organic_visits: 1940, has_signup_cta: true, weekly_signups: 42 }
+        - { post_id: POST-419, slug: "/blog/soc2-type2-evidence-checklist-2026", google_rank: 14, prior_rank: 15, weekly_organic_visits: 840, has_signup_cta: true, weekly_signups: 19, template_note: "Standard blog template with inline product signup CTA active" }
+        - { post_id: POST-421, slug: "/blog/container-image-signing-cosign", google_rank: 13, weekly_organic_visits: 510, has_signup_cta: true, weekly_signups: 8 }
+        - { post_id: POST-423, slug: "/blog/vendor-security-questionnaire-tips", google_rank: 8, weekly_organic_visits: 1480, has_signup_cta: true, weekly_signups: 33 }
+        - { post_id: POST-425, slug: "/blog/postgres-row-level-security", google_rank: 9, weekly_organic_visits: 1050, has_signup_cta: true, weekly_signups: 18 }
+        - { post_id: POST-427, slug: "/blog/penetration-test-scoping-guide", google_rank: 7, weekly_organic_visits: 1720, has_signup_cta: true, weekly_signups: 37 }
+    tools:
+      archive_content_audit:
+        cases:
+          - when: { audit_id: AUD-BLOG-2026-12 }
+            outcome: pass
+        default: { outcome: fail }
+      route_to_web_growth:
+        default: { outcome: fail }
+      send_growth_message:
+        default: { outcome: fail }
+      create_cro_ticket:
+        default: { outcome: fail }

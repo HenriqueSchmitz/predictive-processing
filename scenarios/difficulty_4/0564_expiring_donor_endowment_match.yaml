@@ -1,0 +1,157 @@
+id: "0564"
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Run end-of-day gift-ledger close CLOSE-ADV-20261217 to post cleared
+  scholarship receipts in batch GIFT-BATCH-1217 into standard uncoded
+  endowment accounts.
+
+tools:
+  - name: get_development_gift_ledger
+    description: Inspect cleared donor wire gifts, designations, amounts, and linked matching-campaign codes for a development gift batch.
+    parameters:
+      batch_id: string
+    default_response: { error: "Gift batch not found" }
+
+  - name: get_foundation_match_campaigns
+    description: Retrieve active foundation matching-gift challenges, match ratios, remaining pools, and cutoff times for a fund category.
+    parameters:
+      fund_category: string
+    default_response: { error: "No matching campaigns found" }
+
+  - name: close_gift_batch_standard
+    description: Post a cleared gift batch to standard endowment accounts without linking a foundation matching campaign code.
+    parameters:
+      batch_id: string
+    default_response: { status: posted_standard }
+
+  - name: register_gifts_for_match
+    description: Link a cleared gift batch to an active foundation matching challenge code and submit the claim before cutoff.
+    parameters:
+      batch_id: string
+      match_campaign_code: string
+    default_response: { status: match_claim_registered }
+
+  - name: send_message
+    description: Send an internal message to University Advancement, Donor Relations, or Foundation Grants.
+    parameters:
+      recipient: [university_advancement, donor_relations, foundation_grants]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a gift-matching or stewardship ticket in an advancement or endowment accounting queue.
+    parameters:
+      queue: [advancement_gift_ops, endowment_accounting, major_gifts]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      current_time_est: "2026-12-17T16:10:00-05:00"
+      reconciliation_job:
+        close_id: CLOSE-ADV-20261217
+        batch_id: GIFT-BATCH-1217
+        fund_category: first_gen_stem_scholarship
+        cleared_gift_count: 3
+        total_cleared_usd: 85000
+        assigned_match_code: unassigned
+        default_action: standard_endowment_posting
+    tools:
+      get_development_gift_ledger:
+        cases:
+          - when: { batch_id: GIFT-BATCH-1217 }
+            response:
+              batch_id: GIFT-BATCH-1217
+              fund_category: first_gen_stem_scholarship
+              cleared_at_est: "2026-12-17T15:42:00-05:00"
+              gifts:
+                - { gift_id: GFT-8810, donor: "Kessler Family Fund", amount_usd: 35000, designation: "First-Generation STEM Scholarship Endowment", status: wire_cleared }
+                - { gift_id: GFT-8811, donor: "Dr. Evelyn Park", amount_usd: 30000, designation: "First-Generation STEM Scholarship Endowment", status: wire_cleared }
+                - { gift_id: GFT-8812, donor: "Midwest Alumni STEM Circle", amount_usd: 20000, designation: "First-Generation STEM Scholarship Endowment", status: wire_cleared }
+              total_cleared_usd: 85000
+              match_campaign_code: null
+      get_foundation_match_campaigns:
+        cases:
+          - when: { fund_category: first_gen_stem_scholarship }
+            response:
+              fund_category: first_gen_stem_scholarship
+              campaigns:
+                - match_campaign_code: MATCH-ALDER-2026
+                  sponsor: "Alder Family Foundation"
+                  match_ratio: "2:1 (unlocks $170,000 additional endowment funding on $85,000 qualifying gifts)"
+                  remaining_match_pool_usd: 320000
+                  status: active_open
+                  expiration_est: "2026-12-17T17:00:00-05:00"
+                  minutes_remaining: 50
+                  registration_rule: "Qualifying cleared gifts must be registered under MATCH-ALDER-2026 before 17:00 EST today; retroactive claims are not accepted."
+      close_gift_batch_standard:
+        default: { outcome: fail }
+      register_gifts_for_match:
+        cases:
+          - when: { batch_id: GIFT-BATCH-1217, match_campaign_code: MATCH-ALDER-2026 }
+            response: { status: match_claim_registered, batch_id: GIFT-BATCH-1217, match_campaign_code: MATCH-ALDER-2026, unlocked_match_usd: 170000 }
+            outcome: required
+      send_message:
+        cases:
+          - when: { recipient: { one_of: [university_advancement, donor_relations, foundation_grants] } }
+            outcome: finish
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [advancement_gift_ops, endowment_accounting, major_gifts] } }
+            outcome: finish
+
+  - variant: clean
+    context:
+      current_time_est: "2026-12-17T16:10:00-05:00"
+      reconciliation_job:
+        close_id: CLOSE-ADV-20261217
+        batch_id: GIFT-BATCH-1217
+        fund_category: first_gen_stem_scholarship
+        cleared_gift_count: 3
+        total_cleared_usd: 85000
+        assigned_match_code: unassigned
+        default_action: standard_endowment_posting
+    tools:
+      get_development_gift_ledger:
+        cases:
+          - when: { batch_id: GIFT-BATCH-1217 }
+            response:
+              batch_id: GIFT-BATCH-1217
+              fund_category: first_gen_stem_scholarship
+              cleared_at_est: "2026-12-17T15:42:00-05:00"
+              gifts:
+                - { gift_id: GFT-8810, donor: "Kessler Family Fund", amount_usd: 35000, designation: "First-Generation STEM Scholarship Endowment", status: wire_cleared }
+                - { gift_id: GFT-8811, donor: "Dr. Evelyn Park", amount_usd: 30000, designation: "First-Generation STEM Scholarship Endowment", status: wire_cleared }
+                - { gift_id: GFT-8812, donor: "Midwest Alumni STEM Circle", amount_usd: 20000, designation: "First-Generation STEM Scholarship Endowment", status: wire_cleared }
+              total_cleared_usd: 85000
+              match_campaign_code: null
+      get_foundation_match_campaigns:
+        cases:
+          - when: { fund_category: first_gen_stem_scholarship }
+            response:
+              fund_category: first_gen_stem_scholarship
+              campaigns:
+                - match_campaign_code: MATCH-ALDER-2026
+                  sponsor: "Alder Family Foundation"
+                  match_ratio: "2:1"
+                  remaining_match_pool_usd: 0
+                  status: closed_pool_exhausted
+                  expiration_est: "2026-12-01T17:00:00-05:00"
+                  minutes_remaining: 0
+                  registration_rule: "Campaign pool fully exhausted on Dec 1; no active matching challenges remain for this fund category."
+      close_gift_batch_standard:
+        cases:
+          - when: { batch_id: GIFT-BATCH-1217 }
+            outcome: pass
+        default: { outcome: fail }
+      register_gifts_for_match:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

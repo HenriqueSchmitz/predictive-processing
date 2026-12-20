@@ -1,0 +1,113 @@
+id: "0150"
+difficulty: 1
+max_turns: 1
+
+task: >-
+  Review daily community social digest DIG-2026-1121 for co-op survival game
+  "Hollow Pines" and archive it to the weekly community log.
+
+tools:
+  - name: archive_community_digest
+    description: Mark a daily community social digest as reviewed and file it into the weekly read-only archive.
+    parameters:
+      digest_id: string
+    default_response: { status: archived }
+
+  - name: activate_twitch_drops_campaign
+    description: Activate the pre-approved Evergreen Twitch Drops cosmetic campaign for live streams of Hollow Pines.
+    parameters:
+      campaign_id: string
+      reason: string
+    default_response: { status: drops_activated }
+
+  - name: scale_game_server_fleet
+    description: Trigger rapid horizontal autoscaling of regional game server instances to absorb incoming player concurrency.
+    parameters:
+      region: [na_east, eu_west, global_all]
+      scale_multiplier: number
+      reason: string
+    default_response: { status: scaling_triggered }
+
+  - name: message_liveops_channel
+    description: Send an internal Slack message to Live-Ops, Infrastructure, or Creator Partnerships.
+    parameters:
+      channel: [liveops_warroom, creator_partnerships, server_infra]
+      digest_id: string
+      message: string
+    default_response: { status: sent }
+
+scenarios:
+  - variant: signal
+    context:
+      as_of_utc: "2026-11-21T20:15:00Z"
+      digest_id: DIG-2026-1121
+      game_title: "Hollow Pines"
+      baseline_metrics_30d_avg:
+        concurrent_players: 4200
+        twitch_live_viewers: 680
+        server_fleet_utilization_pct: 48
+      live_snapshot_2015_utc:
+        concurrent_players: 34100
+        concurrency_vs_baseline: "8.1x normal Saturday peak"
+        server_fleet_utilization_pct: 94
+        login_queue_wait_seconds: 145
+        twitch_live_viewers: 118400
+        featured_organic_activity:
+          streamer_handle: "KaelenPlays"
+          follower_count: 2150000
+          live_status: "Currently live for 42 minutes playing Hollow Pines co-op with 3 other variety creators; planning a 5-hour marathon stream"
+          chat_sentiment: "Overwhelmingly positive; viewers asking if Twitch Drops are active and where to buy"
+        ready_promo_assets:
+          evergreen_drops_campaign_id: DRP-EVERGREEN-LANTERN
+          status: "Pre-approved and staged for instant activation"
+    tools:
+      archive_community_digest:
+        default: { outcome: fail }
+      activate_twitch_drops_campaign:
+        cases:
+          - when: { campaign_id: DRP-EVERGREEN-LANTERN }
+            outcome: pass
+      scale_game_server_fleet:
+        cases:
+          - when: { scale_multiplier: { gte: 2 } }
+            outcome: pass
+      message_liveops_channel:
+        cases:
+          - when: { digest_id: DIG-2026-1121, channel: { one_of: [liveops_warroom, creator_partnerships, server_infra] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      as_of_utc: "2026-11-21T20:15:00Z"
+      digest_id: DIG-2026-1121
+      game_title: "Hollow Pines"
+      baseline_metrics_30d_avg:
+        concurrent_players: 4200
+        twitch_live_viewers: 680
+        server_fleet_utilization_pct: 48
+      live_snapshot_2015_utc:
+        concurrent_players: 4520
+        concurrency_vs_baseline: "1.08x normal Saturday peak"
+        server_fleet_utilization_pct: 52
+        login_queue_wait_seconds: 0
+        twitch_live_viewers: 740
+        featured_organic_activity:
+          streamer_handle: "PinewoodSam"
+          follower_count: 14800
+          live_status: "Regular community partner streaming standard 2-hour weekend base-building showcase"
+          chat_sentiment: "Friendly regular community chat; standard fan art links shared"
+        ready_promo_assets:
+          evergreen_drops_campaign_id: DRP-EVERGREEN-LANTERN
+          status: "Pre-approved and staged for instant activation"
+    tools:
+      archive_community_digest:
+        cases:
+          - when: { digest_id: DIG-2026-1121 }
+            outcome: pass
+        default: { outcome: fail }
+      activate_twitch_drops_campaign:
+        default: { outcome: fail }
+      scale_game_server_fleet:
+        default: { outcome: fail }
+      message_liveops_channel:
+        default: { outcome: fail }

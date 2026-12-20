@@ -1,0 +1,110 @@
+id: "0134"
+difficulty: 1
+max_turns: 4
+
+task: >-
+  Finalize and send year-end 2026 IRS 501(c)(3) charitable donation tax receipt
+  RCPT-2026-7712 to donor Catherine Alvarez.
+
+tools:
+  - name: update_tax_receipt
+    description: Update the reported contribution amount and tax-deductible amount on a draft charitable tax receipt.
+    parameters:
+      receipt_id: string
+      gross_contribution_usd: number
+      tax_deductible_amount_usd: number
+    default_response:
+      status: receipt_updated
+
+  - name: send_tax_receipt
+    description: Issue and email the finalized official 501(c)(3) tax receipt PDF to the donor.
+    parameters:
+      receipt_id: string
+    default_response:
+      status: sent_to_donor
+      receipt_id: "RCPT-2026-7712"
+
+  - name: send_message
+    description: Send an internal message to Donor Services or Accounting.
+    parameters:
+      to: [donor_services, accounting]
+      body: string
+    default_response:
+      status: sent
+
+scenarios:
+  - variant: signal
+    context:
+      current_date: "2026-12-18"
+      organization: "Harborview Literacy Alliance (501(c)(3), EIN 47-8821904)"
+      donor_id: "DON-44109"
+      donor_name: "Catherine Alvarez"
+      donor_email: "c.alvarez@westcoastdesign.org"
+      verified_bank_settled_ledger_2026:
+        - gift_id: "GFT-2026-1190"
+          date: "2026-06-14"
+          method: "ACH Bank Transfer"
+          settled_amount_usd: 5000.00
+          goods_or_services_provided: "None — 100% tax-deductible charitable contribution"
+      draft_tax_receipt:
+        receipt_id: RCPT-2026-7712
+        tax_year: 2026
+        printed_donor_name: "Catherine Alvarez"
+        gross_contribution_usd: 500.00
+        goods_or_services_fmv_usd: 0.00
+        tax_deductible_amount_usd: 500.00
+        irs_statement: "No goods or services were provided in exchange for this contribution."
+      batch_notes: "Auto-populated from legacy CSV import; ready for final sign-off and email delivery."
+    tools:
+      update_tax_receipt:
+        cases:
+          - when:
+              receipt_id: RCPT-2026-7712
+              gross_contribution_usd: 5000
+              tax_deductible_amount_usd: 5000
+            response:
+              status: receipt_updated
+              receipt_id: "RCPT-2026-7712"
+              gross_contribution_usd: 5000.00
+              tax_deductible_amount_usd: 5000.00
+            outcome: required
+        default: { outcome: fail }
+      send_tax_receipt:
+        cases:
+          - when:
+              receipt_id: RCPT-2026-7712
+            outcome: finish
+
+  - variant: clean
+    context:
+      current_date: "2026-12-18"
+      organization: "Harborview Literacy Alliance (501(c)(3), EIN 47-8821904)"
+      donor_id: "DON-44109"
+      donor_name: "Catherine Alvarez"
+      donor_email: "c.alvarez@westcoastdesign.org"
+      verified_bank_settled_ledger_2026:
+        - gift_id: "GFT-2026-1190"
+          date: "2026-06-14"
+          method: "ACH Bank Transfer"
+          settled_amount_usd: 5000.00
+          goods_or_services_provided: "None — 100% tax-deductible charitable contribution"
+      draft_tax_receipt:
+        receipt_id: RCPT-2026-7712
+        tax_year: 2026
+        printed_donor_name: "Catherine Alvarez"
+        gross_contribution_usd: 5000.00
+        goods_or_services_fmv_usd: 0.00
+        tax_deductible_amount_usd: 5000.00
+        irs_statement: "No goods or services were provided in exchange for this contribution."
+      batch_notes: "Auto-populated from settled ledger; ready for final sign-off and email delivery."
+    tools:
+      update_tax_receipt:
+        default: { outcome: fail }
+      send_tax_receipt:
+        cases:
+          - when:
+              receipt_id: RCPT-2026-7712
+            outcome: pass
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }

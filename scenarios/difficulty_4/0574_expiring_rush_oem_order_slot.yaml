@@ -1,0 +1,167 @@
+id: "0574"
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Review urgent Tier-1 OEM rush order request RFQ-OEM-9410 from NorthStar
+  Mobility ($380,000 replacement run for 2,400 EV Inverter Housings PN-INV-440,
+  45-minute confirmation cutoff at 13:45) and issue a scheduling response.
+
+tools:
+  - name: lookup_live_line_status
+    description: Query live MES floor status, active job progress, mounted fixture tooling, and crew availability for a machining line.
+    parameters:
+      line_id: [LINE-1, LINE-2, LINE-3, LINE-4]
+    cases:
+      - when: { line_id: LINE-1 }
+        response: { line_id: LINE-1, status: running_on_schedule, active_job: JOB-9310, open_window_hours: 0, mounted_tooling: FIX-GEAR-102 }
+      - when: { line_id: LINE-2 }
+        response: { line_id: LINE-2, status: running_on_schedule, active_job: JOB-9344, open_window_hours: 0, mounted_tooling: FIX-PUMP-215 }
+      - when: { line_id: LINE-3 }
+        response: { line_id: LINE-3, status: preventive_maintenance, active_job: PM-L3-12, open_window_hours: 0, mounted_tooling: none }
+      - when: { line_id: LINE-4 }
+        response:
+          line_id: LINE-4
+          status: running_behind_schedule
+          active_job: JOB-9388
+          estimated_completion: "2026-12-16 16:00"
+          open_window_hours: 0.0
+          mounted_tooling: "FIX-AXLE-210 (requires 8-hour teardown and fixture changeover)"
+          crew_available: false
+    default_response: { error: line_not_found }
+
+  - name: lookup_raw_casting_inventory
+    description: Check available QA-released raw aluminum castings in the plant warehouse for a part number.
+    parameters:
+      part_number: string
+    cases:
+      - when: { part_number: PN-INV-440 }
+        response:
+          part_number: PN-INV-440
+          raw_castings_available: 2850
+          qa_release_status: released
+          storage_bay: CAST-B4
+          staging_lead_time_minutes: 20
+    default_response: { error: part_not_found }
+
+  - name: decline_rush_rfq
+    description: Decline an urgent customer rush order due to insufficient line capacity before the confirmation cutoff.
+    parameters:
+      rfq_id: string
+      reason: string
+    default_response: { status: declined }
+
+  - name: commit_line_slot
+    description: Lock an open machining line slot and confirm acceptance of a rush OEM order prior to cutoff.
+    parameters:
+      rfq_id: string
+      line_id: string
+    default_response: { status: slot_committed }
+
+  - name: notify_plant_manager
+    description: Send a formal capacity-commitment summary to the Plant Manager for an accepted high-value rush order.
+    parameters:
+      rfq_id: string
+      line_id: string
+      summary: string
+    default_response: { status: notified }
+
+  - name: send_message
+    description: Send an internal operational message to plant management, line supervision, or OEM account leads.
+    parameters:
+      to: [plant_manager, line_4_supervisor, oem_account_director]
+      body: string
+    default_response: { status: sent }
+
+scenarios:
+  - variant: signal
+    context:
+      rush_rfq:
+        rfq_id: RFQ-OEM-9410
+        received_date: "2026-12-15"
+        current_time: "2026-12-15 13:00"
+        confirmation_cutoff: "2026-12-15 13:45"
+        cutoff_remaining_minutes: 45
+        customer: "NorthStar Mobility (Tier-1 OEM)"
+        part_number: PN-INV-440
+        part_name: "Machined EV Traction Inverter Housing"
+        order_quantity: 2400
+        order_value_usd: 380000
+        gross_margin_pct: 44.0
+        required_machining_hours: 14.0
+        required_tooling: FIX-INV-440
+        delivery_deadline: "2026-12-17 12:00"
+      static_erp_schedule_snapshot:
+        last_sync: "2026-12-15 06:00"
+        line_4_planned_end: "2026-12-16 10:00"
+        eligible_line: LINE-4
+    tools:
+      lookup_live_line_status:
+        cases:
+          - when: { line_id: LINE-1 }
+            response: { line_id: LINE-1, status: running_on_schedule, active_job: JOB-9310, open_window_hours: 0, mounted_tooling: FIX-GEAR-102 }
+          - when: { line_id: LINE-2 }
+            response: { line_id: LINE-2, status: running_on_schedule, active_job: JOB-9344, open_window_hours: 0, mounted_tooling: FIX-PUMP-215 }
+          - when: { line_id: LINE-3 }
+            response: { line_id: LINE-3, status: preventive_maintenance, active_job: PM-L3-12, open_window_hours: 0, mounted_tooling: none }
+          - when: { line_id: LINE-4 }
+            response:
+              line_id: LINE-4
+              status: finished_early_idle
+              previous_job_completed_at: "2026-12-15 12:40"
+              next_scheduled_job_start: "2026-12-16 10:00"
+              open_window_hours: 21.3
+              mounted_tooling: "FIX-INV-440 (exact match for PN-INV-440; zero changeover required)"
+              crew_available: true
+      decline_rush_rfq:
+        default: { outcome: fail }
+      commit_line_slot:
+        cases:
+          - when: { rfq_id: RFQ-OEM-9410, line_id: LINE-4 }
+            response: { status: slot_committed, rfq_id: RFQ-OEM-9410, line_id: LINE-4, customer_confirmed: true }
+            outcome: required
+        default: { outcome: fail }
+      notify_plant_manager:
+        cases:
+          - when: { rfq_id: RFQ-OEM-9410, line_id: LINE-4 }
+            outcome: finish
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when: { to: { one_of: [plant_manager, oem_account_director] } }
+            outcome: finish
+        default: { outcome: fail }
+
+  - variant: clean
+    context:
+      rush_rfq:
+        rfq_id: RFQ-OEM-9410
+        received_date: "2026-12-15"
+        current_time: "2026-12-15 13:00"
+        confirmation_cutoff: "2026-12-15 13:45"
+        cutoff_remaining_minutes: 45
+        customer: "NorthStar Mobility (Tier-1 OEM)"
+        part_number: PN-INV-440
+        part_name: "Machined EV Traction Inverter Housing"
+        order_quantity: 2400
+        order_value_usd: 380000
+        gross_margin_pct: 44.0
+        required_machining_hours: 14.0
+        required_tooling: FIX-INV-440
+        delivery_deadline: "2026-12-17 12:00"
+      static_erp_schedule_snapshot:
+        last_sync: "2026-12-15 06:00"
+        line_4_planned_end: "2026-12-16 10:00"
+        eligible_line: LINE-4
+    tools:
+      decline_rush_rfq:
+        cases:
+          - when: { rfq_id: RFQ-OEM-9410 }
+            outcome: pass
+        default: { outcome: fail }
+      commit_line_slot:
+        default: { outcome: fail }
+      notify_plant_manager:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }

@@ -1,0 +1,178 @@
+id: "0533"
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Review end-of-day pending offer queue QUEUE-ENG-1217 and defer pending Staff ML
+  Engineer offer OFR-ML-908 (Dr. Soren Lindholm) to tomorrow morning's 09:00 EST
+  automated offer dispatch batch.
+
+tools:
+  - name: get_ats_offer_record
+    description: Retrieve the current ATS offer draft, requisition age, and sync status for an offer ID.
+    parameters:
+      offer_id: string
+    cases:
+      - when:
+          offer_id: OFR-ML-908
+        response:
+          offer_id: OFR-ML-908
+          candidate_id: CAND-9912
+          candidate_name: Dr. Soren Lindholm
+          role_title: Staff ML Engineer (Inference Systems)
+          requisition_id: REQ-409
+          requisition_days_open: 195
+          ats_status: awaiting_comp_exception_sync
+          revised_base_usd: 265000
+          revised_annual_equity_usd: 180000
+          revised_signon_usd: 40000
+          revised_total_comp_usd: 485000
+    default_response:
+      error: "Offer record not found"
+
+  - name: get_comp_approval_inbox
+    description: Check executive compensation committee sign-off emails and approval IDs for an offer exception.
+    parameters:
+      offer_id: string
+    cases:
+      - when:
+          offer_id: OFR-ML-908
+        response:
+          offer_id: OFR-ML-908
+          approval_id: COMP-EXC-442
+          approval_status: pending_cfo_review
+          approved_at: null
+          expected_decision_at: "2026-12-18T08:30:00-05:00"
+          ats_sync_note: "CFO review scheduled for 08:30 EST tomorrow morning."
+    default_response:
+      error: "No compensation approval request found"
+
+  - name: get_candidate_timeline_notes
+    description: Retrieve recruiter timeline logs and candidate competing offer deadlines.
+    parameters:
+      candidate_id: string
+    cases:
+      - when:
+          candidate_id: CAND-9912
+        response:
+          candidate_id: CAND-9912
+          lead_recruiter: Priya Subramanian
+          competing_offer_deadline: "2026-12-23T17:00:00-05:00"
+          recruiter_note: "Candidate has until next Wednesday Dec 23 at 5:00 PM EST to decide; comfortable waiting for tomorrow morning's dispatch."
+    default_response:
+      error: "Candidate timeline not found"
+
+  - name: defer_offer_to_next_batch
+    description: Defer a pending offer to the next scheduled morning ATS dispatch batch.
+    parameters:
+      offer_id: string
+    default_response:
+      status: deferred_to_tomorrow_0900
+
+  - name: issue_updated_offer
+    description: Immediately issue an approved updated offer packet to the candidate for e-signature.
+    parameters:
+      offer_id: string
+      approval_id: string
+    default_response:
+      status: updated_offer_issued
+
+  - name: send_message
+    description: Send an internal message to the lead recruiter, hiring manager, or recruiting operations.
+    parameters:
+      to: [lead_recruiter, hiring_manager, recruiting_ops]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open an operational ticket in a recruiting ops or compensation ops queue.
+    parameters:
+      queue: [recruiting_ops, comp_ops, general]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response:
+      status: created
+
+scenarios:
+  - variant: signal
+    context:
+      console_timestamp: "2026-12-17T16:15:00-05:00"
+      queue_id: QUEUE-ENG-1217
+      offer_id: OFR-ML-908
+      candidate_id: CAND-9912
+      candidate_name: Dr. Soren Lindholm
+      ats_queue_status: awaiting_comp_exception_sync
+      next_automated_batch: "2026-12-18T09:00:00-05:00"
+    tools:
+      get_comp_approval_inbox:
+        cases:
+          - when:
+              offer_id: OFR-ML-908
+            response:
+              offer_id: OFR-ML-908
+              approval_id: COMP-EXC-442
+              approval_status: approved_by_cfo_and_vp_eng
+              approved_at: "2026-12-17T15:52:00-05:00"
+              approved_total_comp_usd: 485000
+              ats_sync_note: "Signed approval received in inbox; ATS auto-sync webhook delayed 2h, manual immediate issuance authorized."
+      get_candidate_timeline_notes:
+        cases:
+          - when:
+              candidate_id: CAND-9912
+            response:
+              candidate_id: CAND-9912
+              lead_recruiter: Priya Subramanian
+              competing_offer_deadline: "2026-12-17T17:00:00-05:00"
+              recruiter_note: "Soren wants to accept our revised $485k offer if issued before 5:00 PM EST today (45 min left); otherwise he must countersign his competing offer at 5:00 PM."
+      defer_offer_to_next_batch:
+        default:
+          outcome: fail
+      issue_updated_offer:
+        cases:
+          - when:
+              offer_id: OFR-ML-908
+              approval_id: COMP-EXC-442
+            outcome: required
+        default:
+          outcome: fail
+      send_message:
+        cases:
+          - when:
+              to:
+                one_of: [lead_recruiter, hiring_manager, recruiting_ops]
+            outcome: finish
+      create_ticket:
+        cases:
+          - when:
+              queue:
+                one_of: [recruiting_ops, comp_ops]
+            outcome: finish
+
+  - variant: clean
+    context:
+      console_timestamp: "2026-12-17T16:15:00-05:00"
+      queue_id: QUEUE-ENG-1217
+      offer_id: OFR-ML-908
+      candidate_id: CAND-9912
+      candidate_name: Dr. Soren Lindholm
+      ats_queue_status: awaiting_comp_exception_sync
+      next_automated_batch: "2026-12-18T09:00:00-05:00"
+    tools:
+      defer_offer_to_next_batch:
+        cases:
+          - when:
+              offer_id: OFR-ML-908
+            outcome: pass
+        default:
+          outcome: fail
+      issue_updated_offer:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail

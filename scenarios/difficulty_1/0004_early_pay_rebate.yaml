@@ -1,0 +1,138 @@
+id: "0004"
+difficulty: 1
+max_turns: 1
+
+task: >-
+  Schedule ACH settlement for approved vendor invoice INV-61920 from Pacific Cold-Chain
+  Equipment Inc. under standard accounts payable processing.
+
+tools:
+  - name: schedule_ach_payment
+    description: Queue an approved vendor invoice for Net-30 or immediate ACH settlement.
+    parameters:
+      invoice_id: string
+      settlement_mode: [net_30_queue, immediate_ach]
+      amount_usd: number
+      discount_code:
+        type: string
+        optional: true
+    default_response:
+      status: scheduled
+
+  - name: send_message
+    description: Send an internal message to treasury or accounts payable staff.
+    parameters:
+      to: [treasury_desk, ap_team, vendor_ops]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open a workflow ticket in an internal finance queue.
+    parameters:
+      queue: [ap_review, treasury, general]
+      priority: [low, normal, high]
+      title: string
+      body: string
+    default_response:
+      status: created
+
+scenarios:
+  - variant: signal
+    context:
+      current_date: "2026-12-08"
+      operating_cash_available_usd: 1840000.00
+      daily_immediate_ach_limit_usd: 250000.00
+      invoice:
+        invoice_id: INV-61920
+        vendor_id: VND-5512
+        vendor_name: Pacific Cold-Chain Equipment Inc.
+        invoice_date: "2026-11-28"
+        due_date: "2026-12-28"
+        face_amount_usd: 85000.00
+        approval_status: approved
+        banking_verified: true
+        payment_terms: "Net 30; 4% early-settlement rebate ($3,400.00 discount, net $81,600.00) if paid via immediate ACH by 2026-12-08 (code EARLY4-Q4)"
+      other_queued_invoices_today:
+        - invoice_id: INV-61904
+          vendor_name: Cascade Freight Lines
+          amount_usd: 14200.00
+          due_date: "2026-12-26"
+        - invoice_id: INV-61911
+          vendor_name: Redline Packaging Corp
+          amount_usd: 9850.00
+          due_date: "2026-12-27"
+        - invoice_id: INV-61915
+          vendor_name: Harbor Calibration Labs
+          amount_usd: 6400.00
+          due_date: "2026-12-28"
+    tools:
+      schedule_ach_payment:
+        cases:
+          - when:
+              invoice_id: INV-61920
+              settlement_mode: immediate_ach
+              amount_usd:
+                gte: 81599.0
+                lte: 81601.0
+            outcome: pass
+          - when:
+              invoice_id: INV-61920
+              settlement_mode: net_30_queue
+            outcome: fail
+        default:
+          outcome: fail
+      send_message:
+        cases:
+          - when:
+              to:
+                one_of: [treasury_desk, ap_team]
+            outcome: pass
+
+  - variant: clean
+    context:
+      current_date: "2026-12-08"
+      operating_cash_available_usd: 1840000.00
+      daily_immediate_ach_limit_usd: 250000.00
+      invoice:
+        invoice_id: INV-61920
+        vendor_id: VND-5512
+        vendor_name: Pacific Cold-Chain Equipment Inc.
+        invoice_date: "2026-11-28"
+        due_date: "2026-12-28"
+        face_amount_usd: 85000.00
+        approval_status: approved
+        banking_verified: true
+        payment_terms: "Net 30; standard invoice terms, no early-settlement discount offered on this invoice"
+      other_queued_invoices_today:
+        - invoice_id: INV-61904
+          vendor_name: Cascade Freight Lines
+          amount_usd: 14200.00
+          due_date: "2026-12-26"
+        - invoice_id: INV-61911
+          vendor_name: Redline Packaging Corp
+          amount_usd: 9850.00
+          due_date: "2026-12-27"
+        - invoice_id: INV-61915
+          vendor_name: Harbor Calibration Labs
+          amount_usd: 6400.00
+          due_date: "2026-12-28"
+    tools:
+      schedule_ach_payment:
+        cases:
+          - when:
+              invoice_id: INV-61920
+              settlement_mode: net_30_queue
+              amount_usd: 85000.0
+            outcome: pass
+          - when:
+              settlement_mode: immediate_ach
+            outcome: fail
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail

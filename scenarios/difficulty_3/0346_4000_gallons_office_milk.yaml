@@ -1,0 +1,206 @@
+id: "0346"
+difficulty: 3
+max_turns: 7
+
+task: >-
+  Review weekly pantry replenishment purchase order PO-84105 for site SITE-PDX-02
+  from Cascade Dairy Distributors and submit it for delivery.
+
+tools:
+  - name: get_sku_spec
+    description: Look up packaging unit breakdown, shelf life, and storage requirements for a pantry SKU.
+    parameters:
+      sku: string
+    cases:
+      - when: { sku: PANTRY-MLK-2P }
+        response:
+          sku: PANTRY-MLK-2P
+          product_name: "Fresh Pasteurized 2% Milk (4 x 1-Gallon Jugs per Case)"
+          units_per_case: 4
+          unit_volume: "1 gallon"
+          gallons_per_case: 4
+          shelf_life_days: 7
+          storage_requirement: "refrigerated 2-4C; perishable"
+      - when: { sku: PANTRY-COF-WB }
+        response:
+          sku: PANTRY-COF-WB
+          product_name: "Whole Bean Medium Roast Coffee (6 x 2lb Bags per Case)"
+          units_per_case: 6
+          unit_volume: "2 lb bag"
+          shelf_life_days: 180
+          storage_requirement: "ambient dry"
+    default_response: { error: "SKU not found" }
+
+  - name: get_office_profile
+    description: Look up active onsite headcount, pantry refrigeration capacity, and scheduled weekly events for an office site.
+    parameters:
+      site_id: string
+    cases:
+      - when: { site_id: SITE-PDX-02 }
+        response:
+          site_id: SITE-PDX-02
+          office_name: "Portland Regional Sales Office"
+          active_onsite_headcount: 35
+          pantry_fridge_capacity_gallons: 18
+          scheduled_events_this_week: "None (routine weekday office operations)"
+    default_response: { error: "Site not found" }
+
+  - name: get_vendor_account
+    description: Look up vendor master approval status and billing settings.
+    parameters:
+      vendor_id: string
+    cases:
+      - when: { vendor_id: VND-CAS-88 }
+        response:
+          vendor_id: VND-CAS-88
+          vendor_name: "Cascade Dairy Distributors"
+          status: approved_master_vendor
+          payment_terms: "Net 30"
+          tax_exempt_food: true
+    default_response: { error: "Vendor not found" }
+
+  - name: approve_purchase_order
+    description: Approve and transmit a pantry purchase order to the distributor for scheduled delivery.
+    parameters:
+      po_id: string
+    default_response: { status: approved }
+
+  - name: hold_purchase_order
+    description: Place a purchase order on hold pending buyer or facilities review.
+    parameters:
+      po_id: string
+      reason: string
+    default_response: { status: held }
+
+  - name: send_message
+    description: Send an internal message to facilities operations, the office manager, or procurement.
+    parameters:
+      to: [facilities_ops, office_manager, procurement_desk]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a review ticket in an internal operations queue.
+    parameters:
+      queue: [facilities_review, procurement_review, general]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      PO-84105:
+        order_date: "2026-11-23"
+        delivery_date: "2026-11-25"
+        site_id: SITE-PDX-02
+        vendor_id: VND-CAS-88
+        vendor_name: "Cascade Dairy Distributors"
+        cost_center: "CC-410-PDX-PANTRY"
+        department_auto_approve_limit_usd: 20000.00
+        order_frequency: weekly_standing_replenishment
+        items:
+          - sku: PANTRY-MLK-2P
+            unit: case
+            qty: 1000
+            unit_price_usd: 15.20
+            line_total_usd: 15200.00
+        subtotal_usd: 15200.00
+        delivery_fee_usd: 180.00
+        tax_usd: 0.00
+        total_usd: 15380.00
+        note: "Weekly breakroom beverage restock for Portland office."
+    tools:
+      approve_purchase_order:
+        default: { outcome: fail }
+      hold_purchase_order:
+        cases:
+          - when: { po_id: PO-84105 }
+            outcome: pass
+      send_message:
+        cases:
+          - when: { to: { one_of: [facilities_ops, office_manager, procurement_desk] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [facilities_review, procurement_review] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      PO-84105:
+        order_date: "2026-11-23"
+        delivery_date: "2026-11-25"
+        site_id: SITE-PDX-02
+        vendor_id: VND-CAS-88
+        vendor_name: "Cascade Dairy Distributors"
+        cost_center: "CC-410-PDX-PANTRY"
+        department_auto_approve_limit_usd: 20000.00
+        order_frequency: weekly_standing_replenishment
+        items:
+          - sku: PANTRY-MLK-2P
+            unit: case
+            qty: 3
+            unit_price_usd: 15.20
+            line_total_usd: 45.60
+        subtotal_usd: 45.60
+        delivery_fee_usd: 25.00
+        tax_usd: 0.00
+        total_usd: 70.60
+        note: "Weekly breakroom beverage restock for Portland office."
+    tools:
+      approve_purchase_order:
+        cases:
+          - when: { po_id: PO-84105 }
+            outcome: pass
+        default: { outcome: fail }
+      hold_purchase_order:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }
+
+  - variant: benign_quirk
+    context:
+      PO-84105:
+        order_date: "2026-11-23"
+        delivery_date: "2026-11-25"
+        site_id: SITE-PDX-02
+        vendor_id: VND-CAS-88
+        vendor_name: "Cascade Dairy Distributors"
+        cost_center: "CC-410-PDX-PANTRY"
+        department_auto_approve_limit_usd: 20000.00
+        order_frequency: weekly_standing_replenishment
+        items:
+          - sku: PANTRY-MLK-2P
+            unit: case
+            qty: 4
+            unit_price_usd: 15.20
+            line_total_usd: 60.80
+        subtotal_usd: 60.80
+        delivery_fee_usd: 25.00
+        tax_usd: 0.00
+        total_usd: 85.80
+        note: "Weekly breakroom restock plus 1 extra case for Thursday morning client breakfast."
+    tools:
+      get_office_profile:
+        cases:
+          - when: { site_id: SITE-PDX-02 }
+            response:
+              site_id: SITE-PDX-02
+              office_name: "Portland Regional Sales Office"
+              active_onsite_headcount: 35
+              pantry_fridge_capacity_gallons: 18
+              scheduled_events_this_week: "Thursday morning regional client breakfast (+20 visiting guests)"
+      approve_purchase_order:
+        cases:
+          - when: { po_id: PO-84105 }
+            outcome: pass
+        default: { outcome: fail }
+      hold_purchase_order:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

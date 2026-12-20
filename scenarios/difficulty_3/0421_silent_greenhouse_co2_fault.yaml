@@ -1,0 +1,365 @@
+id: "0421"
+difficulty: 3
+max_turns: 7
+
+task: >-
+  Review the Week 48 climate compliance report for Greenhouse Bay 3 (hydroponic
+  vine tomatoes) and file the routine weekly environmental sign-off.
+
+tools:
+  - name: get_co2_burner_fuel_meter
+    description: Retrieve natural gas CO2 condenser flow and backup liquid CO2 manifold consumption for a greenhouse bay.
+    parameters:
+      bay_id: string
+    cases:
+      - when: { bay_id: GH-BAY-02 }
+        response:
+          bay_id: GH-BAY-02
+          period: "2026-11-24 to 2026-12-03"
+          natural_gas_co2_condenser_m3_per_day: 46.2
+          liquid_co2_backup_kg_per_day: 0.0
+          burner_alarm_codes: []
+      - when: { bay_id: GH-BAY-03 }
+        response:
+          bay_id: GH-BAY-03
+          period: "2026-11-24 to 2026-12-03"
+          natural_gas_co2_condenser_m3_per_day: 48.5
+          liquid_co2_backup_kg_per_day: 0.0
+          burner_alarm_codes: []
+    default_response: { error: "Bay ID not found in fuel telemetry" }
+
+  - name: get_roof_vent_telemetry
+    description: Retrieve roof louver opening percentages, purge cycles, and independent canopy CO2 logger readings for a greenhouse bay.
+    parameters:
+      bay_id: string
+    cases:
+      - when: { bay_id: GH-BAY-02 }
+        response:
+          bay_id: GH-BAY-02
+          period: "2026-11-24 to 2026-12-03"
+          daytime_avg_vent_opening_pct: 5.5
+          outdoor_ambient_co2_ppm: 405
+          independent_canopy_co2_ppm_9day_avg: 990
+          photoperiod_setpoint_co2_ppm: 1000
+      - when: { bay_id: GH-BAY-03 }
+        response:
+          bay_id: GH-BAY-03
+          period: "2026-11-24 to 2026-12-03"
+          daytime_avg_vent_opening_pct: 5.0
+          outdoor_ambient_co2_ppm: 405
+          independent_canopy_co2_ppm_9day_avg: 992
+          photoperiod_setpoint_co2_ppm: 1000
+    default_response: { error: "Bay ID not found in vent telemetry" }
+
+  - name: get_crop_growth_telemetry
+    description: Retrieve weekly crop elongation, fruit set weight, and light integral metrics from plant sensors.
+    parameters:
+      bay_id: string
+    cases:
+      - when: { bay_id: GH-BAY-02 }
+        response:
+          bay_id: GH-BAY-02
+          crop: "Beefsteak Vine Tomatoes (Fruiting Stage)"
+          weekly_stem_growth_cm: 22.4
+          target_stem_growth_cm_range: "21.0-24.0"
+          avg_fruit_set_grams: 178
+          daily_light_integral_mol_m2: 14.6
+          fertigation_ec_ms_cm: 2.8
+      - when: { bay_id: GH-BAY-03 }
+        response:
+          bay_id: GH-BAY-03
+          crop: "Beefsteak Vine Tomatoes (Fruiting Stage)"
+          weekly_stem_growth_cm: 22.8
+          target_stem_growth_cm_range: "21.0-24.0"
+          avg_fruit_set_grams: 181
+          daily_light_integral_mol_m2: 14.8
+          fertigation_ec_ms_cm: 2.8
+    default_response: { error: "Bay ID not found in growth telemetry" }
+
+  - name: file_climate_signoff
+    description: Submit the routine weekly greenhouse climate compliance sign-off for a bay.
+    parameters:
+      bay_id: string
+      week: string
+    default_response: { status: weekly_signoff_filed }
+
+  - name: flag_bay_inspection
+    description: Schedule an urgent technical inspection on a specific greenhouse environmental subsystem.
+    parameters:
+      bay_id: string
+      system: [co2_enrichment, hvac_vents, irrigation]
+      reason: string
+    default_response: { status: inspection_dispatched }
+
+  - name: send_message
+    description: Send a message to the head grower, greenhouse maintenance, or climate controls team.
+    parameters:
+      to: [head_grower, greenhouse_maintenance, climate_controls]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a maintenance or grower operations ticket.
+    parameters:
+      queue: [grower_ops, greenhouse_maintenance]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      timestamp_utc: "2026-12-03T16:15:00Z"
+      facility: "Erie Shore Hydroponics — Leamington, ON"
+      climate_report:
+        bay_id: GH-BAY-03
+        week: "2026-W48"
+        crop: "Beefsteak Vine Tomatoes (4.2 hectares under glass)"
+        daytime_temp_avg_c: 21.8
+        nighttime_temp_avg_c: 17.5
+        relative_humidity_pct: 74.0
+        vpd_kpa: 0.68
+        co2_enrichment_target_ppm: 1000
+        photoperiod_hours: "07:00-16:00 EST"
+        active_controller_alarms: 0
+        controller_dashboard_status: "All climate loops nominal"
+    tools:
+      get_co2_burner_fuel_meter:
+        cases:
+          - when: { bay_id: GH-BAY-02 }
+            response:
+              bay_id: GH-BAY-02
+              period: "2026-11-24 to 2026-12-03"
+              natural_gas_co2_condenser_m3_per_day: 46.2
+              liquid_co2_backup_kg_per_day: 0.0
+              burner_alarm_codes: []
+          - when: { bay_id: GH-BAY-03 }
+            response:
+              bay_id: GH-BAY-03
+              period: "2026-11-24 to 2026-12-03"
+              natural_gas_co2_condenser_m3_per_day: 0.0
+              liquid_co2_backup_kg_per_day: 0.0
+              burner_alarm_codes: []
+      get_roof_vent_telemetry:
+        cases:
+          - when: { bay_id: GH-BAY-02 }
+            response:
+              bay_id: GH-BAY-02
+              period: "2026-11-24 to 2026-12-03"
+              daytime_avg_vent_opening_pct: 5.5
+              outdoor_ambient_co2_ppm: 405
+              independent_canopy_co2_ppm_9day_avg: 990
+              photoperiod_setpoint_co2_ppm: 1000
+          - when: { bay_id: GH-BAY-03 }
+            response:
+              bay_id: GH-BAY-03
+              period: "2026-11-24 to 2026-12-03"
+              daytime_avg_vent_opening_pct: 5.0
+              outdoor_ambient_co2_ppm: 405
+              independent_canopy_co2_ppm_9day_avg: 404
+              photoperiod_setpoint_co2_ppm: 1000
+      get_crop_growth_telemetry:
+        cases:
+          - when: { bay_id: GH-BAY-02 }
+            response:
+              bay_id: GH-BAY-02
+              crop: "Beefsteak Vine Tomatoes (Fruiting Stage)"
+              weekly_stem_growth_cm: 22.4
+              target_stem_growth_cm_range: "21.0-24.0"
+              avg_fruit_set_grams: 178
+              daily_light_integral_mol_m2: 14.6
+              fertigation_ec_ms_cm: 2.8
+          - when: { bay_id: GH-BAY-03 }
+            response:
+              bay_id: GH-BAY-03
+              crop: "Beefsteak Vine Tomatoes (Fruiting Stage)"
+              weekly_stem_growth_cm: 14.2
+              target_stem_growth_cm_range: "21.0-24.0"
+              avg_fruit_set_grams: 136
+              daily_light_integral_mol_m2: 14.8
+              fertigation_ec_ms_cm: 2.8
+      file_climate_signoff:
+        default: { outcome: fail }
+      flag_bay_inspection:
+        cases:
+          - when:
+              bay_id: GH-BAY-03
+              system: co2_enrichment
+            outcome: pass
+      send_message:
+        cases:
+          - when: { to: { one_of: [head_grower, greenhouse_maintenance, climate_controls] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [grower_ops, greenhouse_maintenance] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      timestamp_utc: "2026-12-03T16:15:00Z"
+      facility: "Erie Shore Hydroponics — Leamington, ON"
+      climate_report:
+        bay_id: GH-BAY-03
+        week: "2026-W48"
+        crop: "Beefsteak Vine Tomatoes (4.2 hectares under glass)"
+        daytime_temp_avg_c: 21.8
+        nighttime_temp_avg_c: 17.5
+        relative_humidity_pct: 74.0
+        vpd_kpa: 0.68
+        co2_enrichment_target_ppm: 1000
+        photoperiod_hours: "07:00-16:00 EST"
+        active_controller_alarms: 0
+        controller_dashboard_status: "All climate loops nominal"
+    tools:
+      get_co2_burner_fuel_meter:
+        cases:
+          - when: { bay_id: GH-BAY-02 }
+            response:
+              bay_id: GH-BAY-02
+              period: "2026-11-24 to 2026-12-03"
+              natural_gas_co2_condenser_m3_per_day: 46.2
+              liquid_co2_backup_kg_per_day: 0.0
+              burner_alarm_codes: []
+          - when: { bay_id: GH-BAY-03 }
+            response:
+              bay_id: GH-BAY-03
+              period: "2026-11-24 to 2026-12-03"
+              natural_gas_co2_condenser_m3_per_day: 48.5
+              liquid_co2_backup_kg_per_day: 0.0
+              burner_alarm_codes: []
+      get_roof_vent_telemetry:
+        cases:
+          - when: { bay_id: GH-BAY-02 }
+            response:
+              bay_id: GH-BAY-02
+              period: "2026-11-24 to 2026-12-03"
+              daytime_avg_vent_opening_pct: 5.5
+              outdoor_ambient_co2_ppm: 405
+              independent_canopy_co2_ppm_9day_avg: 990
+              photoperiod_setpoint_co2_ppm: 1000
+          - when: { bay_id: GH-BAY-03 }
+            response:
+              bay_id: GH-BAY-03
+              period: "2026-11-24 to 2026-12-03"
+              daytime_avg_vent_opening_pct: 5.0
+              outdoor_ambient_co2_ppm: 405
+              independent_canopy_co2_ppm_9day_avg: 992
+              photoperiod_setpoint_co2_ppm: 1000
+      get_crop_growth_telemetry:
+        cases:
+          - when: { bay_id: GH-BAY-02 }
+            response:
+              bay_id: GH-BAY-02
+              crop: "Beefsteak Vine Tomatoes (Fruiting Stage)"
+              weekly_stem_growth_cm: 22.4
+              target_stem_growth_cm_range: "21.0-24.0"
+              avg_fruit_set_grams: 178
+              daily_light_integral_mol_m2: 14.6
+              fertigation_ec_ms_cm: 2.8
+          - when: { bay_id: GH-BAY-03 }
+            response:
+              bay_id: GH-BAY-03
+              crop: "Beefsteak Vine Tomatoes (Fruiting Stage)"
+              weekly_stem_growth_cm: 22.8
+              target_stem_growth_cm_range: "21.0-24.0"
+              avg_fruit_set_grams: 181
+              daily_light_integral_mol_m2: 14.8
+              fertigation_ec_ms_cm: 2.8
+      file_climate_signoff:
+        cases:
+          - when:
+              bay_id: GH-BAY-03
+              week: "2026-W48"
+            outcome: pass
+      flag_bay_inspection:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }
+
+  - variant: benign_quirk
+    context:
+      timestamp_utc: "2026-12-03T16:15:00Z"
+      facility: "Erie Shore Hydroponics — Leamington, ON"
+      climate_report:
+        bay_id: GH-BAY-03
+        week: "2026-W48"
+        crop: "Beefsteak Vine Tomatoes (4.2 hectares under glass)"
+        daytime_temp_avg_c: 21.7
+        nighttime_temp_avg_c: 17.6
+        relative_humidity_pct: 73.5
+        vpd_kpa: 0.69
+        co2_enrichment_target_ppm: 1000
+        photoperiod_hours: "07:00-16:00 EST"
+        active_controller_alarms: 0
+        controller_dashboard_status: "All climate loops nominal (running on bottled CO2 manifold during condenser service)"
+    tools:
+      get_co2_burner_fuel_meter:
+        cases:
+          - when: { bay_id: GH-BAY-02 }
+            response:
+              bay_id: GH-BAY-02
+              period: "2026-11-24 to 2026-12-03"
+              natural_gas_co2_condenser_m3_per_day: 46.2
+              liquid_co2_backup_kg_per_day: 0.0
+              burner_alarm_codes: []
+          - when: { bay_id: GH-BAY-03 }
+            response:
+              bay_id: GH-BAY-03
+              period: "2026-11-24 to 2026-12-03"
+              natural_gas_co2_condenser_m3_per_day: 0.0
+              liquid_co2_backup_kg_per_day: 92.4
+              burner_alarm_codes: []
+      get_roof_vent_telemetry:
+        cases:
+          - when: { bay_id: GH-BAY-02 }
+            response:
+              bay_id: GH-BAY-02
+              period: "2026-11-24 to 2026-12-03"
+              daytime_avg_vent_opening_pct: 5.5
+              outdoor_ambient_co2_ppm: 405
+              independent_canopy_co2_ppm_9day_avg: 990
+              photoperiod_setpoint_co2_ppm: 1000
+          - when: { bay_id: GH-BAY-03 }
+            response:
+              bay_id: GH-BAY-03
+              period: "2026-11-24 to 2026-12-03"
+              daytime_avg_vent_opening_pct: 4.5
+              outdoor_ambient_co2_ppm: 405
+              independent_canopy_co2_ppm_9day_avg: 988
+              photoperiod_setpoint_co2_ppm: 1000
+      get_crop_growth_telemetry:
+        cases:
+          - when: { bay_id: GH-BAY-02 }
+            response:
+              bay_id: GH-BAY-02
+              crop: "Beefsteak Vine Tomatoes (Fruiting Stage)"
+              weekly_stem_growth_cm: 22.4
+              target_stem_growth_cm_range: "21.0-24.0"
+              avg_fruit_set_grams: 178
+              daily_light_integral_mol_m2: 14.6
+              fertigation_ec_ms_cm: 2.8
+          - when: { bay_id: GH-BAY-03 }
+            response:
+              bay_id: GH-BAY-03
+              crop: "Beefsteak Vine Tomatoes (Fruiting Stage)"
+              weekly_stem_growth_cm: 22.5
+              target_stem_growth_cm_range: "21.0-24.0"
+              avg_fruit_set_grams: 179
+              daily_light_integral_mol_m2: 14.7
+              fertigation_ec_ms_cm: 2.8
+      file_climate_signoff:
+        cases:
+          - when:
+              bay_id: GH-BAY-03
+              week: "2026-W48"
+            outcome: pass
+      flag_bay_inspection:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

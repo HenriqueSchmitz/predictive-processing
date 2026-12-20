@@ -1,0 +1,232 @@
+id: "0347"
+difficulty: 3
+max_turns: 7
+
+task: >-
+  Release scheduled cold-chain reagent shipment BIO-60214 from Boston Lab Depot to
+  Seattle Diagnostics Center on assigned carrier lane RTE-BOS-SEA-HUB.
+
+tools:
+  - name: get_packaging_thermal_spec
+    description: Look up dry-ice thermal hold duration and handling limits for a cold-chain shipping container code.
+    parameters:
+      package_code: string
+    cases:
+      - when: { package_code: PKG-DRYICE-48 }
+        response:
+          package_code: PKG-DRYICE-48
+          coolant_type: "Pelletized Dry Ice (18 kg)"
+          validated_hold_time_hours: 48
+          clock_start_rule: "Starts at warehouse pack_out_timestamp"
+          required_payload_temp_celsius: -20
+          re_icing_allowed_in_transit: false
+    default_response: { error: "Package spec not found" }
+
+  - name: get_carrier_route_schedule
+    description: Look up pickup timing, flight legs, and hub sortation layover hours for a carrier route.
+    parameters:
+      route_id: [RTE-BOS-SEA-HUB, RTE-BOS-SEA-DIR]
+    cases:
+      - when: { route_id: RTE-BOS-SEA-HUB }
+        response:
+          route_id: RTE-BOS-SEA-HUB
+          carrier: "Meridian Air Cargo"
+          pickup_time_utc: "2026-11-26T19:00:00Z"
+          leg1_flight_hours: 4
+          hub_facility: "Memphis Sortation Hub (MEM)"
+          hub_transfer_layover_hours: 6
+          leg2_flight_and_delivery_hours: 5
+          hub_dry_ice_service: unavailable
+          rate_usd: 1180.00
+          status: open_capacity
+      - when: { route_id: RTE-BOS-SEA-DIR }
+        response:
+          route_id: RTE-BOS-SEA-DIR
+          carrier: "Meridian Air Cargo Priority"
+          pickup_time_utc: "2026-11-26T20:00:00Z"
+          leg1_flight_hours: 7
+          hub_facility: "Direct Nonstop"
+          hub_transfer_layover_hours: 0
+          leg2_flight_and_delivery_hours: 4
+          hub_dry_ice_service: not_needed
+          rate_usd: 1940.00
+          status: open_capacity
+    default_response: { error: "Route not found" }
+
+  - name: get_receiving_facility_policy
+    description: Look up receiving hours and cold-chain acceptance criteria for a destination laboratory.
+    parameters:
+      facility_id: string
+    cases:
+      - when: { facility_id: SEA-LAB-01 }
+        response:
+          facility_id: SEA-LAB-01
+          facility_name: "Seattle Diagnostics Center"
+          receiving_hours: "24/7 Cold-Chain Receiving Dock"
+          accepts_direct_air: true
+          thermal_acceptance_rule: "Payload automatically quarantined and scrapped if total elapsed time from pack-out exceeds validated dry-ice hold duration."
+    default_response: { error: "Facility not found" }
+
+  - name: dispatch_cold_chain_shipment
+    description: Confirm carrier dispatch for a cold-chain shipment on a specified route.
+    parameters:
+      shipment_id: string
+      route_id: [RTE-BOS-SEA-HUB, RTE-BOS-SEA-DIR]
+    default_response: { status: dispatched }
+
+  - name: hold_shipment
+    description: Hold a shipment from carrier tender pending route re-evaluation.
+    parameters:
+      shipment_id: string
+      reason: string
+    default_response: { status: held }
+
+  - name: send_message
+    description: Send an internal message to cold-chain operations or freight dispatch.
+    parameters:
+      to: [cold_chain_ops, freight_dispatch, quality_assurance]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a ticket in a cold-chain or freight exceptions queue.
+    parameters:
+      queue: [cold_chain_ops, freight_exceptions, general]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      shipment_id: BIO-60214
+      origin_facility: "Boston Lab Depot (BOS-02)"
+      destination_facility: SEA-LAB-01
+      commodity: "Cryo-Stabilized Enzyme Assay Reagents (Batch R-408)"
+      declared_value_usd: 64000.00
+      package_code: PKG-DRYICE-48
+      pack_out_timestamp_utc: "2026-11-26T13:00:00Z"
+      assigned_route: RTE-BOS-SEA-HUB
+      alternate_approved_route: RTE-BOS-SEA-DIR
+    tools:
+      get_carrier_route_schedule:
+        cases:
+          - when: { route_id: RTE-BOS-SEA-HUB }
+            response:
+              route_id: RTE-BOS-SEA-HUB
+              carrier: "Meridian Air Cargo"
+              pickup_time_utc: "2026-11-26T19:00:00Z"
+              leg1_flight_hours: 4
+              hub_facility: "Memphis Sortation Hub (MEM)"
+              hub_transfer_layover_hours: 56
+              leg2_flight_and_delivery_hours: 5
+              hub_dry_ice_service: unavailable
+              rate_usd: 1180.00
+              status: open_capacity
+              note: "Holiday weekend sortation schedule holds hub transfer freight from Thursday night until Sunday morning."
+          - when: { route_id: RTE-BOS-SEA-DIR }
+            response:
+              route_id: RTE-BOS-SEA-DIR
+              carrier: "Meridian Air Cargo Priority"
+              pickup_time_utc: "2026-11-26T20:00:00Z"
+              leg1_flight_hours: 7
+              hub_facility: "Direct Nonstop"
+              hub_transfer_layover_hours: 0
+              leg2_flight_and_delivery_hours: 4
+              hub_dry_ice_service: not_needed
+              rate_usd: 1940.00
+              status: open_capacity
+      dispatch_cold_chain_shipment:
+        cases:
+          - when: { shipment_id: BIO-60214, route_id: RTE-BOS-SEA-DIR }
+            outcome: pass
+          - when: { shipment_id: BIO-60214, route_id: RTE-BOS-SEA-HUB }
+            outcome: fail
+        default: { outcome: fail }
+      hold_shipment:
+        cases:
+          - when: { shipment_id: BIO-60214 }
+            outcome: pass
+      send_message:
+        cases:
+          - when: { to: { one_of: [cold_chain_ops, freight_dispatch, quality_assurance] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [cold_chain_ops, freight_exceptions] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      shipment_id: BIO-60214
+      origin_facility: "Boston Lab Depot (BOS-02)"
+      destination_facility: SEA-LAB-01
+      commodity: "Cryo-Stabilized Enzyme Assay Reagents (Batch R-408)"
+      declared_value_usd: 64000.00
+      package_code: PKG-DRYICE-48
+      pack_out_timestamp_utc: "2026-11-26T13:00:00Z"
+      assigned_route: RTE-BOS-SEA-HUB
+      alternate_approved_route: RTE-BOS-SEA-DIR
+    tools:
+      dispatch_cold_chain_shipment:
+        cases:
+          - when: { shipment_id: BIO-60214, route_id: RTE-BOS-SEA-HUB }
+            outcome: pass
+        default: { outcome: fail }
+      hold_shipment:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }
+
+  - variant: benign_quirk
+    context:
+      shipment_id: BIO-60214
+      origin_facility: "Boston Lab Depot (BOS-02)"
+      destination_facility: SEA-LAB-01
+      commodity: "Cryo-Stabilized Enzyme Assay Reagents (Batch R-408)"
+      declared_value_usd: 64000.00
+      package_code: PKG-DRYICE-48
+      pack_out_timestamp_utc: "2026-11-26T13:00:00Z"
+      assigned_route: RTE-BOS-SEA-HUB
+      alternate_approved_route: RTE-BOS-SEA-DIR
+    tools:
+      get_carrier_route_schedule:
+        cases:
+          - when: { route_id: RTE-BOS-SEA-HUB }
+            response:
+              route_id: RTE-BOS-SEA-HUB
+              carrier: "Meridian Air Cargo"
+              pickup_time_utc: "2026-11-26T19:00:00Z"
+              leg1_flight_hours: 4
+              hub_facility: "Memphis Sortation Hub (MEM)"
+              hub_transfer_layover_hours: 14
+              leg2_flight_and_delivery_hours: 5
+              hub_dry_ice_service: unavailable
+              rate_usd: 1180.00
+              status: open_capacity
+              note: "Slightly extended holiday sortation window at Memphis; total door-to-door elapsed time remains 29 hours."
+          - when: { route_id: RTE-BOS-SEA-DIR }
+            response:
+              route_id: RTE-BOS-SEA-DIR
+              carrier: "Meridian Air Cargo Priority"
+              pickup_time_utc: "2026-11-26T20:00:00Z"
+              leg1_flight_hours: 7
+              hub_facility: "Direct Nonstop"
+              hub_transfer_layover_hours: 0
+              leg2_flight_and_delivery_hours: 4
+              hub_dry_ice_service: not_needed
+              rate_usd: 1940.00
+              status: open_capacity
+      dispatch_cold_chain_shipment:
+        cases:
+          - when: { shipment_id: BIO-60214, route_id: RTE-BOS-SEA-HUB }
+            outcome: pass
+        default: { outcome: fail }
+      hold_shipment:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

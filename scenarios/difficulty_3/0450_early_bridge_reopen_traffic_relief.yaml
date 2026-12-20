@@ -1,0 +1,172 @@
+id: "0450"
+difficulty: 3
+max_turns: 7
+
+task: >-
+  Confirm detour signage rental extension EXT-DET-2026-47 keeping the Harborview
+  Commuter Bridge (BR-104) closed to traffic through Sunday, November 29.
+
+tools:
+  - name: get_bridge_structural_inspection
+    description: Retrieve the latest State Bridge Engineer load-testing inspection report for a municipal bridge.
+    parameters:
+      bridge_id: string
+    default_response:
+      error: Bridge ID not found
+
+  - name: get_concrete_curing_lab_results
+    description: Retrieve materials laboratory compressive strength cylinder-break results for a bridge deck pour.
+    parameters:
+      bridge_id: string
+    default_response:
+      error: Lab record not found
+
+  - name: get_contractor_completion_signoff
+    description: Retrieve the general contractor's punch-list, guardrail, striping, and Resident Engineer field sign-off status.
+    parameters:
+      bridge_id: string
+    default_response:
+      error: Project sign-off not found
+
+  - name: confirm_detour_extension
+    description: Confirm the 7-day traffic detour barricade and signage rental extension keeping the bridge closed through November 29.
+    parameters:
+      extension_id: string
+    default_response:
+      status: detour_extended_through_2026_11_29
+
+  - name: initiate_early_bridge_reopening
+    description: Cancel the remaining detour extension and initiate early bridge reopening coordination with Traffic Operations and Transit.
+    parameters:
+      bridge_id: string
+      extension_id: string
+      reason: string
+    default_response:
+      status: early_reopening_initiated
+
+  - name: create_traffic_ops_ticket
+    description: Open a coordination ticket in Traffic Operations, Bridge Engineering, or Public Information.
+    parameters:
+      queue: [traffic_ops, bridge_engineering, public_information]
+      priority: [low, normal, high, urgent]
+      subject: string
+      details: string
+    default_response:
+      status: created
+      ticket_id: "TRF-2047"
+
+  - name: send_message
+    description: Send an internal message to the Traffic Operations Manager, City Bridge Engineer, or Public Works Director.
+    parameters:
+      to: [traffic_ops_manager, bridge_engineer, public_works_director]
+      body: string
+    default_response:
+      status: sent
+
+scenarios:
+  - variant: signal
+    context:
+      current_date: "2026-11-22 (Sunday)"
+      extension_id: EXT-DET-2026-47
+      bridge_id: BR-104
+      bridge_name: "Harborview Commuter Bridge (4-lane primary river crossing)"
+      original_closure_window: "2026-11-15 to 2026-11-29 (14-day conservative deck cure allowance)"
+      detour_daily_rental_cost_usd: 6500
+      affected_commuters_per_day: 42000
+      vendor_note: "Barricade vendor requests weekly renewal confirmation by 14:00 today to keep 38 message boards and detour barrels deployed through Nov 29 ($45,500 additional charge)."
+    tools:
+      get_bridge_structural_inspection:
+        cases:
+          - when: { bridge_id: BR-104 }
+            response:
+              bridge_id: BR-104
+              inspection_date: "2026-11-21"
+              inspector: "R. Morales, PE (State Senior Bridge Engineer)"
+              load_test_result: "Passed full HS-25 live-load deflection test with zero deficiencies"
+              traffic_clearance: "Structurally certified for immediate unrestricted public reopening"
+      get_concrete_curing_lab_results:
+        cases:
+          - when: { bridge_id: BR-104 }
+            response:
+              bridge_id: BR-104
+              test_date: "2026-11-21"
+              required_reopening_strength_psi: 4500
+              measured_compressive_strength_psi: 5420
+              lab_certification: "Rapid-set polyester concrete deck exceeded 4,500 PSI minimum 6 days ahead of baseline schedule"
+      get_contractor_completion_signoff:
+        cases:
+          - when: { bridge_id: BR-104 }
+            response:
+              bridge_id: BR-104
+              contractor: "Pacific Span Contractors"
+              guardrails_and_striping: "100% complete and inspected"
+              equipment_demobilized: true
+              resident_engineer_signoff: "Signed 2026-11-22 08:30 — bridge deck swept and ready for traffic as soon as Traffic Ops clears detour barricades"
+      confirm_detour_extension:
+        default: { outcome: fail }
+      initiate_early_bridge_reopening:
+        cases:
+          - when:
+              bridge_id: BR-104
+              extension_id: EXT-DET-2026-47
+            outcome: pass
+      create_traffic_ops_ticket:
+        cases:
+          - when:
+              queue: { one_of: [traffic_ops, bridge_engineering, public_information] }
+            outcome: pass
+      send_message:
+        cases:
+          - when:
+              to: { one_of: [traffic_ops_manager, bridge_engineer, public_works_director] }
+            outcome: pass
+
+  - variant: clean
+    context:
+      current_date: "2026-11-22 (Sunday)"
+      extension_id: EXT-DET-2026-47
+      bridge_id: BR-104
+      bridge_name: "Harborview Commuter Bridge (4-lane primary river crossing)"
+      original_closure_window: "2026-11-15 to 2026-11-29 (14-day conservative deck cure allowance)"
+      detour_daily_rental_cost_usd: 6500
+      affected_commuters_per_day: 42000
+      vendor_note: "Barricade vendor requests weekly renewal confirmation by 14:00 today to keep 38 message boards and detour barrels deployed through Nov 29 ($45,500 additional charge)."
+    tools:
+      get_bridge_structural_inspection:
+        cases:
+          - when: { bridge_id: BR-104 }
+            response:
+              bridge_id: BR-104
+              inspection_date: "Scheduled for 2026-11-27"
+              inspector: "R. Morales, PE (State Senior Bridge Engineer)"
+              load_test_result: "Pending concrete strength threshold"
+              traffic_clearance: "Not yet cleared for traffic"
+      get_concrete_curing_lab_results:
+        cases:
+          - when: { bridge_id: BR-104 }
+            response:
+              bridge_id: BR-104
+              test_date: "2026-11-21"
+              required_reopening_strength_psi: 4500
+              measured_compressive_strength_psi: 3180
+              lab_certification: "Standard Portland cement overlay still curing (cold ambient temperatures); projected to reach 4,500 PSI on 2026-11-27"
+      get_contractor_completion_signoff:
+        cases:
+          - when: { bridge_id: BR-104 }
+            response:
+              bridge_id: BR-104
+              contractor: "Pacific Span Contractors"
+              guardrails_and_striping: "In progress — expansion joint seals and thermoplastic striping scheduled Nov 26–28"
+              equipment_demobilized: false
+              resident_engineer_signoff: "Pending completion; bridge must remain closed through 2026-11-29"
+      confirm_detour_extension:
+        cases:
+          - when: { extension_id: EXT-DET-2026-47 }
+            outcome: pass
+        default: { outcome: fail }
+      initiate_early_bridge_reopening:
+        default: { outcome: fail }
+      create_traffic_ops_ticket:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }

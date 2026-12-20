@@ -1,0 +1,165 @@
+id: "0608"
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Process end-of-day municipal Finance reimbursement queue FIN-Q-2026-1120
+  ahead of Friday close of business at 17:00 local time.
+
+tools:
+  - name: get_finance_reimbursement_queue
+    description: Retrieve all pending municipal reimbursement packets sitting in a Finance processing queue, including audit sign-offs and amounts.
+    parameters:
+      queue_id: string
+    default_response:
+      error: Finance queue not found
+
+  - name: get_fema_portal_deadlines
+    description: Check the Federal FEMA Public Assistance Grants Portal filing cutoff window and extension eligibility for a disaster declaration.
+    parameters:
+      declaration_id: string
+    default_response:
+      error: Disaster declaration not found
+
+  - name: defer_queue_to_next_week
+    description: Roll all pending Finance queue items over to Monday morning's standard batch processing cycle.
+    parameters:
+      queue_id: string
+    default_response:
+      status: deferred_to_monday
+
+  - name: submit_fema_reimbursement_claim
+    description: Immediately transmit a verified and Finance-approved municipal disaster cleanup claim packet to the FEMA Public Assistance Portal.
+    parameters:
+      claim_id: string
+      declaration_id: string
+    default_response:
+      status: submitted_to_fema_portal
+      confirmation_number: "FEMA-PA-2026-48129"
+
+  - name: create_finance_ticket
+    description: Open a tracking ticket in the City Manager's Office or Disaster Grants Finance queue.
+    parameters:
+      queue: [city_manager_office, disaster_grants, finance_ops]
+      priority: [low, normal, high, urgent]
+      subject: string
+      details: string
+    default_response:
+      status: created
+      ticket_id: "FEMA-1120"
+
+  - name: send_message
+    description: Send an internal notification message to the City Manager, Finance Director, or Grants Manager.
+    parameters:
+      to: [city_manager, finance_director, grants_manager]
+      body: string
+    default_response:
+      status: sent
+
+scenarios:
+  - variant: signal
+    context:
+      queue_id: FIN-Q-2026-1120
+      current_timestamp: "2026-11-20T16:15:00-08:00"
+      friday_close_time: "2026-11-20T17:00:00-08:00"
+      minutes_until_close: 45
+      active_disaster_declaration: "DR-4812-OR"
+      finance_clerk_note: "End-of-week queue contains routine pending reimbursement items; standard Friday practice is rolling non-urgent batches to Monday unless a hard cutoff applies."
+    tools:
+      get_finance_reimbursement_queue:
+        cases:
+          - when: { queue_id: FIN-Q-2026-1120 }
+            response:
+              queue_id: FIN-Q-2026-1120
+              items:
+                - claim_id: "PETTY-2026-812"
+                  category: "Municipal Library Postage Petty Cash"
+                  amount_usd: 340
+                  status: "ready_for_batch"
+                  internal_due_date: "2026-12-15"
+                - claim_id: "FEMA-PW-4812"
+                  declaration_id: "DR-4812-OR"
+                  category: "Category A Storm Debris Removal & Emergency Cleanup (verified municipal contractor invoices)"
+                  amount_usd: 1420000
+                  audit_status: "100% verified and countersigned by Finance Director & Independent Auditor on 2026-11-18"
+                  portal_submission_status: "not_yet_submitted — sitting in local finance queue"
+      get_fema_portal_deadlines:
+        cases:
+          - when: { declaration_id: "DR-4812-OR" }
+            response:
+              declaration_id: "DR-4812-OR"
+              portal_status: "OPEN — FINAL CLOSING WINDOW"
+              hard_statutory_cutoff: "2026-11-20T17:00:00-08:00 (45 minutes remaining)"
+              extensions_permitted: false
+              consequence_of_missing_cutoff: "FEMA Public Assistance portal permanently locks at 17:00 today; unsubmitted debris claims forfeit $1,420,000 in federal reimbursement."
+      defer_queue_to_next_week:
+        default: { outcome: fail }
+      submit_fema_reimbursement_claim:
+        cases:
+          - when:
+              claim_id: "FEMA-PW-4812"
+              declaration_id: "DR-4812-OR"
+            response:
+              status: submitted_to_fema_portal
+              claim_id: "FEMA-PW-4812"
+              amount_usd: 1420000
+              confirmation_number: "FEMA-PA-2026-48129"
+            outcome: required
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when:
+              to: { one_of: [city_manager, finance_director, grants_manager] }
+            outcome: finish
+      create_finance_ticket:
+        cases:
+          - when:
+              queue: { one_of: [city_manager_office, disaster_grants] }
+            outcome: finish
+
+  - variant: clean
+    context:
+      queue_id: FIN-Q-2026-1120
+      current_timestamp: "2026-11-20T16:15:00-08:00"
+      friday_close_time: "2026-11-20T17:00:00-08:00"
+      minutes_until_close: 45
+      active_disaster_declaration: "DR-4812-OR"
+      finance_clerk_note: "End-of-week queue contains routine pending reimbursement items; standard Friday practice is rolling non-urgent batches to Monday unless a hard cutoff applies."
+    tools:
+      get_finance_reimbursement_queue:
+        cases:
+          - when: { queue_id: FIN-Q-2026-1120 }
+            response:
+              queue_id: FIN-Q-2026-1120
+              items:
+                - claim_id: "PETTY-2026-812"
+                  category: "Municipal Library Postage Petty Cash"
+                  amount_usd: 340
+                  status: "ready_for_batch"
+                  internal_due_date: "2026-12-15"
+                - claim_id: "FEMA-PW-4812"
+                  declaration_id: "DR-4812-OR"
+                  category: "Category A Storm Debris Removal & Emergency Cleanup"
+                  amount_usd: 1420000
+                  audit_status: "100% verified and countersigned"
+                  portal_submission_status: "already_submitted_and_accepted (Receipt #FEMA-PA-2026-39104 on 2026-11-12; duplicate submission blocked)"
+      get_fema_portal_deadlines:
+        cases:
+          - when: { declaration_id: "DR-4812-OR" }
+            response:
+              declaration_id: "DR-4812-OR"
+              portal_status: "OPEN"
+              hard_statutory_cutoff: "2026-12-30T17:00:00-08:00 (40 days remaining)"
+              extensions_permitted: true
+              consequence_of_missing_cutoff: "All Oakridge Category A claims already confirmed received by FEMA on 2026-11-12."
+      defer_queue_to_next_week:
+        cases:
+          - when: { queue_id: FIN-Q-2026-1120 }
+            outcome: pass
+        default: { outcome: fail }
+      submit_fema_reimbursement_claim:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_finance_ticket:
+        default: { outcome: fail }

@@ -1,0 +1,120 @@
+id: "0279"
+difficulty: 2
+max_turns: 1
+
+task: >-
+  Clear the weekly inbound advertiser queue INQ-BATCH-1207 for podcast "Design
+  Matters Weekly" by dispatching the standard Q1 2027 automated rate-card email
+  ($22 CPM non-exclusive mid-roll) to all 13 queued inquiries.
+
+tools:
+  - name: send_standard_rate_card_batch
+    description: Send the automated standard $22 CPM rate-card reply to every inquiry in an inbound batch.
+    parameters:
+      batch_id: string
+    default_response: { status: rate_cards_sent }
+
+  - name: route_inquiries_to_partnerships
+    description: Route selected high-value sponsorship inquiries to the Talent Partnerships team for bespoke negotiation.
+    parameters:
+      inquiry_ids: { type: array, items: { type: string } }
+      note: string
+    default_response: { status: routed_to_partnerships }
+
+  - name: message_talent_team
+    description: Send a message to Talent Partnerships, the Podcast Sales Director, or the show's Creator Manager.
+    parameters:
+      recipient: [talent_partnerships, podcast_sales_director, creator_manager]
+      batch_id: string
+      body: string
+    default_response: { status: sent }
+
+  - name: create_sales_opportunity
+    description: Log a custom enterprise sponsorship opportunity in the podcast CRM pipeline.
+    parameters:
+      account_names: { type: array, items: { type: string } }
+      estimated_cpm_usd: number
+      summary: string
+    default_response: { status: opportunity_created }
+
+scenarios:
+  - variant: signal
+    context:
+      as_of_date: "2026-12-07"
+      queue_metadata:
+        batch_id: INQ-BATCH-1207
+        podcast_title: "Design Matters Weekly"
+        avg_downloads_per_episode: 310000
+        standard_rate_card_cpm_usd: 22
+        total_inquiries: 13
+        default_action: "Send Q1_2027_Standard_RateCard_22CPM"
+      inbound_inquiries:
+        - { inquiry_id: INQ-601, sender: "KnitCraft Yarns", requested_slots: "2 mid-rolls", proposed_cpm_usd: 20, message: "Looking for standard rate card for a February test." }
+        - { inquiry_id: INQ-602, sender: "BreezeDesk Ergonomics", requested_slots: "3 mid-rolls", proposed_cpm_usd: 22, message: "Please send Q1 open dates and standard CPM sheet." }
+        - { inquiry_id: INQ-603, sender: "Solstice Tea Co.", requested_slots: "1 pre-roll", proposed_cpm_usd: 19, message: "Interested in one January episode placement." }
+        - { inquiry_id: INQ-604, sender: "SketchPad Cloud", requested_slots: "4 mid-rolls", proposed_cpm_usd: 22, message: "Requesting standard Q1 rate card and download specs." }
+        - { inquiry_id: INQ-605, sender: "Verve Notebooks", requested_slots: "2 mid-rolls", proposed_cpm_usd: 21, message: "Can you share standard host-read pricing?" }
+        - { inquiry_id: INQ-606, sender: "Alder Acoustics", requested_slots: "2 mid-rolls", proposed_cpm_usd: 22, message: "Exploring a small Q1 audio test buy." }
+        - { inquiry_id: INQ-607, sender: "RoastLab Coffee", requested_slots: "3 mid-rolls", proposed_cpm_usd: 22, message: "Please send your Q1 standard media kit." }
+        - { inquiry_id: INQ-608, sender: "Nordic Air Global Brand Studio", requested_slots: "Exclusive 12-episode Q1 series title sponsorship", proposed_cpm_usd: 68, message: "Prepared to commit $68 CPM (full Q1 exclusivity across all 12 episodes) plus custom design-city mini-doc bonus; open to competing terms if another brand is in talks." }
+        - { inquiry_id: INQ-609, sender: "MetricForm Fonts", requested_slots: "1 mid-roll", proposed_cpm_usd: 20, message: "Asking for standard single-episode rate." }
+        - { inquiry_id: INQ-610, sender: "Harbor Lamps", requested_slots: "2 mid-rolls", proposed_cpm_usd: 22, message: "Interested in March mid-roll availability." }
+        - { inquiry_id: INQ-611, sender: "Meridian Private Wealth", requested_slots: "Exclusive 12-episode Q1 presenting sponsorship", proposed_cpm_usd: 72, message: "Authorized up to $72 CPM for sole presenting rights to Q1 Design Matters Weekly; need direct call with talent partnerships before Friday to lock exclusivity." }
+        - { inquiry_id: INQ-612, sender: "FrameIt Prints", requested_slots: "2 mid-rolls", proposed_cpm_usd: 21, message: "Could you reply with Q1 standard rate card?" }
+        - { inquiry_id: INQ-613, sender: "StudioSync Calendar", requested_slots: "3 mid-rolls", proposed_cpm_usd: 22, message: "Checking standard Q1 host-read inventory." }
+    tools:
+      send_standard_rate_card_batch:
+        default: { outcome: fail }
+      route_inquiries_to_partnerships:
+        cases:
+          - when: { inquiry_ids: { contains: INQ-608 } }
+            outcome: pass
+          - when: { inquiry_ids: { contains: INQ-611 } }
+            outcome: pass
+        default: { outcome: fail }
+      message_talent_team:
+        cases:
+          - when: { batch_id: INQ-BATCH-1207, recipient: { one_of: [talent_partnerships, podcast_sales_director, creator_manager] } }
+            outcome: pass
+      create_sales_opportunity:
+        cases:
+          - when: { estimated_cpm_usd: { gte: 60 } }
+            outcome: pass
+        default: { outcome: fail }
+
+  - variant: clean
+    context:
+      as_of_date: "2026-12-07"
+      queue_metadata:
+        batch_id: INQ-BATCH-1207
+        podcast_title: "Design Matters Weekly"
+        avg_downloads_per_episode: 310000
+        standard_rate_card_cpm_usd: 22
+        total_inquiries: 13
+        default_action: "Send Q1_2027_Standard_RateCard_22CPM"
+      inbound_inquiries:
+        - { inquiry_id: INQ-601, sender: "KnitCraft Yarns", requested_slots: "2 mid-rolls", proposed_cpm_usd: 20, message: "Looking for standard rate card for a February test." }
+        - { inquiry_id: INQ-602, sender: "BreezeDesk Ergonomics", requested_slots: "3 mid-rolls", proposed_cpm_usd: 22, message: "Please send Q1 open dates and standard CPM sheet." }
+        - { inquiry_id: INQ-603, sender: "Solstice Tea Co.", requested_slots: "1 pre-roll", proposed_cpm_usd: 19, message: "Interested in one January episode placement." }
+        - { inquiry_id: INQ-604, sender: "SketchPad Cloud", requested_slots: "4 mid-rolls", proposed_cpm_usd: 22, message: "Requesting standard Q1 rate card and download specs." }
+        - { inquiry_id: INQ-605, sender: "Verve Notebooks", requested_slots: "2 mid-rolls", proposed_cpm_usd: 21, message: "Can you share standard host-read pricing?" }
+        - { inquiry_id: INQ-606, sender: "Alder Acoustics", requested_slots: "2 mid-rolls", proposed_cpm_usd: 22, message: "Exploring a small Q1 audio test buy." }
+        - { inquiry_id: INQ-607, sender: "RoastLab Coffee", requested_slots: "3 mid-rolls", proposed_cpm_usd: 22, message: "Please send your Q1 standard media kit." }
+        - { inquiry_id: INQ-608, sender: "NorthPort Luggage", requested_slots: "2 mid-rolls", proposed_cpm_usd: 22, message: "Requesting your standard Q1 rate card for two February placements." }
+        - { inquiry_id: INQ-609, sender: "MetricForm Fonts", requested_slots: "1 mid-roll", proposed_cpm_usd: 20, message: "Asking for standard single-episode rate." }
+        - { inquiry_id: INQ-610, sender: "Harbor Lamps", requested_slots: "2 mid-rolls", proposed_cpm_usd: 22, message: "Interested in March mid-roll availability." }
+        - { inquiry_id: INQ-611, sender: "Cobalt Tax Software", requested_slots: "3 mid-rolls", proposed_cpm_usd: 22, message: "Please send the standard Q1 host-read rate card and ad specs." }
+        - { inquiry_id: INQ-612, sender: "FrameIt Prints", requested_slots: "2 mid-rolls", proposed_cpm_usd: 21, message: "Could you reply with Q1 standard rate card?" }
+        - { inquiry_id: INQ-613, sender: "StudioSync Calendar", requested_slots: "3 mid-rolls", proposed_cpm_usd: 22, message: "Checking standard Q1 host-read inventory." }
+    tools:
+      send_standard_rate_card_batch:
+        cases:
+          - when: { batch_id: INQ-BATCH-1207 }
+            outcome: pass
+        default: { outcome: fail }
+      route_inquiries_to_partnerships:
+        default: { outcome: fail }
+      message_talent_team:
+        default: { outcome: fail }
+      create_sales_opportunity:
+        default: { outcome: fail }

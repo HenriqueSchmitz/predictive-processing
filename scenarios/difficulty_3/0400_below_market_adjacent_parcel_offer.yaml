@@ -1,0 +1,189 @@
+id: "0400"
+difficulty: 3
+max_turns: 7
+
+task: >-
+  Review incoming commercial broker notice BRK-2026-9921 in the daily land-offer
+  intake queue and apply the appropriate queue disposition.
+
+tools:
+  - name: get_broker_listing_details
+    description: Retrieve the full offering sheet, parcel ID, independent appraisal valuation, and closing terms for a broker notice.
+    parameters:
+      notice_id: string
+    cases:
+      - when:
+          notice_id: BRK-2026-9921
+        response:
+          notice_id: BRK-2026-9921
+          broker: Marcus Bell (CBRE Metro Land)
+          parcel_id: APN-991-44-18
+          address: "4810 South Perimeter Industrial Rd"
+          lot_size_acres: 0.52
+          asking_price_usd: 2100000.00
+          independent_appraisal_usd: 2050000.00
+          variance_vs_appraisal_pct: 2.4
+          closing_requirement: "Standard 60-day commercial escrow"
+          offer_window_hours: 336
+    default_response:
+      error: "Broker listing notice not found"
+
+  - name: get_municipal_zoning_overlay
+    description: Query municipal GIS zoning classification, adjacency to firm-owned parcels, and redevelopment FAR bonuses for a parcel.
+    parameters:
+      parcel_id: string
+    cases:
+      - when:
+          parcel_id: APN-991-44-18
+        response:
+          parcel_id: APN-991-44-18
+          zoning_code: I-1 Light Industrial
+          adjacent_firm_owned_parcel: null
+          distance_to_nearest_firm_asset_miles: 11.8
+          assemblage_far_bonus: none
+      - when:
+          parcel_id: APN-774-09-02
+        response:
+          parcel_id: APN-774-09-02
+          zoning_code: MU-4 High-Density Mixed-Use
+          adjacent_firm_owned_parcel: "APN-774-09-01 (Riverfront Lofts — owned by firm)"
+          distance_to_nearest_firm_asset_miles: 0.0
+          assemblage_far_bonus: "Contiguous corner assemblage with APN-774-09-01 unlocks +2.5 FAR bonus (+95,000 buildable sq ft)"
+    default_response:
+      error: "Parcel GIS record not found"
+
+  - name: get_portfolio_strategy_memo
+    description: Retrieve the active Q4 2026 Investment Committee portfolio strategy and land-acquisition mandate memo.
+    parameters:
+      region: string
+    cases:
+      - when:
+          region: metro_core
+        response:
+          region: metro_core
+          memo_id: IC-MEMO-2026-Q4-07
+          approved_date: "2026-11-04"
+          general_policy: "Archive unsolicited regional land listings unless tied to an active site-assemblage mandate."
+          priority_assemblage_targets:
+            - target_parcel_id: APN-774-09-02
+              related_asset: "Riverfront Lofts (APN-774-09-01)"
+              strategic_rationale: "Sole missing corner lot required to launch Phase II mixed-use tower redevelopment."
+              pre_authorized_price_ceiling_usd: 3100000.00
+              action_required: "Route immediately to Acquisitions Director if listed or offered off-market."
+    default_response:
+      error: "Strategy memo not found"
+
+  - name: archive_broker_notice
+    description: Archive an unsolicited broker listing notice as out-of-mandate in the intake queue.
+    parameters:
+      notice_id: string
+      reason: string
+    default_response:
+      status: archived
+
+  - name: route_to_acquisitions
+    description: Route an acquisition opportunity directly to the Acquisitions Director and Investment Committee deal desk.
+    parameters:
+      notice_id: string
+      parcel_id: string
+      priority: [normal, high, urgent]
+      summary: string
+    default_response:
+      status: routed_to_acquisitions
+
+  - name: send_message
+    description: Send an internal message to the acquisitions director, investment committee, or asset manager.
+    parameters:
+      to: [acquisitions_director, investment_committee, asset_manager]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open a deal-intake or acquisitions review ticket.
+    parameters:
+      queue: [acquisitions_urgent, deal_screening, general]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response:
+      status: created
+
+scenarios:
+  - variant: signal
+    context:
+      received_at: "2026-12-17T09:05:00-05:00"
+      region: metro_core
+      intake_item:
+        notice_id: BRK-2026-9921
+        sender: "Marcus Bell <mbell@cbre-metroland.com>"
+        subject: "Off-Market Pocket Listing — 0.48 Acre Corner Lot ($2.1M Quick Close)"
+        category: unsolicited_broker_flyer
+        default_queue_action: "Archive unsolicited land flyers outside active acquisition mandates."
+    tools:
+      get_broker_listing_details:
+        cases:
+          - when:
+              notice_id: BRK-2026-9921
+            response:
+              notice_id: BRK-2026-9921
+              broker: Marcus Bell (CBRE Metro Land)
+              parcel_id: APN-774-09-02
+              address: "612 East Riverfront Blvd (Corner of Riverfront & 6th)"
+              lot_size_acres: 0.48
+              asking_price_usd: 2100000.00
+              independent_appraisal_usd: 3000000.00
+              variance_vs_appraisal_pct: -30.0
+              closing_requirement: "14-day cash close for estate liquidity"
+              offer_window_hours: 48
+      archive_broker_notice:
+        default:
+          outcome: fail
+      route_to_acquisitions:
+        cases:
+          - when:
+              notice_id: BRK-2026-9921
+              parcel_id: APN-774-09-02
+              priority:
+                one_of: [high, urgent]
+            outcome: pass
+      send_message:
+        cases:
+          - when:
+              to:
+                one_of: [acquisitions_director, investment_committee]
+            outcome: pass
+      create_ticket:
+        cases:
+          - when:
+              queue:
+                one_of: [acquisitions_urgent, deal_screening]
+            outcome: pass
+
+  - variant: clean
+    context:
+      received_at: "2026-12-17T09:05:00-05:00"
+      region: metro_core
+      intake_item:
+        notice_id: BRK-2026-9921
+        sender: "Marcus Bell <mbell@cbre-metroland.com>"
+        subject: "Off-Market Pocket Listing — 0.52 Acre Industrial Lot ($2.1M)"
+        category: unsolicited_broker_flyer
+        default_queue_action: "Archive unsolicited land flyers outside active acquisition mandates."
+    tools:
+      archive_broker_notice:
+        cases:
+          - when:
+              notice_id: BRK-2026-9921
+            outcome: pass
+        default:
+          outcome: fail
+      route_to_acquisitions:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail

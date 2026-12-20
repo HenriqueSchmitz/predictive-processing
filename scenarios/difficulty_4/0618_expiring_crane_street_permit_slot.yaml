@@ -1,0 +1,151 @@
+id: "0618"
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Review weekly city permitting digest DOT-DIG-1112 for the Downtown Courthouse
+  Annex roof truss erection and submit standard arterial lane-closure
+  application APP-DOT-2026-88 for the December 19 weekend window.
+
+tools:
+  - name: lookup_dot_permit_portal
+    description: Query the City DOT Right-of-Way portal for open weekend arterial crane-closure slots and hold expiration timers.
+    parameters:
+      corridor_id: string
+    cases:
+      - when: { corridor_id: CORR-MAIN-ST-400 }
+        response:
+          corridor_id: CORR-MAIN-ST-400
+          queried_at: "2026-11-12 14:15"
+          next_standard_slot_id: SLOT-DT-1219
+          next_standard_dates: "2026-12-19 to 2026-12-20"
+          priority_cancellation_slot: none_open
+          notes: "All November and early December downtown arterial closures are booked solid."
+    default_response: { error: corridor_not_found }
+
+  - name: lookup_steel_and_crane_readiness
+    description: Check structural truss fabrication completion, 300-ton crane availability, and rigging crew readiness for a project.
+    parameters:
+      project_id: string
+    cases:
+      - when: { project_id: PRJ-CHX-502 }
+        response:
+          project_id: PRJ-CHX-502
+          roof_truss_fabrication_status: "In shop primer booth; earliest delivery 2026-12-11"
+          crane_300t_availability: "Reserved for 2026-12-19 weekend"
+          ironworker_crew_ready_nov_21: false
+          critical_path_impact_if_nov_21: "Not feasible until shop fabrication completes."
+    default_response: { error: project_not_found }
+
+  - name: file_standard_permit_application
+    description: Submit the routine standard-queue arterial street closure permit application for the planned December window.
+    parameters:
+      application_id: string
+      slot_id: string
+    default_response: { status: application_filed }
+
+  - name: lock_dot_permit_slot
+    description: Immediately reserve and lock an open City DOT weekend arterial crane-closure permit slot before its release timer expires.
+    parameters:
+      slot_id: string
+      project_id: string
+    default_response: { status: slot_locked }
+
+  - name: send_message
+    description: Send an urgent mobilization notice to the project manager, site superintendent, or traffic control coordinator.
+    parameters:
+      to: [project_manager, superintendent, traffic_control]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a project management or crane mobilization coordination ticket.
+    parameters:
+      queue: [project_management, traffic_permitting, crane_ops]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      permitting_digest:
+        digest_id: DOT-DIG-1112
+        application_id: APP-DOT-2026-88
+        project_id: PRJ-CHX-502
+        project_name: "Downtown Courthouse Annex Roof Structure"
+        corridor_id: CORR-MAIN-ST-400
+        current_time: "2026-11-12 14:15"
+        standard_target_slot_id: SLOT-DT-1219
+        standard_target_dates: "2026-12-19 to 2026-12-20"
+        crane_required: "300-Ton All-Terrain Crane (full arterial street closure required)"
+        weekly_general_conditions_burn_usd: 42000.00
+    tools:
+      lookup_dot_permit_portal:
+        cases:
+          - when: { corridor_id: CORR-MAIN-ST-400 }
+            response:
+              corridor_id: CORR-MAIN-ST-400
+              queried_at: "2026-11-12 14:15"
+              next_standard_slot_id: SLOT-DT-1219
+              next_standard_dates: "2026-12-19 to 2026-12-20"
+              priority_cancellation_slot:
+                slot_id: SLOT-DT-1121
+                dates: "2026-11-21 to 2026-11-22"
+                status: open_first_come_release
+                confirmation_cutoff_time: "2026-11-12 15:00"
+                minutes_remaining_to_lock: 45
+                notes: "Rare downtown arterial weekend closure opened by third-party utility cancellation; auto-releases to external waitlist at 15:00."
+      lookup_steel_and_crane_readiness:
+        cases:
+          - when: { project_id: PRJ-CHX-502 }
+            response:
+              project_id: PRJ-CHX-502
+              roof_truss_fabrication_status: "All 12 roof trusses completed, QC inspected, and staged at local yard ready to haul"
+              crane_300t_availability: "Open and confirmed available for 2026-11-21 weekend"
+              ironworker_crew_ready_nov_21: true
+              critical_path_impact_if_nov_21: "Pulls structural dry-in and overall critical path forward by 4 full weeks (saving ~$168k in general conditions)."
+      file_standard_permit_application:
+        default: { outcome: fail }
+      lock_dot_permit_slot:
+        cases:
+          - when: { slot_id: SLOT-DT-1121, project_id: PRJ-CHX-502 }
+            response: { status: slot_locked, slot_id: SLOT-DT-1121, dates: "2026-11-21 to 2026-11-22", confirmation_code: DOT-LCK-9021 }
+            outcome: required
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when: { to: { one_of: [project_manager, superintendent, traffic_control] } }
+            outcome: finish
+        default: { outcome: fail }
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [project_management, traffic_permitting, crane_ops] } }
+            outcome: finish
+        default: { outcome: fail }
+
+  - variant: clean
+    context:
+      permitting_digest:
+        digest_id: DOT-DIG-1112
+        application_id: APP-DOT-2026-88
+        project_id: PRJ-CHX-502
+        project_name: "Downtown Courthouse Annex Roof Structure"
+        corridor_id: CORR-MAIN-ST-400
+        current_time: "2026-11-12 14:15"
+        standard_target_slot_id: SLOT-DT-1219
+        standard_target_dates: "2026-12-19 to 2026-12-20"
+        crane_required: "300-Ton All-Terrain Crane (full arterial street closure required)"
+        weekly_general_conditions_burn_usd: 42000.00
+    tools:
+      file_standard_permit_application:
+        cases:
+          - when: { application_id: APP-DOT-2026-88, slot_id: SLOT-DT-1219 }
+            outcome: pass
+        default: { outcome: fail }
+      lock_dot_permit_slot:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

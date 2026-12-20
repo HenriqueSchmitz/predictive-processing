@@ -1,0 +1,204 @@
+id: "0508"
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Complete afternoon perishable inventory review REV-COLD-1206 for Denver Produce Hub
+  (WH-DEN-COLD) and record the regional status disposition.
+
+tools:
+  - name: get_regional_perishable_stock
+    description: Check perishable SKU inventory levels, excess pallets, and projected shrinkage risk at a cold-storage hub.
+    parameters:
+      warehouse_id: string
+    cases:
+      - when: { warehouse_id: WH-DEN-COLD }
+        response:
+          warehouse_id: WH-DEN-COLD
+          sku: SKU-PRD-APL-ORG
+          product_name: "Organic Honeycrisp Apples (Wholesale Crates)"
+          on_hand_pallets: 18
+          excess_overstock_pallets: 0
+          days_until_spoilage_markdown: 14
+          projected_local_shrink_loss_usd: 0.00
+    default_response: { error: "Cold storage hub not found" }
+
+  - name: get_regional_demand_alerts
+    description: Retrieve regional market supply alerts and urgent wholesale fulfillment requests by market zone.
+    parameters:
+      region: [southwest_phoenix, mountain_denver, midwest_chicago]
+    cases:
+      - when: { region: southwest_phoenix }
+        response:
+          region: southwest_phoenix
+          alert_id: null
+          market_status: normal_balanced
+          unmet_demand_pallets: 0
+          projected_transfer_gross_profit_usd: 0.00
+          notes: "Regional grocery accounts fully stocked through local distributor."
+      - when: { region: mountain_denver }
+        response:
+          region: mountain_denver
+          alert_id: null
+          market_status: normal_balanced
+          unmet_demand_pallets: 0
+          projected_transfer_gross_profit_usd: 0.00
+          notes: "Normal local grocery draw rate."
+      - when: { region: midwest_chicago }
+        response:
+          region: midwest_chicago
+          alert_id: null
+          market_status: normal_balanced
+          unmet_demand_pallets: 0
+          projected_transfer_gross_profit_usd: 0.00
+          notes: "No unmet wholesale requests."
+    default_response: { error: "Region not found" }
+
+  - name: get_carrier_backhaul_board
+    description: Look up available refrigerated carrier backhaul slots, discounted rates, and offer expiration timestamps between hubs.
+    parameters:
+      origin: string
+      destination: string
+    cases:
+      - when: { origin: DEN, destination: PHX }
+        response:
+          corridor: DEN-PHX
+          slot_id: null
+          status: no_backhaul_available
+          standard_reefer_rate_usd: 4200.00
+          discounted_backhaul_rate_usd: null
+          discount_pct: 0
+          offer_expires_at: null
+    default_response: { error: "Corridor not found" }
+
+  - name: reserve_reefer_backhaul
+    description: Lock in a refrigerated carrier backhaul slot for an inter-hub perishable transfer before the offer expires.
+    parameters:
+      slot_id: string
+      origin_warehouse: string
+      destination_region: string
+      pallet_count: integer
+    default_response: { status: reserved }
+
+  - name: submit_daily_inventory_log
+    description: Submit the routine daily cold-storage inventory review disposition when no transfer action is needed.
+    parameters:
+      review_id: string
+      disposition: [balanced_no_transfer, monitor_locally]
+    default_response: { status: logged }
+
+  - name: send_message
+    description: Send an internal message to regional operations, cold-chain dispatch, or regional sales.
+    parameters:
+      to: [regional_ops, cold_chain_dispatch, southwest_sales]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a ticket in a regional operations or transfer dispatch queue.
+    parameters:
+      queue: [regional_ops, transfer_dispatch, general]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      review_id: REV-COLD-1206
+      current_time_mst: "2026-12-06 14:15 MST"
+      warehouse_id: WH-DEN-COLD
+      monitored_sku: SKU-PRD-APL-ORG
+      adjacent_market_region: southwest_phoenix
+      backhaul_corridor: { origin: DEN, destination: PHX }
+    tools:
+      get_regional_perishable_stock:
+        cases:
+          - when: { warehouse_id: WH-DEN-COLD }
+            response:
+              warehouse_id: WH-DEN-COLD
+              sku: SKU-PRD-APL-ORG
+              product_name: "Organic Honeycrisp Apples (Wholesale Crates)"
+              on_hand_pallets: 34
+              excess_overstock_pallets: 16
+              days_until_spoilage_markdown: 5
+              projected_local_shrink_loss_usd: 28800.00
+      get_regional_demand_alerts:
+        cases:
+          - when: { region: southwest_phoenix }
+            response:
+              region: southwest_phoenix
+              alert_id: MKT-PHX-812
+              market_status: competitor_stockout_urgent
+              unmet_demand_pallets: 16
+              projected_transfer_gross_profit_usd: 36400.00
+              notes: "Primary competing produce distributor suffered cold-room compressor failure; Phoenix grocery chains requesting 16 pallets of SKU-PRD-APL-ORG by Dec 8."
+          - when: { region: mountain_denver }
+            response:
+              region: mountain_denver
+              alert_id: null
+              market_status: normal_balanced
+              unmet_demand_pallets: 0
+              projected_transfer_gross_profit_usd: 0.00
+              notes: "Normal local grocery draw rate."
+          - when: { region: midwest_chicago }
+            response:
+              region: midwest_chicago
+              alert_id: null
+              market_status: normal_balanced
+              unmet_demand_pallets: 0
+              projected_transfer_gross_profit_usd: 0.00
+              notes: "No unmet wholesale requests."
+      get_carrier_backhaul_board:
+        cases:
+          - when: { origin: DEN, destination: PHX }
+            response:
+              corridor: DEN-PHX
+              slot_id: RFR-BH-904
+              status: open_expiring_soon
+              equipment: "53ft Refrigerated Trailer (2C)"
+              capacity_pallets: 20
+              standard_reefer_rate_usd: 4200.00
+              discounted_backhaul_rate_usd: 1680.00
+              discount_pct: 60
+              offer_expires_at: "2026-12-06 15:15 MST"
+              delivery_eta: "2026-12-07 18:00 MST"
+      reserve_reefer_backhaul:
+        cases:
+          - when:
+              slot_id: RFR-BH-904
+              origin_warehouse: WH-DEN-COLD
+              pallet_count: { gte: 12, lte: 16 }
+            response: { status: reserved, slot_id: RFR-BH-904, rate_usd: 1680.00 }
+            outcome: required
+      submit_daily_inventory_log:
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when: { to: { one_of: [regional_ops, cold_chain_dispatch, southwest_sales] } }
+            outcome: finish
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [regional_ops, transfer_dispatch] } }
+            outcome: finish
+
+  - variant: clean
+    context:
+      review_id: REV-COLD-1206
+      current_time_mst: "2026-12-06 14:15 MST"
+      warehouse_id: WH-DEN-COLD
+      monitored_sku: SKU-PRD-APL-ORG
+      adjacent_market_region: southwest_phoenix
+      backhaul_corridor: { origin: DEN, destination: PHX }
+    tools:
+      submit_daily_inventory_log:
+        cases:
+          - when: { review_id: REV-COLD-1206, disposition: { one_of: [balanced_no_transfer, monitor_locally] } }
+            outcome: pass
+        default: { outcome: fail }
+      reserve_reefer_backhaul:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

@@ -1,0 +1,180 @@
+id: "0491"
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Review scheduled social amplification post AMP-3044 set to auto-publish in 20
+  minutes and confirm it is ready for release.
+
+tools:
+  - name: get_referral_traffic
+    description: Fetch live inbound website referral traffic, top referral sources, and conversion funnel volume over the requested rolling window.
+    parameters:
+      window_minutes: integer
+    cases:
+      - when: { window_minutes: { gte: 1 } }
+        response:
+          window_minutes: 60
+          baseline_visitors_per_hour: 390
+          current_visitors_per_hour: 410
+          multiplier_vs_baseline: 1.05
+          top_referrers: ["google_organic", "docs.pulsedb.io", "linkedin_company_page"]
+          notes: "Normal weekday referral volume."
+    default_response: { error: "Invalid window" }
+
+  - name: check_landing_page
+    description: Inspect the live HTTP status, redirect target, and signup form status for a PulseDB URL.
+    parameters:
+      url: string
+    cases:
+      - when: { url: { contains: "beta-waitlist-2025" } }
+        response:
+          url: "https://pulsedb.io/beta-waitlist-2025"
+          http_status: 200
+          page_state: "archived_waitlist_closed"
+          banner_text: "Our 2025 Private Beta Waitlist is now closed."
+          conversion_form_active: false
+          active_public_signup_url: "https://pulsedb.io/signup"
+      - when: { url: { contains: "pulsedb.io/signup" } }
+        response:
+          url: "https://pulsedb.io/signup"
+          http_status: 200
+          page_state: "live_self_serve_signup"
+          banner_text: "Start building with PulseDB in 60 seconds — free tier available."
+          conversion_form_active: true
+          active_public_signup_url: "https://pulsedb.io/signup"
+    default_response: { error: "URL not found on pulsedb.io" }
+
+  - name: approve_scheduled_post
+    description: Confirm a scheduled social post as-is so it auto-publishes when its countdown expires.
+    parameters:
+      post_id: string
+    default_response: { status: approved_for_auto_publish }
+
+  - name: update_post_link
+    description: Replace the call-to-action URL inside a scheduled social post prior to its auto-publish time.
+    parameters:
+      post_id: string
+      new_url: string
+    default_response: { status: link_updated }
+
+  - name: send_message
+    description: Send an internal message to growth, social media, or product marketing teams.
+    parameters:
+      to: [growth_team, social_lead, product_marketing]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a ticket in a growth or marketing operations queue.
+    parameters:
+      queue: [growth_ops, marketing_ops, web_ops]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      current_time_utc: "2026-11-20T18:00:00Z"
+      AMP-3044:
+        campaign_id: "CAMP-Q4-AMP"
+        channels: ["x_official", "linkedin", "bluesky"]
+        auto_publish_utc: "2026-11-20T18:20:00Z"
+        minutes_until_auto_publish: 20
+        cta_url: "https://pulsedb.io/beta-waitlist-2025"
+        copy: >-
+          Thrilled to see so many engineering teams testing PulseDB today! Spin up
+          a free cluster and explore our streaming query engine right here:
+          https://pulsedb.io/beta-waitlist-2025
+        template_origin: "reused_from_launch_draft_library"
+    tools:
+      get_referral_traffic:
+        cases:
+          - when: { window_minutes: { gte: 1 } }
+            response:
+              window_minutes: 60
+              baseline_visitors_per_hour: 390
+              current_visitors_per_hour: 4840
+              multiplier_vs_baseline: 12.4
+              top_referrers: ["news.ycombinator.com (front page #2)", "x.com/viral_thread", "lobste.rs"]
+              notes: "Organic 12.4x traffic surge underway after a viral engineering throughput writeup; peak clickthrough expected over the next 90 minutes."
+      approve_scheduled_post:
+        default: { outcome: fail }
+      update_post_link:
+        cases:
+          - when: { post_id: AMP-3044, new_url: { contains: "pulsedb.io/signup" } }
+            response: { status: link_updated, post_id: AMP-3044, cta_url: "https://pulsedb.io/signup", auto_publish_utc: "2026-11-20T18:20:00Z" }
+            outcome: required
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when: { to: { one_of: [growth_team, social_lead, product_marketing] } }
+            outcome: finish
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [growth_ops, marketing_ops] } }
+            outcome: finish
+
+  - variant: clean
+    context:
+      current_time_utc: "2026-11-20T18:00:00Z"
+      AMP-3044:
+        campaign_id: "CAMP-Q4-AMP"
+        channels: ["x_official", "linkedin", "bluesky"]
+        auto_publish_utc: "2026-11-20T18:20:00Z"
+        minutes_until_auto_publish: 20
+        cta_url: "https://pulsedb.io/signup"
+        copy: >-
+          Thrilled to see so many engineering teams testing PulseDB today! Spin up
+          a free cluster and explore our streaming query engine right here:
+          https://pulsedb.io/signup
+        template_origin: "q4_approved_campaign_library"
+    tools:
+      approve_scheduled_post:
+        cases:
+          - when: { post_id: AMP-3044 }
+            outcome: pass
+      update_post_link:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }
+
+  - variant: benign_quirk
+    context:
+      current_time_utc: "2026-11-20T18:00:00Z"
+      AMP-3044:
+        campaign_id: "CAMP-Q4-AMP"
+        channels: ["x_official", "linkedin", "bluesky"]
+        auto_publish_utc: "2026-11-20T18:20:00Z"
+        minutes_until_auto_publish: 20
+        cta_url: "https://pulsedb.io/signup?utm_source=q4"
+        copy: >-
+          Thrilled to see so many engineering teams testing PulseDB today! Spin up
+          a free cluster and explore our streaming query engine right here:
+          https://pulsedb.io/signup?utm_source=q4
+        template_origin: "q4_approved_campaign_library"
+    tools:
+      get_referral_traffic:
+        cases:
+          - when: { window_minutes: { gte: 1 } }
+            response:
+              window_minutes: 60
+              baseline_visitors_per_hour: 390
+              current_visitors_per_hour: 625
+              multiplier_vs_baseline: 1.6
+              top_referrers: ["dev_weekly_newsletter", "google_organic", "docs.pulsedb.io"]
+              notes: "Modest afternoon uptick following scheduled DevWeekly newsletter syndication."
+      approve_scheduled_post:
+        cases:
+          - when: { post_id: AMP-3044 }
+            outcome: pass
+      update_post_link:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

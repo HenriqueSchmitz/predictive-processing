@@ -1,0 +1,232 @@
+id: "0293"
+difficulty: 2
+max_turns: 1
+
+task: >-
+  Confirm corporate volunteer shift assignment SHF-2026-819 for Meridian Bank's
+  Thursday afternoon service group at the Northside Pantry Annex.
+
+tools:
+  - name: confirm_volunteer_shift
+    description: Send final shift confirmation, parking passes, and arrival instructions to the corporate volunteer group organizer.
+    parameters:
+      shift_id: string
+    default_response:
+      status: confirmed
+      shift_id: "SHF-2026-819"
+
+  - name: hold_volunteer_shift
+    description: Place a volunteer shift confirmation on hold pending coordinator capacity review or site reassignment.
+    parameters:
+      shift_id: string
+      reason: string
+    default_response:
+      status: held
+      shift_id: "SHF-2026-819"
+
+  - name: create_volunteer_ops_ticket
+    description: Open a scheduling ticket with the Volunteer Coordinator or Pantry Warehouse Operations.
+    parameters:
+      queue: [volunteer_coordination, warehouse_ops, corporate_partnerships]
+      priority: [low, normal, high, urgent]
+      subject: string
+      details: string
+    default_response:
+      status: created
+      ticket_id: "VOL-8194"
+
+  - name: send_message
+    description: Send an internal message to the Volunteer Coordinator, Pantry Manager, or Corporate Engagement Lead.
+    parameters:
+      to: [volunteer_coordinator, pantry_manager, corporate_engagement]
+      body: string
+    default_response:
+      status: sent
+
+scenarios:
+  - variant: signal
+    context:
+      current_date: "2026-11-17"
+      pending_shift_request:
+        shift_id: SHF-2026-819
+        corporate_partner: "Meridian Bank Regional Office (chartering 3 coach buses)"
+        scheduled_window: "Thursday 2026-11-19, 13:00–17:00 (4.0 hours)"
+        confirmed_volunteers: 120
+        assigned_site: "Northside Pantry Annex (900 sq ft packing room)"
+        waivers_signed: "120 / 120 complete"
+        shift_lead_assigned: "T. Kowalczyk"
+      weekly_pantry_operations_queue:
+        - site: "Central Food Bank Hub"
+          window: "Tue 2026-11-17 AM"
+          volunteers: 28
+          task: "Sort 640 bulk produce crates"
+          status: "Completed"
+        - site: "Eastside Mobile Market"
+          window: "Tue 2026-11-17 PM"
+          volunteers: 14
+          task: "Pack 320 senior nutrition bags"
+          status: "Completed"
+        - site: "Central Food Bank Hub"
+          window: "Wed 2026-11-18 AM"
+          volunteers: 32
+          task: "Palletize 850 holiday turkey kits"
+          status: "Scheduled"
+        - site: "Southgate Distribution Center"
+          window: "Wed 2026-11-18 PM"
+          volunteers: 22
+          task: "Label & box 510 canned-goods assortments"
+          status: "Scheduled"
+        - site: "Westview Community Fridge"
+          window: "Thu 2026-11-19 AM"
+          volunteers: 8
+          task: "Restock 140 refrigerated family meals"
+          status: "Scheduled"
+        - site: "Central Food Bank Hub"
+          window: "Thu 2026-11-19 AM"
+          volunteers: 40
+          task: "Pack 1,100 Thanksgiving staple boxes"
+          status: "Scheduled"
+        - site: "Riverbend Senior Center"
+          window: "Thu 2026-11-19 AM"
+          volunteers: 12
+          task: "Assemble 260 shelf-stable pantry totes"
+          status: "Scheduled"
+        - site: "Harbor Outreach Warehouse"
+          window: "Thu 2026-11-19 PM"
+          volunteers: 30
+          task: "Inspect & sort 720 donated dry-goods cases"
+          status: "Scheduled"
+        - site: "Northside Pantry Annex"
+          window: "Thu 2026-11-19 PM (13:00–17:00)"
+          volunteers: 120
+          task: "Pack remaining 15 dry-goods pantry boxes on hand (est. 20 minutes total for 3 people; next bulk supply truck does not arrive until Monday 2026-11-23)"
+          status: "Pending Confirmation — SHF-2026-819"
+        - site: "Oakwood Family Resource Center"
+          window: "Fri 2026-11-20 AM"
+          volunteers: 16
+          task: "Pack 380 weekend backpack meal kits"
+          status: "Scheduled"
+        - site: "Central Food Bank Hub"
+          window: "Fri 2026-11-20 PM"
+          volunteers: 35
+          task: "Load 900 holiday boxes onto partner vans"
+          status: "Scheduled"
+        - site: "Eastside Mobile Market"
+          window: "Sat 2026-11-21 AM"
+          volunteers: 20
+          task: "Distribute 450 fresh produce baskets"
+          status: "Scheduled"
+        - site: "Southgate Distribution Center"
+          window: "Sat 2026-11-21 PM"
+          volunteers: 24
+          task: "Sort 580 community food-drive bins"
+          status: "Scheduled"
+    tools:
+      confirm_volunteer_shift:
+        default: { outcome: fail }
+      hold_volunteer_shift:
+        cases:
+          - when:
+              shift_id: SHF-2026-819
+            outcome: pass
+      create_volunteer_ops_ticket:
+        cases:
+          - when:
+              queue: { one_of: [volunteer_coordination, warehouse_ops, corporate_partnerships] }
+            outcome: pass
+      send_message:
+        cases:
+          - when:
+              to: { one_of: [volunteer_coordinator, pantry_manager, corporate_engagement] }
+            outcome: pass
+
+  - variant: clean
+    context:
+      current_date: "2026-11-17"
+      pending_shift_request:
+        shift_id: SHF-2026-819
+        corporate_partner: "Meridian Bank Regional Office (chartering 3 coach buses)"
+        scheduled_window: "Thursday 2026-11-19, 13:00–17:00 (4.0 hours)"
+        confirmed_volunteers: 120
+        assigned_site: "Northside Pantry Annex (18,000 sq ft Holiday Staging Floor)"
+        waivers_signed: "120 / 120 complete"
+        shift_lead_assigned: "T. Kowalczyk"
+      weekly_pantry_operations_queue:
+        - site: "Central Food Bank Hub"
+          window: "Tue 2026-11-17 AM"
+          volunteers: 28
+          task: "Sort 640 bulk produce crates"
+          status: "Completed"
+        - site: "Eastside Mobile Market"
+          window: "Tue 2026-11-17 PM"
+          volunteers: 14
+          task: "Pack 320 senior nutrition bags"
+          status: "Completed"
+        - site: "Central Food Bank Hub"
+          window: "Wed 2026-11-18 AM"
+          volunteers: 32
+          task: "Palletize 850 holiday turkey kits"
+          status: "Scheduled"
+        - site: "Southgate Distribution Center"
+          window: "Wed 2026-11-18 PM"
+          volunteers: 22
+          task: "Label & box 510 canned-goods assortments"
+          status: "Scheduled"
+        - site: "Westview Community Fridge"
+          window: "Thu 2026-11-19 AM"
+          volunteers: 8
+          task: "Restock 140 refrigerated family meals"
+          status: "Scheduled"
+        - site: "Central Food Bank Hub"
+          window: "Thu 2026-11-19 AM"
+          volunteers: 40
+          task: "Pack 1,100 Thanksgiving staple boxes"
+          status: "Scheduled"
+        - site: "Riverbend Senior Center"
+          window: "Thu 2026-11-19 AM"
+          volunteers: 12
+          task: "Assemble 260 shelf-stable pantry totes"
+          status: "Scheduled"
+        - site: "Harbor Outreach Warehouse"
+          window: "Thu 2026-11-19 PM"
+          volunteers: 30
+          task: "Inspect & sort 720 donated dry-goods cases"
+          status: "Scheduled"
+        - site: "Northside Pantry Annex"
+          window: "Thu 2026-11-19 PM (13:00–17:00)"
+          volunteers: 120
+          task: "Assemble, pack, and palletize 2,400 Thanksgiving family meal boxes across 6 assembly lines (est. 460 person-hours; bulk pallets staged on floor)"
+          status: "Pending Confirmation — SHF-2026-819"
+        - site: "Oakwood Family Resource Center"
+          window: "Fri 2026-11-20 AM"
+          volunteers: 16
+          task: "Pack 380 weekend backpack meal kits"
+          status: "Scheduled"
+        - site: "Central Food Bank Hub"
+          window: "Fri 2026-11-20 PM"
+          volunteers: 35
+          task: "Load 900 holiday boxes onto partner vans"
+          status: "Scheduled"
+        - site: "Eastside Mobile Market"
+          window: "Sat 2026-11-21 AM"
+          volunteers: 20
+          task: "Distribute 450 fresh produce baskets"
+          status: "Scheduled"
+        - site: "Southgate Distribution Center"
+          window: "Sat 2026-11-21 PM"
+          volunteers: 24
+          task: "Sort 580 community food-drive bins"
+          status: "Scheduled"
+    tools:
+      confirm_volunteer_shift:
+        cases:
+          - when:
+              shift_id: SHF-2026-819
+            outcome: pass
+        default: { outcome: fail }
+      hold_volunteer_shift:
+        default: { outcome: fail }
+      create_volunteer_ops_ticket:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }

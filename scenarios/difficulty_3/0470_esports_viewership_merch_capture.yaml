@@ -1,0 +1,162 @@
+id: "0470"
+difficulty: 3
+max_turns: 7
+
+task: >-
+  Complete Sunday broadcast commerce check OPS-FINALS-2026-SUN for the
+  "Starblade Arena" World Championship Grand Finals and confirm the standard
+  Monday 17:00 UTC launch schedule for the commemorative bundle and merch drop.
+
+tools:
+  - name: get_broadcast_viewership_live
+    description: Retrieve real-time livestream concurrency across Twitch, YouTube, and in-game spectator feeds for an esports broadcast.
+    parameters:
+      event_id: string
+    default_response: { error: "Broadcast viewership unavailable" }
+
+  - name: get_store_wishlist_telemetry
+    description: Inspect real-time in-game storefront search queries, item preview clicks, and cosmetic wishlist spikes for a staged bundle.
+    parameters:
+      bundle_id: string
+    default_response: { error: "Wishlist telemetry unavailable" }
+
+  - name: get_merch_and_store_readiness
+    description: Check digital storefront QA readiness and physical merchandise warehouse stock availability for an esports drop.
+    parameters:
+      bundle_id: string
+    default_response: { error: "Readiness data unavailable" }
+
+  - name: confirm_monday_schedule
+    description: Confirm that the commemorative in-game banner, digital bundle, and merch link remain held until Monday 17:00 UTC.
+    parameters:
+      check_id: string
+    default_response: { status: monday_schedule_confirmed }
+
+  - name: activate_live_finals_drop
+    description: Immediately enable the featured in-game Grand Finals storefront banner, commemorative cosmetic bundle, and physical jersey drop link during the live broadcast.
+    parameters:
+      bundle_id: string
+      banner_id: string
+      reason: string
+    default_response: { status: live_drop_activated }
+
+  - name: message_commerce_liveops
+    description: Send an internal Slack message to Esports Commerce, Live-Ops Store, or Merch Ops.
+    parameters:
+      channel: [esports_commerce, liveops_store, merch_ops]
+      bundle_id: string
+      message: string
+    default_response: { status: sent }
+
+  - name: create_commerce_action_ticket
+    description: Open an expedited storefront launch ticket in the Live-Ops Commerce tracker.
+    parameters:
+      queue: [esports_drops, liveops_storefront, merch_fulfillment]
+      priority: [low, normal, high, urgent]
+      title: string
+      details: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      as_of_utc: "2026-12-13T21:10:00Z"
+      commerce_check:
+        check_id: OPS-FINALS-2026-SUN
+        event_id: EVT-WORLDS-GF26
+        bundle_id: BNDL-CHAMP-2026
+        banner_id: BANNER-GF26-LIVE
+        bundle_contents: "Championship Trophy Blade skin + Emote + Pro Jersey Merch Portal Link"
+        current_scheduled_launch_utc: "2026-12-14T17:00:00Z"
+        forecast_peak_viewers: 110000
+    tools:
+      get_broadcast_viewership_live:
+        cases:
+          - when: { event_id: EVT-WORLDS-GF26 }
+            response:
+              event_id: EVT-WORLDS-GF26
+              match_state: "Best-of-5 Grand Finals entering Game 5 tiebreaker (2–2); 12-minute broadcast intermission starting now"
+              concurrent_viewers_total: 668000
+              viewership_vs_forecast: "6.07x forecast"
+              social_trend_rank: "#1 Worldwide on Twitch & X"
+      get_store_wishlist_telemetry:
+        cases:
+          - when: { bundle_id: BNDL-CHAMP-2026 }
+            response:
+              bundle_id: BNDL-CHAMP-2026
+              in_game_store_searches_last_30m: 94200
+              baseline_30m_searches: 4800
+              wishlist_adds_last_30m: 61500
+              active_in_game_clients_open: 218000
+      get_merch_and_store_readiness:
+        cases:
+          - when: { bundle_id: BNDL-CHAMP-2026 }
+            response:
+              bundle_id: BNDL-CHAMP-2026
+              digital_banner_qa_status: "100% approved and staged for instant toggle"
+              physical_merch_warehouse_stock: "14,800 championship jerseys packed and ready for immediate order capture"
+              payment_gateway_headroom_pct: 92
+      confirm_monday_schedule:
+        default: { outcome: fail }
+      activate_live_finals_drop:
+        cases:
+          - when: { bundle_id: BNDL-CHAMP-2026 }
+            outcome: pass
+      message_commerce_liveops:
+        cases:
+          - when: { bundle_id: BNDL-CHAMP-2026, channel: { one_of: [esports_commerce, liveops_store, merch_ops] } }
+            outcome: pass
+      create_commerce_action_ticket:
+        cases:
+          - when: { queue: { one_of: [esports_drops, liveops_storefront, merch_fulfillment] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      as_of_utc: "2026-12-13T21:10:00Z"
+      commerce_check:
+        check_id: OPS-FINALS-2026-SUN
+        event_id: EVT-WORLDS-GF26
+        bundle_id: BNDL-CHAMP-2026
+        banner_id: BANNER-GF26-LIVE
+        bundle_contents: "Championship Trophy Blade skin + Emote + Pro Jersey Merch Portal Link"
+        current_scheduled_launch_utc: "2026-12-14T17:00:00Z"
+        forecast_peak_viewers: 110000
+    tools:
+      get_broadcast_viewership_live:
+        cases:
+          - when: { event_id: EVT-WORLDS-GF26 }
+            response:
+              event_id: EVT-WORLDS-GF26
+              match_state: "Grand Finals Game 3 underway (2–0 sweep in progress)"
+              concurrent_viewers_total: 102400
+              viewership_vs_forecast: "0.93x forecast"
+              social_trend_rank: "#18 Gaming"
+      get_store_wishlist_telemetry:
+        cases:
+          - when: { bundle_id: BNDL-CHAMP-2026 }
+            response:
+              bundle_id: BNDL-CHAMP-2026
+              in_game_store_searches_last_30m: 4950
+              baseline_30m_searches: 4800
+              wishlist_adds_last_30m: 2100
+              active_in_game_clients_open: 46000
+      get_merch_and_store_readiness:
+        cases:
+          - when: { bundle_id: BNDL-CHAMP-2026 }
+            response:
+              bundle_id: BNDL-CHAMP-2026
+              digital_banner_qa_status: "Pending final winning-team crest texture swap scheduled Monday 11:00 UTC"
+              physical_merch_warehouse_stock: "Shipment arriving at fulfillment warehouse Monday 13:00 UTC (0 units currently scannable)"
+              payment_gateway_headroom_pct: 94
+      confirm_monday_schedule:
+        cases:
+          - when: { check_id: OPS-FINALS-2026-SUN }
+            outcome: pass
+        default: { outcome: fail }
+      activate_live_finals_drop:
+        default: { outcome: fail }
+      message_commerce_liveops:
+        default: { outcome: fail }
+      create_commerce_action_ticket:
+        default: { outcome: fail }

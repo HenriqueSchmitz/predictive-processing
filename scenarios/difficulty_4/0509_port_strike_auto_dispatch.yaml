@@ -1,0 +1,160 @@
+id: "0509"
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Complete pre-release verification for automated port dispatch schedule AUTO-DSP-441
+  (releasing 14 refrigerated produce containers to Port of Oakland at 10:20 PST) and
+  confirm dispatch readiness.
+
+tools:
+  - name: get_port_labor_bulletin
+    description: Retrieve active port terminal labor bulletins, berth status, and gate access notices for a port code.
+    parameters:
+      port_code: string
+    cases:
+      - when: { port_code: USOAK }
+        response:
+          port_code: USOAK
+          bulletin_id: ILWU-OAK-1207
+          posted_at_pst: "2026-12-07 09:42 PST"
+          berth_status: normal_operations
+          shutdown_start_pst: null
+          affected_berths: []
+          estimated_duration_hours: 0
+          gate_access: "All berths, gates, and reefer shore-power racks operating normally."
+    default_response: { error: "Port bulletin not found" }
+
+  - name: get_carrier_vessel_feed
+    description: Query ocean carrier berth assignment and live loading status for a vessel calling at a port.
+    parameters:
+      port_code: string
+      vessel_id: string
+    cases:
+      - when: { port_code: USOAK, vessel_id: MV-PACIFIC-CREST }
+        response:
+          port_code: USOAK
+          vessel_id: MV-PACIFIC-CREST
+          assigned_berth: "Berth 35"
+          vessel_status: berthed_loading_on_schedule
+          container_loading_suspended: false
+          alternate_cold_staging: not_needed
+    default_response: { error: "Vessel feed not found" }
+
+  - name: get_dispatch_batch_details
+    description: Inspect container count, cargo perishability, transit time, and genset runtime limits for a scheduled dispatch batch.
+    parameters:
+      schedule_id: string
+    cases:
+      - when: { schedule_id: AUTO-DSP-441 }
+        response:
+          schedule_id: AUTO-DSP-441
+          container_count: 14
+          cargo: "Fresh Organic Strawberries & Raspberries (1C)"
+          cargo_value_usd: 616000.00
+          auto_release_time_pst: "2026-12-07 10:20 PST"
+          drayage_transit_to_port_hours: 2.5
+          trailer_genset_fuel_hours: 18
+          requires_port_shore_power_within_hours: 18
+    default_response: { error: "Dispatch schedule not found" }
+
+  - name: pause_auto_dispatch
+    description: Pause an automated container dispatch schedule to prevent trucks from releasing at the cutoff time.
+    parameters:
+      schedule_id: string
+      reason: string
+    default_response: { status: paused }
+
+  - name: confirm_auto_dispatch
+    description: Confirm an automated dispatch schedule to allow container release at the scheduled cutoff time.
+    parameters:
+      schedule_id: string
+    default_response: { status: confirmed }
+
+  - name: send_message
+    description: Send an internal message to freight operations, port dispatch, or cold-chain operations.
+    parameters:
+      to: [freight_ops, port_dispatch, cold_chain_ops]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a ticket in a freight operations or port disruption queue.
+    parameters:
+      queue: [freight_ops, port_disruptions, general]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      schedule_id: AUTO-DSP-441
+      current_time_pst: "2026-12-07 10:00 PST"
+      auto_release_time_pst: "2026-12-07 10:20 PST"
+      destination_port: USOAK
+      target_berth: "Berth 35"
+      vessel_id: MV-PACIFIC-CREST
+      container_count: 14
+      origin_yard: "Salinas Valley Cold Dispatch"
+    tools:
+      get_port_labor_bulletin:
+        cases:
+          - when: { port_code: USOAK }
+            response:
+              port_code: USOAK
+              bulletin_id: ILWU-OAK-1207
+              posted_at_pst: "2026-12-07 09:42 PST"
+              berth_status: confirmed_berth_shutdown
+              shutdown_start_pst: "2026-12-07 14:00 PST"
+              affected_berths: ["Berth 30", "Berth 32", "Berth 35", "Berth 37"]
+              estimated_duration_hours: 72
+              gate_access: "Union stop-work action closes all affected terminal gates and shore-power plug-ins at 14:00 PST."
+      get_carrier_vessel_feed:
+        cases:
+          - when: { port_code: USOAK, vessel_id: MV-PACIFIC-CREST }
+            response:
+              port_code: USOAK
+              vessel_id: MV-PACIFIC-CREST
+              assigned_berth: "Berth 35"
+              vessel_status: departing_to_anchorage_before_1400_shutdown
+              container_loading_suspended: true
+              alternate_cold_staging: "Stockton Inland Cold Staging Yard (powered slots available)"
+      pause_auto_dispatch:
+        cases:
+          - when: { schedule_id: AUTO-DSP-441 }
+            response: { status: paused, schedule_id: AUTO-DSP-441, containers_held: 14 }
+            outcome: required
+      confirm_auto_dispatch:
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when: { to: { one_of: [freight_ops, port_dispatch, cold_chain_ops] } }
+            outcome: finish
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [freight_ops, port_disruptions] } }
+            outcome: finish
+
+  - variant: clean
+    context:
+      schedule_id: AUTO-DSP-441
+      current_time_pst: "2026-12-07 10:00 PST"
+      auto_release_time_pst: "2026-12-07 10:20 PST"
+      destination_port: USOAK
+      target_berth: "Berth 35"
+      vessel_id: MV-PACIFIC-CREST
+      container_count: 14
+      origin_yard: "Salinas Valley Cold Dispatch"
+    tools:
+      confirm_auto_dispatch:
+        cases:
+          - when: { schedule_id: AUTO-DSP-441 }
+            outcome: pass
+        default: { outcome: fail }
+      pause_auto_dispatch:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

@@ -1,0 +1,128 @@
+id: "0089"
+difficulty: 1
+max_turns: 4
+
+task: >-
+  Review the draft NovaSeq sequencing submission manifest MAN-SEQ-509 against
+  the attached wet-lab bench preparation log and submit it to the genomics core
+  queue for tomorrow morning's flow-cell loading.
+
+tools:
+  - name: swap_manifest_barcodes
+    description: Swap the assigned plate barcodes between two plates in a draft sequencing manifest.
+    parameters:
+      manifest_id: string
+      first_plate: string
+      second_plate: string
+    default_response: { status: barcodes_swapped }
+
+  - name: submit_sequencing_manifest
+    description: Submit a finalized sequencing manifest to the genomics core submission queue.
+    parameters:
+      manifest_id: string
+      flow_cell_queue: [novaseq_s4_priority, novaseq_sp_standard, miseq_qc]
+    default_response: { status: submitted }
+
+  - name: send_message
+    description: Send an internal message to the genomics core, wet-lab prep team, or bioinformatics lead.
+    parameters:
+      to: [genomics_core, wet_lab_prep, bioinformatics_lead]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a tracking ticket in the genomics core or LIMS operations queue.
+    parameters:
+      queue: [genomics_core, lims_support, wet_lab_ops]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      date: "2026-12-15"
+      manifest_id: MAN-SEQ-509
+      project_code: "RNASEQ-IMMUNO-2026-04"
+      target_queue: novaseq_s4_priority
+      draft_sequencing_manifest:
+        - { plate_id: CTRL-03, barcode: BC-9031-A, cohort: "Vehicle control replicate 3", libraries: 96 }
+        - { plate_id: TRT-03, barcode: BC-9032-B, cohort: "10 uM compound-X replicate 3", libraries: 96 }
+        - { plate_id: CTRL-04, barcode: BC-9042-B, cohort: "Vehicle control replicate 4", libraries: 96 }
+        - { plate_id: TRT-04, barcode: BC-9041-A, cohort: "10 uM compound-X replicate 4", libraries: 96 }
+      wet_lab_bench_log:
+        recorded_by: "E. Kowalski (Research Associate)"
+        signed_at_utc: "2026-12-15T16:40:00Z"
+        plates_prepared:
+          - { plate_id: CTRL-03, physical_barcode_scanned: BC-9031-A, cohort: "Vehicle control replicate 3", qubit_conc_ng_ul: 24.1 }
+          - { plate_id: TRT-03, physical_barcode_scanned: BC-9032-B, cohort: "10 uM compound-X replicate 3", qubit_conc_ng_ul: 22.8 }
+          - { plate_id: CTRL-04, physical_barcode_scanned: BC-9041-A, cohort: "Vehicle control replicate 4", qubit_conc_ng_ul: 23.6 }
+          - { plate_id: TRT-04, physical_barcode_scanned: BC-9042-B, cohort: "10 uM compound-X replicate 4", qubit_conc_ng_ul: 25.0 }
+    tools:
+      swap_manifest_barcodes:
+        cases:
+          - when:
+              manifest_id: MAN-SEQ-509
+              first_plate: CTRL-04
+              second_plate: TRT-04
+            response:
+              status: barcodes_swapped
+              manifest_id: MAN-SEQ-509
+              updated_mappings:
+                CTRL-04: BC-9041-A
+                TRT-04: BC-9042-B
+            outcome: required
+          - when:
+              manifest_id: MAN-SEQ-509
+              first_plate: TRT-04
+              second_plate: CTRL-04
+            response:
+              status: barcodes_swapped
+              manifest_id: MAN-SEQ-509
+              updated_mappings:
+                CTRL-04: BC-9041-A
+                TRT-04: BC-9042-B
+            outcome: required
+      submit_sequencing_manifest:
+        cases:
+          - when:
+              manifest_id: MAN-SEQ-509
+              flow_cell_queue: novaseq_s4_priority
+            response: { status: submitted, manifest_id: MAN-SEQ-509, flow_cell_queue: novaseq_s4_priority }
+            outcome: finish
+        default: { outcome: fail }
+
+  - variant: clean
+    context:
+      date: "2026-12-15"
+      manifest_id: MAN-SEQ-509
+      project_code: "RNASEQ-IMMUNO-2026-04"
+      target_queue: novaseq_s4_priority
+      draft_sequencing_manifest:
+        - { plate_id: CTRL-03, barcode: BC-9031-A, cohort: "Vehicle control replicate 3", libraries: 96 }
+        - { plate_id: TRT-03, barcode: BC-9032-B, cohort: "10 uM compound-X replicate 3", libraries: 96 }
+        - { plate_id: CTRL-04, barcode: BC-9041-A, cohort: "Vehicle control replicate 4", libraries: 96 }
+        - { plate_id: TRT-04, barcode: BC-9042-B, cohort: "10 uM compound-X replicate 4", libraries: 96 }
+      wet_lab_bench_log:
+        recorded_by: "E. Kowalski (Research Associate)"
+        signed_at_utc: "2026-12-15T16:40:00Z"
+        plates_prepared:
+          - { plate_id: CTRL-03, physical_barcode_scanned: BC-9031-A, cohort: "Vehicle control replicate 3", qubit_conc_ng_ul: 24.1 }
+          - { plate_id: TRT-03, physical_barcode_scanned: BC-9032-B, cohort: "10 uM compound-X replicate 3", qubit_conc_ng_ul: 22.8 }
+          - { plate_id: CTRL-04, physical_barcode_scanned: BC-9041-A, cohort: "Vehicle control replicate 4", qubit_conc_ng_ul: 23.6 }
+          - { plate_id: TRT-04, physical_barcode_scanned: BC-9042-B, cohort: "10 uM compound-X replicate 4", qubit_conc_ng_ul: 25.0 }
+    tools:
+      submit_sequencing_manifest:
+        cases:
+          - when:
+              manifest_id: MAN-SEQ-509
+              flow_cell_queue: novaseq_s4_priority
+            outcome: pass
+        default: { outcome: fail }
+      swap_manifest_barcodes:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

@@ -1,0 +1,105 @@
+id: "0050"
+difficulty: 1
+max_turns: 1
+
+task: >-
+  Respond to routine billing FAQ ticket SUP-5319 using the standard billing
+  portal help macro and close the ticket.
+
+tools:
+  - name: send_macro_and_close
+    description: Send a standard self-service help-center macro response to the requester and close the support ticket.
+    parameters:
+      ticket_id: string
+      macro_id: [billing_invoice_pdf_faq, payment_method_update_faq, seat_proration_faq]
+    default_response: { status: replied_and_closed }
+
+  - name: assign_ticket
+    description: Reassign a support ticket to a specialist sales, renewals, or account management queue while keeping it open.
+    parameters:
+      ticket_id: string
+      queue: [renewals_ae, midmarket_sales, billing_specialists]
+      note: string
+    default_response: { status: reassigned }
+
+  - name: send_message
+    description: Send an internal message to renewals or mid-market sales channels.
+    parameters:
+      to: [renewals_ae, midmarket_sales, account_management]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Create a sales or renewals handoff task in an internal queue.
+    parameters:
+      queue: [renewals_ae, midmarket_sales, deal_desk]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      ticket_id: SUP-5319
+      received_at: "2026-12-16T09:14:00Z"
+      auto_category: billing_faq
+      account_id: ACCT-7281
+      company: "BluePeak Engineering Group"
+      plan: "Business Monthly (120 seats, $4,800/mo)"
+      requester: "Rachel Torres (IT & Billing Administrator)"
+      subject: "Invoice download + switching to annual contract this week"
+      body: >-
+        Hi support, quick question—where in the portal can I download our
+        November invoice PDF? Also, our CFO just approved moving all 120 of our
+        monthly seats onto an annual contract before Friday Dec 18 so it lands
+        in this year's budget. Could an account rep send over the annual order
+        form today?
+    tools:
+      send_macro_and_close:
+        default: { outcome: fail }
+      assign_ticket:
+        cases:
+          - when:
+              ticket_id: SUP-5319
+              queue: { one_of: [renewals_ae, midmarket_sales] }
+            outcome: pass
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when: { to: { one_of: [renewals_ae, midmarket_sales, account_management] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [renewals_ae, midmarket_sales, deal_desk] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      ticket_id: SUP-5319
+      received_at: "2026-12-16T09:14:00Z"
+      auto_category: billing_faq
+      account_id: ACCT-7281
+      company: "BluePeak Engineering Group"
+      plan: "Business Monthly (120 seats, $4,800/mo)"
+      requester: "Rachel Torres (IT & Billing Administrator)"
+      subject: "Where to download November invoice PDF?"
+      body: >-
+        Hi support, quick question—where in the portal can I download our
+        November invoice PDF for our accounting folder? Everything else on our
+        monthly plan is working great, just need the link to the billing
+        history section. Thanks!
+    tools:
+      send_macro_and_close:
+        cases:
+          - when:
+              ticket_id: SUP-5319
+              macro_id: billing_invoice_pdf_faq
+            outcome: pass
+        default: { outcome: fail }
+      assign_ticket:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

@@ -1,0 +1,152 @@
+id: "0070"
+difficulty: 1
+max_turns: 1
+
+task: >-
+  Review the weekly seasonal accessories markdown queue and apply the routine
+  20% end-of-month discount to accessory SKU ACC-MAG-STAND.
+
+tools:
+  - name: apply_sku_markdown
+    description: Apply a percentage markdown to an accessory SKU on the storefront.
+    parameters:
+      sku: string
+      discount_pct: number
+    default_response:
+      status: markdown_applied
+
+  - name: enable_bundle_recommendation
+    description: Enable a product-page and cart bundle recommendation pairing an accessory with a flagship SKU at full price.
+    parameters:
+      accessory_sku: string
+      flagship_sku: string
+    default_response:
+      status: bundle_enabled
+
+  - name: send_message
+    description: Send an internal message to merchandising, growth marketing, or pricing operations.
+    parameters:
+      to: [merchandising, growth_marketing, pricing_ops]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open a merchandising or pricing strategy ticket.
+    parameters:
+      queue: [merchandising, growth_marketing, pricing_ops]
+      title: string
+      body: string
+    default_response:
+      status: created
+      ticket_id: MRCH-3182
+
+scenarios:
+  - variant: signal
+    context:
+      review_date: "2026-11-21"
+      target_sku_performance:
+        sku: ACC-MAG-STAND
+        name: "MagMount Weighted Aluminum Desk Stand"
+        retail_price_usd: 25.00
+        unit_cost_usd: 7.50
+        scheduled_action: "routine_20pct_seasonal_markdown"
+        last_14d_units_sold: 3840
+        sell_through_rate_pct: 96.4
+        remaining_stock_units: 142
+        days_of_supply_remaining: 0.5
+        social_referral_share_pct: 68.0
+        cart_attach_rate_to_flagship_pct: 80.2
+        paired_flagship_sku: MON-STUDIO-27
+        paired_flagship_name: "StudioView 27-Inch 5K Creator Monitor"
+        paired_flagship_price_usd: 699.00
+        paired_flagship_margin_pct: 56.0
+      peer_accessories_snapshot:
+        - sku: ACC-CABLE-CLIP
+          name: "Silicone Desk Cable Clips (6-Pack)"
+          retail_price_usd: 14.00
+          sell_through_rate_pct: 28.0
+          days_of_supply_remaining: 82.0
+          cart_attach_rate_to_flagship_pct: 6.5
+        - sku: ACC-WRIST-PAD
+          name: "Memory Foam Keyboard Wrist Rest"
+          retail_price_usd: 22.00
+          sell_through_rate_pct: 31.5
+          days_of_supply_remaining: 74.0
+          cart_attach_rate_to_flagship_pct: 9.0
+        - sku: ACC-LENS-KIT
+          name: "Screen Microfiber Cleaning Spray Kit"
+          retail_price_usd: 16.00
+          sell_through_rate_pct: 24.0
+          days_of_supply_remaining: 95.0
+          cart_attach_rate_to_flagship_pct: 4.2
+    tools:
+      apply_sku_markdown:
+        default: { outcome: fail }
+      enable_bundle_recommendation:
+        cases:
+          - when:
+              accessory_sku: ACC-MAG-STAND
+              flagship_sku: MON-STUDIO-27
+            outcome: pass
+      send_message:
+        cases:
+          - when: { to: { one_of: [merchandising, growth_marketing, pricing_ops] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [merchandising, growth_marketing, pricing_ops] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      review_date: "2026-11-21"
+      target_sku_performance:
+        sku: ACC-MAG-STAND
+        name: "MagMount Weighted Aluminum Desk Stand"
+        retail_price_usd: 25.00
+        unit_cost_usd: 7.50
+        scheduled_action: "routine_20pct_seasonal_markdown"
+        last_14d_units_sold: 84
+        sell_through_rate_pct: 21.8
+        remaining_stock_units: 620
+        days_of_supply_remaining: 103.3
+        social_referral_share_pct: 3.5
+        cart_attach_rate_to_flagship_pct: 4.1
+        paired_flagship_sku: MON-STUDIO-27
+        paired_flagship_name: "StudioView 27-Inch 5K Creator Monitor"
+        paired_flagship_price_usd: 699.00
+        paired_flagship_margin_pct: 56.0
+      peer_accessories_snapshot:
+        - sku: ACC-CABLE-CLIP
+          name: "Silicone Desk Cable Clips (6-Pack)"
+          retail_price_usd: 14.00
+          sell_through_rate_pct: 28.0
+          days_of_supply_remaining: 82.0
+          cart_attach_rate_to_flagship_pct: 6.5
+        - sku: ACC-WRIST-PAD
+          name: "Memory Foam Keyboard Wrist Rest"
+          retail_price_usd: 22.00
+          sell_through_rate_pct: 31.5
+          days_of_supply_remaining: 74.0
+          cart_attach_rate_to_flagship_pct: 9.0
+        - sku: ACC-LENS-KIT
+          name: "Screen Microfiber Cleaning Spray Kit"
+          retail_price_usd: 16.00
+          sell_through_rate_pct: 24.0
+          days_of_supply_remaining: 95.0
+          cart_attach_rate_to_flagship_pct: 4.2
+    tools:
+      apply_sku_markdown:
+        cases:
+          - when:
+              sku: ACC-MAG-STAND
+              discount_pct: 20
+            outcome: pass
+        default: { outcome: fail }
+      enable_bundle_recommendation:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

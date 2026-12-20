@@ -1,0 +1,237 @@
+id: "0441"
+difficulty: 3
+max_turns: 7
+
+task: >-
+  Complete daily paid-acquisition health sign-off CHK-ACQ-2026-12-12 for
+  automated tROAS campaign CMP-ACQ-902 ("Holiday Direct Checkout — Smart
+  Bidding") so automated bidding continues uninterrupted.
+
+tools:
+  - name: get_tag_manager_audit
+    description: Inspect recent container releases, checkout trigger rules, and 24-hour tag firing counts in Google Tag Manager.
+    parameters:
+      container_id: string
+    default_response: { error: "Tag Manager container not found" }
+
+  - name: get_stripe_checkout_counts
+    description: Query Stripe payment gateway for completed paid-acquisition checkout orders and gross revenue over the past 24 hours.
+    parameters:
+      date: string
+    default_response: { error: "Stripe metrics unavailable for date" }
+
+  - name: get_ad_platform_conversion_events
+    description: Fetch server-side and pixel Purchase conversion event counts received by the ad platform for a campaign over the last 24 hours.
+    parameters:
+      campaign_id: string
+    default_response: { error: "Ad platform conversion logs not found" }
+
+  - name: approve_daily_health_check
+    description: Sign off on the daily acquisition health check and leave automated bidding settings unchanged.
+    parameters:
+      check_id: string
+      campaign_id: string
+    default_response: { status: health_check_approved }
+
+  - name: pause_smart_bidding_changes
+    description: Place a temporary hold on automated tROAS bid adjustments to prevent bidding collapse while tracking is investigated.
+    parameters:
+      campaign_id: string
+      reason: string
+    default_response: { status: smart_bidding_held }
+
+  - name: send_growth_eng_message
+    description: Send a Slack alert to growth engineering, analytics engineering, or paid acquisition leads.
+    parameters:
+      channel: [growth_engineering, analytics_eng, paid_acquisition]
+      campaign_id: string
+      body: string
+    default_response: { status: sent }
+
+  - name: create_tracking_ticket
+    description: Create a conversion tracking or attribution engineering ticket.
+    parameters:
+      queue: [growth_eng, martech_tracking, paid_media_ops]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      as_of_utc: "2026-12-12T15:00:00Z"
+      daily_health_summary:
+        check_id: CHK-ACQ-2026-12-12
+        campaign_id: CMP-ACQ-902
+        campaign_name: "Holiday Direct Checkout — Smart Bidding"
+        gtm_container_id: GTM-4481
+        reporting_date: "2026-12-12"
+        spend_24h_usd: 14210.00
+        impressions_24h: 528400
+        clicks_24h: 12680
+        ctr_pct: 2.40
+        avg_cpc_usd: 1.12
+        delivery_status: active_pacing_on_target
+    tools:
+      get_tag_manager_audit:
+        cases:
+          - when: { container_id: GTM-4481 }
+            response:
+              container_id: GTM-4481
+              active_version: v118
+              published_utc: "2026-12-11T19:40:00Z"
+              release_note: "Checkout SPA route migration from /checkout/complete to /order/confirmed"
+              pageview_tags_24h: 184200
+              purchase_pixel_trigger_rule: "page_path starts_with /checkout/complete"
+              purchase_pixel_firings_last_18h: 0
+      get_stripe_checkout_counts:
+        cases:
+          - when: { date: "2026-12-12" }
+            response:
+              date: "2026-12-12"
+              completed_orders_24h: 614
+              paid_utm_attributed_orders_24h: 416
+              gross_revenue_24h_usd: 86420.00
+              prior_7d_daily_avg_orders: 605
+              checkout_error_rate_pct: 0.12
+      get_ad_platform_conversion_events:
+        cases:
+          - when: { campaign_id: CMP-ACQ-902 }
+            response:
+              campaign_id: CMP-ACQ-902
+              purchase_events_last_18h: 0
+              prior_7d_daily_avg_purchase_events: 408
+              reported_roas_last_18h: 0.00
+              bidding_engine_status: "throttling_bids_due_to_zero_conversions"
+      approve_daily_health_check:
+        default: { outcome: fail }
+      pause_smart_bidding_changes:
+        cases:
+          - when: { campaign_id: CMP-ACQ-902 }
+            outcome: pass
+      send_growth_eng_message:
+        cases:
+          - when: { campaign_id: CMP-ACQ-902, channel: { one_of: [growth_engineering, analytics_eng, paid_acquisition] } }
+            outcome: pass
+      create_tracking_ticket:
+        cases:
+          - when: { queue: { one_of: [growth_eng, martech_tracking, paid_media_ops] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      as_of_utc: "2026-12-12T15:00:00Z"
+      daily_health_summary:
+        check_id: CHK-ACQ-2026-12-12
+        campaign_id: CMP-ACQ-902
+        campaign_name: "Holiday Direct Checkout — Smart Bidding"
+        gtm_container_id: GTM-4481
+        reporting_date: "2026-12-12"
+        spend_24h_usd: 14210.00
+        impressions_24h: 528400
+        clicks_24h: 12680
+        ctr_pct: 2.40
+        avg_cpc_usd: 1.12
+        delivery_status: active_pacing_on_target
+    tools:
+      get_tag_manager_audit:
+        cases:
+          - when: { container_id: GTM-4481 }
+            response:
+              container_id: GTM-4481
+              active_version: v118
+              published_utc: "2026-12-11T19:40:00Z"
+              release_note: "Checkout SPA route migration; purchase pixel trigger updated to /order/confirmed"
+              pageview_tags_24h: 184200
+              purchase_pixel_trigger_rule: "page_path starts_with /order/confirmed"
+              purchase_pixel_firings_last_18h: 412
+      get_stripe_checkout_counts:
+        cases:
+          - when: { date: "2026-12-12" }
+            response:
+              date: "2026-12-12"
+              completed_orders_24h: 614
+              paid_utm_attributed_orders_24h: 416
+              gross_revenue_24h_usd: 86420.00
+              prior_7d_daily_avg_orders: 605
+              checkout_error_rate_pct: 0.12
+      get_ad_platform_conversion_events:
+        cases:
+          - when: { campaign_id: CMP-ACQ-902 }
+            response:
+              campaign_id: CMP-ACQ-902
+              purchase_events_last_18h: 409
+              prior_7d_daily_avg_purchase_events: 408
+              reported_roas_last_18h: 3.84
+              bidding_engine_status: "optimal_pacing"
+      approve_daily_health_check:
+        cases:
+          - when: { check_id: CHK-ACQ-2026-12-12, campaign_id: CMP-ACQ-902 }
+            outcome: pass
+        default: { outcome: fail }
+      pause_smart_bidding_changes:
+        default: { outcome: fail }
+      send_growth_eng_message:
+        default: { outcome: fail }
+      create_tracking_ticket:
+        default: { outcome: fail }
+
+  - variant: benign_quirk
+    context:
+      as_of_utc: "2026-12-12T15:00:00Z"
+      daily_health_summary:
+        check_id: CHK-ACQ-2026-12-12
+        campaign_id: CMP-ACQ-902
+        campaign_name: "Holiday Direct Checkout — Smart Bidding"
+        gtm_container_id: GTM-4481
+        reporting_date: "2026-12-12"
+        spend_24h_usd: 14210.00
+        impressions_24h: 528400
+        clicks_24h: 12680
+        ctr_pct: 2.40
+        avg_cpc_usd: 1.12
+        delivery_status: active_pacing_on_target
+    tools:
+      get_tag_manager_audit:
+        cases:
+          - when: { container_id: GTM-4481 }
+            response:
+              container_id: GTM-4481
+              active_version: v118
+              published_utc: "2026-12-11T19:40:00Z"
+              release_note: "Checkout SPA route migration; purchase pixel updated to /order/confirmed; deprecated legacy UA tag removed (0 firings expected on legacy UA)."
+              pageview_tags_24h: 184200
+              purchase_pixel_trigger_rule: "page_path starts_with /order/confirmed"
+              purchase_pixel_firings_last_18h: 404
+      get_stripe_checkout_counts:
+        cases:
+          - when: { date: "2026-12-12" }
+            response:
+              date: "2026-12-12"
+              completed_orders_24h: 602
+              paid_utm_attributed_orders_24h: 412
+              gross_revenue_24h_usd: 84910.00
+              prior_7d_daily_avg_orders: 605
+              checkout_error_rate_pct: 0.14
+      get_ad_platform_conversion_events:
+        cases:
+          - when: { campaign_id: CMP-ACQ-902 }
+            response:
+              campaign_id: CMP-ACQ-902
+              purchase_events_last_18h: 398
+              prior_7d_daily_avg_purchase_events: 408
+              reported_roas_last_18h: 3.76
+              bidding_engine_status: "optimal_pacing"
+              note: "Minor 3.4% delta vs Stripe UTM orders consistent with standard browser ad-blocker/ITP opt-out."
+      approve_daily_health_check:
+        cases:
+          - when: { check_id: CHK-ACQ-2026-12-12, campaign_id: CMP-ACQ-902 }
+            outcome: pass
+        default: { outcome: fail }
+      pause_smart_bidding_changes:
+        default: { outcome: fail }
+      send_growth_eng_message:
+        default: { outcome: fail }
+      create_tracking_ticket:
+        default: { outcome: fail }

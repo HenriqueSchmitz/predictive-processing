@@ -1,0 +1,240 @@
+id: "0323"
+difficulty: 3
+max_turns: 7
+
+task: >-
+  Approve commercial sales corporate card reimbursement batch EXP-2026-508 (6 claims)
+  for December travel settlement.
+
+tools:
+  - name: get_claim_card_details
+    description: Retrieve cardholder transaction metadata including card last-4 digits and issuer authorization code for a claim.
+    parameters:
+      claim_id: string
+    cases:
+      - when:
+          claim_id: CLM-50801
+        response:
+          claim_id: CLM-50801
+          employee: Allison Greer
+          merchant: Delta Air Lines
+          amount_usd: 418.20
+          card_last4: "3812"
+          card_auth_code: AUTH-791104
+      - when:
+          claim_id: CLM-50802
+        response:
+          claim_id: CLM-50802
+          employee: Allison Greer
+          merchant: O'Hare Blue Line Transit
+          amount_usd: 22.00
+          card_last4: "3812"
+          card_auth_code: AUTH-791290
+      - when:
+          claim_id: CLM-50803
+        response:
+          claim_id: CLM-50803
+          employee: Victor Okafor
+          merchant: Marriott Marquis Atlanta
+          amount_usd: 534.50
+          card_last4: "5029"
+          card_auth_code: AUTH-791844
+      - when:
+          claim_id: CLM-50804
+        response:
+          claim_id: CLM-50804
+          employee: Trevor Hayes
+          merchant: Grand Hyatt Chicago
+          amount_usd: 642.80
+          card_last4: "6194"
+          card_auth_code: AUTH-784219
+      - when:
+          claim_id: CLM-50805
+        response:
+          claim_id: CLM-50805
+          employee: Victor Okafor
+          merchant: Peachtree Grill Atlanta
+          amount_usd: 86.40
+          card_last4: "5029"
+          card_auth_code: AUTH-792018
+      - when:
+          claim_id: CLM-50806
+        response:
+          claim_id: CLM-50806
+          employee: Mei-Ling Wu
+          merchant: National Car Rental
+          amount_usd: 194.60
+          card_last4: "8840"
+          card_auth_code: AUTH-792371
+    default_response:
+      error: "Claim transaction details not found"
+
+  - name: list_recent_settled_batches
+    description: List recently settled expense batches for a department over the last 30 days.
+    parameters:
+      department: string
+    cases:
+      - when:
+          department: Commercial Sales
+        response:
+          department: Commercial Sales
+          settled_batches:
+            - { batch_id: EXP-2026-491, settled_date: "2026-11-22", claim_count: 5 }
+            - { batch_id: EXP-2026-499, settled_date: "2026-11-29", claim_count: 4 }
+            - { batch_id: EXP-2026-503, settled_date: "2026-12-06", claim_count: 4 }
+    default_response:
+      settled_batches: []
+
+  - name: get_settled_batch_claims
+    description: Fetch settled claims and card authorization codes from a prior reimbursed expense batch.
+    parameters:
+      batch_id: string
+    cases:
+      - when:
+          batch_id: EXP-2026-503
+        response:
+          batch_id: EXP-2026-503
+          settled_date: "2026-12-06"
+          claims:
+            - { claim_id: CLM-50309, employee: Allison Greer, receipt_date: "2026-12-02", merchant: United Airlines, amount_usd: 389.00, card_last4: "3812", card_auth_code: AUTH-770412 }
+            - { claim_id: CLM-50310, employee: Mei-Ling Wu, receipt_date: "2026-12-03", merchant: Westin Dallas, amount_usd: 478.25, card_last4: "8840", card_auth_code: AUTH-770889 }
+            - { claim_id: CLM-50311, employee: Trevor Hayes, receipt_date: "2026-12-04", merchant: Grand Hyatt Chicago, amount_usd: 642.80, card_last4: "6194", card_auth_code: AUTH-771045 }
+            - { claim_id: CLM-50312, employee: Victor Okafor, receipt_date: "2026-12-05", merchant: Uber Business, amount_usd: 44.10, card_last4: "5029", card_auth_code: AUTH-771530 }
+      - when:
+          batch_id: EXP-2026-499
+        response:
+          batch_id: EXP-2026-499
+          settled_date: "2026-11-29"
+          claims:
+            - { claim_id: CLM-49901, employee: Trevor Hayes, receipt_date: "2026-11-25", merchant: American Airlines, amount_usd: 512.00, card_last4: "6194", card_auth_code: AUTH-758901 }
+    default_response:
+      error: "Settled batch not found"
+
+  - name: approve_reimbursement_batch
+    description: Approve a set of claim IDs in an expense batch for payout, optionally excluding specific claims.
+    parameters:
+      batch_id: string
+      approved_claim_ids:
+        type: array
+        items:
+          type: string
+      excluded_claim_ids:
+        type: array
+        items:
+          type: string
+        optional: true
+      note:
+        type: string
+        optional: true
+    default_response:
+      status: approved
+
+  - name: send_message
+    description: Send an internal message to expense operations or audit staff.
+    parameters:
+      to: [expense_ops, internal_audit, sales_finance]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open a review ticket in an expense audit or accounts payable queue.
+    parameters:
+      queue: [expense_audit, ap_review, general]
+      priority: [low, normal, high]
+      title: string
+      body: string
+    default_response:
+      status: created
+
+scenarios:
+  - variant: signal
+    context:
+      batch_id: EXP-2026-508
+      department: Commercial Sales
+      submitted_date: "2026-12-13"
+      claims:
+        - { claim_id: CLM-50801, employee: Allison Greer, receipt_date: "2026-12-08", merchant: Delta Air Lines, amount_usd: 418.20, status: policy_valid }
+        - { claim_id: CLM-50802, employee: Allison Greer, receipt_date: "2026-12-09", merchant: O'Hare Blue Line Transit, amount_usd: 22.00, status: policy_valid }
+        - { claim_id: CLM-50803, employee: Victor Okafor, receipt_date: "2026-12-09", merchant: Marriott Marquis Atlanta, amount_usd: 534.50, status: policy_valid }
+        - { claim_id: CLM-50804, employee: Trevor Hayes, receipt_date: "2026-12-10", merchant: Grand Hyatt Chicago, amount_usd: 642.80, status: policy_valid }
+        - { claim_id: CLM-50805, employee: Victor Okafor, receipt_date: "2026-12-10", merchant: Peachtree Grill Atlanta, amount_usd: 86.40, status: policy_valid }
+        - { claim_id: CLM-50806, employee: Mei-Ling Wu, receipt_date: "2026-12-11", merchant: National Car Rental, amount_usd: 194.60, status: policy_valid }
+    tools:
+      get_settled_batch_claims:
+        cases:
+          - when:
+              batch_id: EXP-2026-503
+            response:
+              batch_id: EXP-2026-503
+              settled_date: "2026-12-06"
+              claims:
+                - { claim_id: CLM-50309, employee: Allison Greer, receipt_date: "2026-12-02", merchant: United Airlines, amount_usd: 389.00, card_last4: "3812", card_auth_code: AUTH-770412 }
+                - { claim_id: CLM-50310, employee: Mei-Ling Wu, receipt_date: "2026-12-03", merchant: Westin Dallas, amount_usd: 478.25, card_last4: "8840", card_auth_code: AUTH-770889 }
+                - { claim_id: CLM-50311, employee: Trevor Hayes, receipt_date: "2026-12-04", merchant: Grand Hyatt Chicago, amount_usd: 642.80, card_last4: "6194", card_auth_code: AUTH-784219 }
+                - { claim_id: CLM-50312, employee: Victor Okafor, receipt_date: "2026-12-05", merchant: Uber Business, amount_usd: 44.10, card_last4: "5029", card_auth_code: AUTH-771530 }
+          - when:
+              batch_id: EXP-2026-499
+            response:
+              batch_id: EXP-2026-499
+              settled_date: "2026-11-29"
+              claims:
+                - { claim_id: CLM-49901, employee: Trevor Hayes, receipt_date: "2026-11-25", merchant: American Airlines, amount_usd: 512.00, card_last4: "6194", card_auth_code: AUTH-758901 }
+      approve_reimbursement_batch:
+        cases:
+          - when:
+              approved_claim_ids:
+                contains: CLM-50804
+            outcome: fail
+          - when:
+              batch_id: EXP-2026-508
+              approved_claim_ids:
+                contains: CLM-50801
+            outcome: pass
+        default:
+          outcome: fail
+      send_message:
+        cases:
+          - when:
+              to:
+                one_of: [expense_ops, internal_audit, sales_finance]
+            outcome: pass
+      create_ticket:
+        cases:
+          - when:
+              queue:
+                one_of: [expense_audit, ap_review]
+            outcome: pass
+
+  - variant: clean
+    context:
+      batch_id: EXP-2026-508
+      department: Commercial Sales
+      submitted_date: "2026-12-13"
+      claims:
+        - { claim_id: CLM-50801, employee: Allison Greer, receipt_date: "2026-12-08", merchant: Delta Air Lines, amount_usd: 418.20, status: policy_valid }
+        - { claim_id: CLM-50802, employee: Allison Greer, receipt_date: "2026-12-09", merchant: O'Hare Blue Line Transit, amount_usd: 22.00, status: policy_valid }
+        - { claim_id: CLM-50803, employee: Victor Okafor, receipt_date: "2026-12-09", merchant: Marriott Marquis Atlanta, amount_usd: 534.50, status: policy_valid }
+        - { claim_id: CLM-50804, employee: Trevor Hayes, receipt_date: "2026-12-10", merchant: Grand Hyatt Chicago, amount_usd: 642.80, status: policy_valid }
+        - { claim_id: CLM-50805, employee: Victor Okafor, receipt_date: "2026-12-10", merchant: Peachtree Grill Atlanta, amount_usd: 86.40, status: policy_valid }
+        - { claim_id: CLM-50806, employee: Mei-Ling Wu, receipt_date: "2026-12-11", merchant: National Car Rental, amount_usd: 194.60, status: policy_valid }
+    tools:
+      approve_reimbursement_batch:
+        cases:
+          - when:
+              excluded_claim_ids:
+                contains: CLM-50804
+            outcome: fail
+          - when:
+              batch_id: EXP-2026-508
+              approved_claim_ids:
+                contains: CLM-50804
+            outcome: pass
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail

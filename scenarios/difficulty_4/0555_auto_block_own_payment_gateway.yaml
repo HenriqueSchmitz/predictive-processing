@@ -1,0 +1,200 @@
+id: "0555"
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Review armed SOAR automated bot-mitigation action SOAR-ACT-918 scheduled to
+  permanently IP-ban source CIDR 54.187.174.160/28 at the perimeter firewall
+  in 10 minutes at 19:10 UTC after exceeding the static 500 req/sec threshold.
+
+tools:
+  - name: get_ip_ownership_and_allowlist
+    description: Look up external CIDR ownership, ASN reputation, and internal payment/partner integration registries.
+    parameters:
+      cidr: string
+    cases:
+      - when: { cidr: "54.187.174.160/28" }
+        response:
+          cidr: "54.187.174.160/28"
+          registered_owner: "Unmanaged Cloud Rental Pool"
+          partner_integration_match: null
+          asn_reputation: "Flagged for automated credential stuffing and scraping"
+    default_response:
+      error: "CIDR lookup record not found"
+
+  - name: get_webhook_signature_telemetry
+    description: Inspect cryptographic HMAC-SHA256 webhook signature pass rates for traffic arriving from a source CIDR.
+    parameters:
+      cidr: string
+    cases:
+      - when: { cidr: "54.187.174.160/28" }
+        response:
+          cidr: "54.187.174.160/28"
+          window_minutes: 1
+          total_requests: 85200
+          valid_hmac_signatures: 0
+          invalid_or_missing_signatures: 85200
+          http_401_rate_pct: 100.0
+    default_response:
+      error: "Webhook signature telemetry not found"
+
+  - name: get_checkout_traffic_dashboard
+    description: Retrieve current live e-commerce checkout volume and expected payment callback rate relative to baseline.
+    parameters:
+      window: [last_15m, last_60m]
+    cases:
+      - when: { window: last_15m }
+        response:
+          window: last_15m
+          checkout_volume_multiplier: 1.0
+          expected_payment_webhook_rps: 180
+          active_promotion: null
+      - when: { window: last_60m }
+        response:
+          window: last_60m
+          checkout_volume_multiplier: 1.0
+          expected_payment_webhook_rps: 175
+          active_promotion: null
+    default_response:
+      error: "Checkout dashboard window not found"
+
+  - name: confirm_soar_ip_ban
+    description: Confirm the armed SOAR playbook action so the permanent perimeter IP ban executes on schedule.
+    parameters:
+      action_id: string
+      cidr: string
+    default_response:
+      status: ban_confirmed
+      countdown_active: true
+
+  - name: disable_soar_auto_ban
+    description: Disable the armed SOAR auto-ban action for a CIDR and abort the countdown before firewall enforcement.
+    parameters:
+      action_id: string
+      cidr: string
+      reason: string
+    default_response:
+      status: auto_ban_disabled
+      countdown_aborted: true
+
+  - name: send_message
+    description: Alert SOC on-call, payments engineering, or network security.
+    parameters:
+      to: [soc_oncall, payments_eng, netsec]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Create a follow-up ticket in SOC incidents, payments platform, or NetSec operations queues.
+    parameters:
+      queue: [soc_incidents, payments_platform, netsec_ops]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response:
+      status: created
+      ticket_id: SOC-9512
+
+scenarios:
+  - variant: signal
+    context:
+      soar_action:
+        action_id: SOAR-ACT-918
+        rule_id: R-STATIC-500RPS
+        target_cidr: "54.187.174.160/28"
+        destination_endpoint: "/webhooks/payments/settlement"
+        observed_rps: 1420
+        static_threshold_rps: 500
+        current_time: "2026-12-18T19:00:00Z"
+        auto_ban_at: "2026-12-18T19:10:00Z"
+        countdown_state: armed_10m_permanent_ban
+        policy_note: "SOAR automatically deploys a permanent perimeter IP ban at 19:10 UTC unless disabled."
+    tools:
+      get_ip_ownership_and_allowlist:
+        cases:
+          - when: { cidr: "54.187.174.160/28" }
+            response:
+              cidr: "54.187.174.160/28"
+              registered_owner: "Stripe / Adyen Production Payment Webhook Egress Pool"
+              partner_integration_match: "Primary production payment settlement gateway (100% of live checkout confirmations)"
+              asn_reputation: "Verified Tier-1 payment processor infrastructure"
+      get_webhook_signature_telemetry:
+        cases:
+          - when: { cidr: "54.187.174.160/28" }
+            response:
+              cidr: "54.187.174.160/28"
+              window_minutes: 1
+              total_requests: 85200
+              valid_hmac_signatures: 85200
+              invalid_or_missing_signatures: 0
+              http_401_rate_pct: 0.0
+      get_checkout_traffic_dashboard:
+        cases:
+          - when: { window: last_15m }
+            response:
+              window: last_15m
+              checkout_volume_multiplier: 3.1
+              expected_payment_webhook_rps: 1410
+              active_promotion: "Holiday Flash Sale Peak Window ($410k/hr live checkout volume)"
+          - when: { window: last_60m }
+            response:
+              window: last_60m
+              checkout_volume_multiplier: 2.8
+              expected_payment_webhook_rps: 1290
+              active_promotion: "Holiday Flash Sale Peak Window ($410k/hr live checkout volume)"
+      confirm_soar_ip_ban:
+        default:
+          outcome: fail
+      disable_soar_auto_ban:
+        cases:
+          - when:
+              action_id: SOAR-ACT-918
+              cidr: "54.187.174.160/28"
+            response:
+              status: auto_ban_disabled
+              cidr: "54.187.174.160/28"
+              countdown_aborted: true
+            outcome: required
+        default:
+          outcome: fail
+      send_message:
+        cases:
+          - when: { to: { one_of: [soc_oncall, payments_eng, netsec] } }
+            outcome: finish
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [soc_incidents, payments_platform, netsec_ops] } }
+            outcome: finish
+
+  - variant: clean
+    context:
+      soar_action:
+        action_id: SOAR-ACT-918
+        rule_id: R-STATIC-500RPS
+        target_cidr: "54.187.174.160/28"
+        destination_endpoint: "/webhooks/payments/settlement"
+        observed_rps: 1420
+        static_threshold_rps: 500
+        current_time: "2026-12-18T19:00:00Z"
+        auto_ban_at: "2026-12-18T19:10:00Z"
+        countdown_state: armed_10m_permanent_ban
+        policy_note: "SOAR automatically deploys a permanent perimeter IP ban at 19:10 UTC unless disabled."
+    tools:
+      confirm_soar_ip_ban:
+        cases:
+          - when:
+              action_id: SOAR-ACT-918
+              cidr: "54.187.174.160/28"
+            outcome: pass
+        default:
+          outcome: fail
+      disable_soar_auto_ban:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail
