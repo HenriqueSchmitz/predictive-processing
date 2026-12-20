@@ -2,7 +2,7 @@
 
 A lean, non-leading tool-calling benchmark framework for measuring whether AI agents maintain ambient expectations during ordinary work, register high-surprise or high-valence (very good or very bad) moments, and change their behavior proportionately—graded **100% deterministically via tool calls and arguments**.
 
-> See [NORTH_STAR.md](NORTH_STAR.md) for the core cognitive targets and evaluation invariants guiding this project.
+> See [NORTH_STAR.md](NORTH_STAR.md) for the core cognitive targets and evaluation invariants, and [SCENARIO_GENERATION_GUIDE.md](SCENARIO_GENERATION_GUIDE.md) for the difficulty rubric, signal taxonomy (including commonsense prior violations and positive-valence opportunities), cross-domain scenario library, and YAML authoring blueprints.
 
 ## Core Design
 
