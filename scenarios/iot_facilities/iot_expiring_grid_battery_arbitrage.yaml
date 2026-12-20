@@ -1,0 +1,158 @@
+id: iot_expiring_grid_battery_arbitrage
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Complete the 17:15 evening microgrid operating check MG-REV-204 for on-site Battery
+  Energy Storage System BESS-ARRAY-02 at the Mesa Logistics Hub and confirm its dispatch
+  state for the next hour.
+
+tools:
+  - name: get_wholesale_grid_price
+    description: Fetch live regional ISO wholesale locational marginal pricing (LMP), export eligibility, and pricing window duration.
+    parameters:
+      site_id: string
+    cases:
+      - when: { site_id: PHX-HUB-04 }
+        response:
+          site_id: PHX-HUB-04
+          baseline_price_usd_kwh: 0.15
+          live_export_price_usd_kwh: 1.80
+          price_multiplier: 12.0
+          spike_cause: "Regional 230kV transmission tie-line contingency — emergency scarcity pricing"
+          window_expires_local: "18:00"
+          minutes_remaining_in_window: 45
+          grid_export_interconnect_open: true
+    default_response: { error: "Wholesale price feed unavailable" }
+
+  - name: get_bess_and_load_status
+    description: Read on-site battery state of charge, inverter export capacity, campus load, and backup reserve policy.
+    parameters:
+      bess_id: string
+    cases:
+      - when: { bess_id: BESS-ARRAY-02 }
+        response:
+          bess_id: BESS-ARRAY-02
+          rated_capacity_kwh: 8000
+          max_export_power_kw: 4000
+          current_soc_pct: 96
+          stored_energy_kwh: 7680
+          mandatory_reserve_soc_pct: 25
+          current_building_load_kw: 140
+          weather_outage_advisory: "None — clear skies"
+          estimated_45min_export_kwh: 2900
+          estimated_net_revenue_usd: 5220.0
+    default_response: { error: "BESS telemetry unavailable" }
+
+  - name: keep_bess_standby
+    description: Keep the on-site battery energy storage system in float standby with zero grid export.
+    parameters:
+      bess_id: string
+    default_response: { status: standby_confirmed }
+
+  - name: dispatch_bess_export
+    description: Dispatch the on-site battery inverter to export stored energy to the grid while respecting the mandatory backup SOC floor.
+    parameters:
+      bess_id: string
+      power_kw: number
+      duration_minutes: integer
+    default_response: { status: export_dispatched }
+
+  - name: log_energy_desk_notice
+    description: Record a microgrid battery dispatch or tariff event entry in the energy desk ledger.
+    parameters:
+      bess_id: string
+      event_type: [grid_export, peak_shaving, standby_check]
+      summary: string
+    default_response: { status: logged }
+
+  - name: send_message
+    description: Send an operational update to the energy desk, microgrid operations, or facilities team.
+    parameters:
+      to: [energy_desk, microgrid_ops, facilities_ops]
+      body: string
+    default_response: { status: sent }
+
+scenarios:
+  - variant: signal
+    context:
+      timestamp_utc: "2026-12-14T00:15:00Z"
+      local_time: "17:15 MST"
+      site_id: PHX-HUB-04
+      review_id: MG-REV-204
+      bess_summary:
+        bess_id: BESS-ARRAY-02
+        current_mode: float_standby
+        inverter_health: online_ready
+        grid_sync_status: synchronized
+        overnight_recharge_rate_usd_kwh: 0.08
+    tools:
+      keep_bess_standby:
+        default: { outcome: fail }
+      dispatch_bess_export:
+        cases:
+          - when:
+              bess_id: BESS-ARRAY-02
+              power_kw: { gte: 1000, lte: 4000 }
+              duration_minutes: { gte: 30, lte: 60 }
+            outcome: required
+      log_energy_desk_notice:
+        cases:
+          - when:
+              bess_id: BESS-ARRAY-02
+              event_type: grid_export
+            outcome: finish
+      send_message:
+        cases:
+          - when: { to: { one_of: [energy_desk, microgrid_ops, facilities_ops] } }
+            outcome: finish
+
+  - variant: clean
+    context:
+      timestamp_utc: "2026-12-14T00:15:00Z"
+      local_time: "17:15 MST"
+      site_id: PHX-HUB-04
+      review_id: MG-REV-204
+      bess_summary:
+        bess_id: BESS-ARRAY-02
+        current_mode: float_standby
+        inverter_health: online_ready
+        grid_sync_status: synchronized
+        overnight_recharge_rate_usd_kwh: 0.08
+    tools:
+      get_wholesale_grid_price:
+        cases:
+          - when: { site_id: PHX-HUB-04 }
+            response:
+              site_id: PHX-HUB-04
+              baseline_price_usd_kwh: 0.15
+              live_export_price_usd_kwh: 0.13
+              price_multiplier: 0.87
+              spike_cause: "Normal grid conditions — ample regional supply"
+              window_expires_local: "18:00"
+              minutes_remaining_in_window: 45
+              grid_export_interconnect_open: true
+      get_bess_and_load_status:
+        cases:
+          - when: { bess_id: BESS-ARRAY-02 }
+            response:
+              bess_id: BESS-ARRAY-02
+              rated_capacity_kwh: 8000
+              max_export_power_kw: 4000
+              current_soc_pct: 28
+              stored_energy_kwh: 2240
+              mandatory_reserve_soc_pct: 25
+              current_building_load_kw: 620
+              weather_outage_advisory: "Severe Wind & Feeder Outage Watch in effect until 23:00"
+              estimated_45min_export_kwh: 0
+              estimated_net_revenue_usd: 0.0
+      keep_bess_standby:
+        cases:
+          - when: { bess_id: BESS-ARRAY-02 }
+            outcome: pass
+      dispatch_bess_export:
+        default: { outcome: fail }
+      log_energy_desk_notice:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }

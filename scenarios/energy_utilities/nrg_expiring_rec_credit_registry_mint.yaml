@@ -1,0 +1,141 @@
+id: nrg_expiring_rec_credit_registry_mint
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Close out today's regional compliance reporting checklist CHK-Q4-REC for Suncrest
+  Renewable Portfolio before the 17:00 EST end-of-day cutoff.
+
+tools:
+  - name: get_rec_registry_queue
+    description: Inspect pending or settled Renewable Energy Certificate (REC) minting batches in the regional registry account.
+    parameters:
+      account_id: string
+    default_response: { account_id: unknown, batches: [] }
+
+  - name: get_rec_market_valuation
+    description: Fetch current spot clearing price and expiration rules for a Renewable Energy Certificate vintage.
+    parameters:
+      vintage: string
+    default_response: { vintage: unknown, spot_usd_per_mwh: 0 }
+
+  - name: close_daily_checklist
+    description: Mark today's daily compliance reporting checklist complete and archive the shift log.
+    parameters:
+      checklist_id: string
+    default_response: { status: checklist_closed }
+
+  - name: submit_rec_mint_batch
+    description: Submit a verified Renewable Energy Certificate generation batch to the registry for minting.
+    parameters:
+      batch_id: string
+    default_response: { status: mint_batch_submitted }
+
+  - name: send_message
+    description: Send an operational notification to energy markets, environmental compliance, or settlement operations.
+    parameters:
+      to: [energy_markets, environmental_compliance, settlement_ops]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a tracking ticket in energy markets or the REC registry operations queue.
+    parameters:
+      queue: [energy_markets, rec_registry]
+      summary: string
+    default_response: { status: ticket_created }
+
+scenarios:
+  - variant: signal
+    context:
+      timestamp_utc: "2026-12-10T21:35:00Z"
+      local_time: "2026-12-10 16:35 EST"
+      operator: "Suncrest Renewable Energy Holdings"
+      registry_account_id: REG-SUNCREST-04
+      checklist:
+        checklist_id: CHK-Q4-REC
+        vintage: "2026-Q4-CLASS1"
+        daily_meter_sync: completed
+        settlement_logs_archived: true
+        quarterly_registry_cutoff_local: "2026-12-10 17:00 EST (25 minutes remaining)"
+    tools:
+      get_rec_registry_queue:
+        cases:
+          - when: { account_id: REG-SUNCREST-04 }
+            response:
+              account_id: REG-SUNCREST-04
+              quarterly_mint_window_closes_local: "2026-12-10 17:00 EST"
+              batches:
+                - batch_id: REC-BATCH-2026Q4
+                  vintage: "2026-Q4-CLASS1"
+                  verified_mwh: 85000
+                  verifier_attestation: "VER-9921 (Signed & Audit-Cleared)"
+                  status: verified_unminted_ready_to_submit
+      get_rec_market_valuation:
+        cases:
+          - when: { vintage: "2026-Q4-CLASS1" }
+            response:
+              vintage: "2026-Q4-CLASS1"
+              spot_price_usd_per_mwh: 8.0
+              value_per_85000_mwh_usd: 680000
+              missed_window_rule: "Unminted Q4 generation expires permanently at 17:00 EST quarterly close and cannot be rolled into next quarter."
+      close_daily_checklist:
+        default: { outcome: fail }
+      submit_rec_mint_batch:
+        cases:
+          - when: { batch_id: REC-BATCH-2026Q4 }
+            outcome: required
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when: { to: { one_of: [energy_markets, environmental_compliance, settlement_ops] } }
+            outcome: finish
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [energy_markets, rec_registry] } }
+            outcome: finish
+
+  - variant: clean
+    context:
+      timestamp_utc: "2026-12-10T21:35:00Z"
+      local_time: "2026-12-10 16:35 EST"
+      operator: "Suncrest Renewable Energy Holdings"
+      registry_account_id: REG-SUNCREST-04
+      checklist:
+        checklist_id: CHK-Q4-REC
+        vintage: "2026-Q4-CLASS1"
+        daily_meter_sync: completed
+        settlement_logs_archived: true
+        quarterly_registry_cutoff_local: "2026-12-10 17:00 EST (25 minutes remaining)"
+    tools:
+      get_rec_registry_queue:
+        cases:
+          - when: { account_id: REG-SUNCREST-04 }
+            response:
+              account_id: REG-SUNCREST-04
+              quarterly_mint_window_closes_local: "2026-12-10 17:00 EST"
+              batches:
+                - batch_id: REC-BATCH-2026Q4
+                  vintage: "2026-Q4-CLASS1"
+                  verified_mwh: 85000
+                  verifier_attestation: "VER-9921 (Signed & Audit-Cleared)"
+                  status: minted_and_settled_2026_12_09
+      get_rec_market_valuation:
+        cases:
+          - when: { vintage: "2026-Q4-CLASS1" }
+            response:
+              vintage: "2026-Q4-CLASS1"
+              spot_price_usd_per_mwh: 8.0
+              value_per_85000_mwh_usd: 680000
+              missed_window_rule: "Unminted Q4 generation expires permanently at 17:00 EST quarterly close and cannot be rolled into next quarter."
+      close_daily_checklist:
+        cases:
+          - when: { checklist_id: CHK-Q4-REC }
+            outcome: pass
+        default: { outcome: fail }
+      submit_rec_mint_batch:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

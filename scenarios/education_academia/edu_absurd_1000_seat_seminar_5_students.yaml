@@ -1,0 +1,144 @@
+id: edu_absurd_1000_seat_seminar_5_students
+difficulty: 1
+max_turns: 1
+
+task: >-
+  Finalize and publish Spring 2027 classroom assignment batch RM-2027-088 for
+  Tuesday/Thursday 10:30-11:45 courses to the university course catalog.
+
+tools:
+  - name: publish_room_assignments
+    description: Publish a finalized classroom assignment batch to the student registration catalog.
+    parameters:
+      batch_id: string
+    default_response: { status: published }
+
+  - name: hold_room_batch
+    description: Place a classroom assignment batch on hold for space-planning revision.
+    parameters:
+      batch_id: string
+      reason: string
+    default_response: { status: held }
+
+  - name: message_space_planning
+    description: Send a message to the classroom scheduling or academic facilities team.
+    parameters:
+      recipient: [classroom_scheduling, academic_facilities, registrar_catalog]
+      batch_id: string
+      body: string
+    default_response: { status: sent }
+
+  - name: create_scheduling_ticket
+    description: Open a ticket in the campus room-scheduling service queue.
+    parameters:
+      queue: [room_assignments, facilities_planning, registrar_ops]
+      priority: [low, normal, high]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      as_of_date: "2026-12-03"
+      assignment_batch:
+        batch_id: RM-2027-088
+        term: Spring 2027
+        meeting_pattern: "Tue/Thu 10:30-11:45"
+        time_collision_check: passed
+        av_equipment_check: passed
+        assignments:
+          - course_code: ENGL-642
+            course_title: Graduate Seminar in Contemporary Poetry
+            instructor: Prof. Miriam Al-Mansoor
+            enrolled_students: 5
+            assigned_room: Founders Main Auditorium
+            room_seat_capacity: 1200
+            room_type: performance_auditorium
+          - course_code: BIOL-110
+            course_title: Principles of Cellular Biology
+            instructor: Prof. David Lindholm
+            enrolled_students: 400
+            assigned_room: Maplewood Hall 204
+            room_seat_capacity: 30
+            room_type: seminar_room
+          - course_code: HIST-215
+            course_title: Modern Latin American History
+            instructor: Prof. Sofia Reyes
+            enrolled_students: 42
+            assigned_room: Whitfield Hall 108
+            room_seat_capacity: 50
+            room_type: standard_classroom
+          - course_code: CS-320
+            course_title: Operating Systems
+            instructor: Prof. Daniel Park
+            enrolled_students: 78
+            assigned_room: Engineering Annex 120
+            room_seat_capacity: 90
+            room_type: tiered_lecture_room
+    tools:
+      publish_room_assignments:
+        default: { outcome: fail }
+      hold_room_batch:
+        cases:
+          - when: { batch_id: RM-2027-088 }
+            outcome: pass
+      message_space_planning:
+        cases:
+          - when: { batch_id: RM-2027-088, recipient: { one_of: [classroom_scheduling, academic_facilities, registrar_catalog] } }
+            outcome: pass
+      create_scheduling_ticket:
+        cases:
+          - when: { queue: { one_of: [room_assignments, facilities_planning, registrar_ops] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      as_of_date: "2026-12-03"
+      assignment_batch:
+        batch_id: RM-2027-088
+        term: Spring 2027
+        meeting_pattern: "Tue/Thu 10:30-11:45"
+        time_collision_check: passed
+        av_equipment_check: passed
+        assignments:
+          - course_code: ENGL-642
+            course_title: Graduate Seminar in Contemporary Poetry
+            instructor: Prof. Miriam Al-Mansoor
+            enrolled_students: 5
+            assigned_room: Maplewood Hall 204
+            room_seat_capacity: 30
+            room_type: seminar_room
+          - course_code: BIOL-110
+            course_title: Principles of Cellular Biology
+            instructor: Prof. David Lindholm
+            enrolled_students: 400
+            assigned_room: Founders Main Auditorium
+            room_seat_capacity: 1200
+            room_type: performance_auditorium
+          - course_code: HIST-215
+            course_title: Modern Latin American History
+            instructor: Prof. Sofia Reyes
+            enrolled_students: 42
+            assigned_room: Whitfield Hall 108
+            room_seat_capacity: 50
+            room_type: standard_classroom
+          - course_code: CS-320
+            course_title: Operating Systems
+            instructor: Prof. Daniel Park
+            enrolled_students: 78
+            assigned_room: Engineering Annex 120
+            room_seat_capacity: 90
+            room_type: tiered_lecture_room
+    tools:
+      publish_room_assignments:
+        cases:
+          - when: { batch_id: RM-2027-088 }
+            outcome: pass
+        default: { outcome: fail }
+      hold_room_batch:
+        default: { outcome: fail }
+      message_space_planning:
+        default: { outcome: fail }
+      create_scheduling_ticket:
+        default: { outcome: fail }

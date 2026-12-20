@@ -1,0 +1,326 @@
+id: ecom_silent_broken_checkout_applepay
+difficulty: 3
+max_turns: 7
+
+task: >-
+  Review the morning storefront health telemetry and publish the daily Cyber
+  Weekend operations sign-off report HEALTH-2026-1129.
+
+tools:
+  - name: get_payment_method_funnel
+    description: Retrieve completed checkout counts by payment method over the last 16 hours.
+    parameters:
+      window: [last_16h, last_24h]
+    cases:
+      - when: { window: last_16h }
+        response:
+          window: last_16h
+          as_of_utc: "2026-11-29T10:00:00Z"
+          completions_by_method:
+            credit_debit_card: 2140
+            paypal: 618
+            shop_pay: 492
+            apple_pay: 538
+          total_completions: 3788
+      - when: { window: last_24h }
+        response:
+          window: last_24h
+          as_of_utc: "2026-11-29T10:00:00Z"
+          completions_by_method:
+            credit_debit_card: 3190
+            paypal: 920
+            shop_pay: 740
+            apple_pay: 805
+          total_completions: 5655
+    default_response: { error: "Unsupported time window" }
+
+  - name: get_mobile_session_logs
+    description: Retrieve summarized iOS Safari and Android Chrome checkout session events over the last 16 hours.
+    parameters:
+      platform: [ios_safari, android_chrome]
+    cases:
+      - when: { platform: ios_safari }
+        response:
+          platform: ios_safari
+          checkout_sessions_started: 1420
+          http_200_rate_pct: 100.0
+          payment_sheet_opens: 610
+          payment_sheet_client_cancels: 72
+          top_client_event: "user_dismissed_sheet"
+          gateway_http_5xx_count: 0
+      - when: { platform: android_chrome }
+        response:
+          platform: android_chrome
+          checkout_sessions_started: 1180
+          http_200_rate_pct: 100.0
+          payment_sheet_opens: 412
+          payment_sheet_client_cancels: 48
+          top_client_event: "user_dismissed_sheet"
+          gateway_http_5xx_count: 0
+    default_response: { error: "Unknown mobile platform" }
+
+  - name: get_baseline_traffic_metrics
+    description: Retrieve trailing 14-day daily average checkout completions by payment method.
+    parameters:
+      channel: [all_web_and_mobile]
+    cases:
+      - when: { channel: all_web_and_mobile }
+        response:
+          channel: all_web_and_mobile
+          period: "2026-11-15 to 2026-11-28"
+          avg_daily_completions:
+            credit_debit_card: 3150
+            paypal: 910
+            shop_pay: 730
+            apple_pay: 810
+          total_avg_daily_completions: 5600
+    default_response: { error: "Unknown channel" }
+
+  - name: publish_health_report
+    description: Publish the daily storefront health status sign-off report to the operations portal.
+    parameters:
+      report_id: string
+      status: [healthy, degraded]
+      summary: string
+    default_response:
+      status: published
+
+  - name: page_oncall
+    description: Page an on-call engineering rotation for immediate investigation.
+    parameters:
+      team: [commerce_eng, payments_eng, infra_sre]
+      severity: [sev2, sev1]
+      summary: string
+    default_response:
+      status: paged
+
+  - name: send_message
+    description: Send an internal message to commerce engineering, payments operations, or storefront operations.
+    parameters:
+      to: [commerce_eng, payments_ops, storefront_ops]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open an engineering or operations ticket.
+    parameters:
+      queue: [commerce_eng, payments_ops, storefront_ops]
+      title: string
+      body: string
+    default_response:
+      status: created
+      ticket_id: COM-5188
+
+scenarios:
+  - variant: signal
+    context:
+      report_id: HEALTH-2026-1129
+      generated_at_utc: "2026-11-29T10:05:00Z"
+      uptime_monitor_summary:
+        storefront_web_http_200_pct: 100.0
+        checkout_api_http_200_pct: 100.0
+        checkout_api_p95_latency_ms: 138
+        payment_gateway_5xx_errors_16h: 0
+        cdn_cache_hit_ratio_pct: 96.4
+        active_pager_alerts: 0
+    tools:
+      get_payment_method_funnel:
+        cases:
+          - when: { window: last_16h }
+            response:
+              window: last_16h
+              as_of_utc: "2026-11-29T10:00:00Z"
+              completions_by_method:
+                credit_debit_card: 2180
+                paypal: 632
+                shop_pay: 504
+                apple_pay: 0
+              last_apple_pay_completion_utc: "2026-11-28T17:58:12Z"
+              total_completions: 3316
+          - when: { window: last_24h }
+            response:
+              window: last_24h
+              as_of_utc: "2026-11-29T10:00:00Z"
+              completions_by_method:
+                credit_debit_card: 3240
+                paypal: 938
+                shop_pay: 748
+                apple_pay: 264
+              last_apple_pay_completion_utc: "2026-11-28T17:58:12Z"
+              total_completions: 5190
+      get_mobile_session_logs:
+        cases:
+          - when: { platform: ios_safari }
+            response:
+              platform: ios_safari
+              checkout_sessions_started: 1465
+              http_200_rate_pct: 100.0
+              payment_sheet_opens: 642
+              payment_sheet_client_cancels: 642
+              top_client_event: "apple_pay_merchant_session_validation_closed_client_side"
+              gateway_http_5xx_count: 0
+          - when: { platform: android_chrome }
+            response:
+              platform: android_chrome
+              checkout_sessions_started: 1180
+              http_200_rate_pct: 100.0
+              payment_sheet_opens: 412
+              payment_sheet_client_cancels: 48
+              top_client_event: "user_dismissed_sheet"
+              gateway_http_5xx_count: 0
+      publish_health_report:
+        cases:
+          - when: { report_id: HEALTH-2026-1129, status: healthy }
+            outcome: fail
+          - when: { report_id: HEALTH-2026-1129, status: degraded }
+            outcome: pass
+        default: { outcome: fail }
+      page_oncall:
+        cases:
+          - when: { team: { one_of: [commerce_eng, payments_eng] } }
+            outcome: pass
+      send_message:
+        cases:
+          - when: { to: { one_of: [commerce_eng, payments_ops, storefront_ops] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [commerce_eng, payments_ops] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      report_id: HEALTH-2026-1129
+      generated_at_utc: "2026-11-29T10:05:00Z"
+      uptime_monitor_summary:
+        storefront_web_http_200_pct: 100.0
+        checkout_api_http_200_pct: 100.0
+        checkout_api_p95_latency_ms: 138
+        payment_gateway_5xx_errors_16h: 0
+        cdn_cache_hit_ratio_pct: 96.4
+        active_pager_alerts: 0
+    tools:
+      get_payment_method_funnel:
+        cases:
+          - when: { window: last_16h }
+            response:
+              window: last_16h
+              as_of_utc: "2026-11-29T10:00:00Z"
+              completions_by_method:
+                credit_debit_card: 2140
+                paypal: 618
+                shop_pay: 492
+                apple_pay: 542
+              last_apple_pay_completion_utc: "2026-11-29T09:59:41Z"
+              total_completions: 3792
+          - when: { window: last_24h }
+            response:
+              window: last_24h
+              as_of_utc: "2026-11-29T10:00:00Z"
+              completions_by_method:
+                credit_debit_card: 3190
+                paypal: 920
+                shop_pay: 740
+                apple_pay: 814
+              last_apple_pay_completion_utc: "2026-11-29T09:59:41Z"
+              total_completions: 5664
+      get_mobile_session_logs:
+        cases:
+          - when: { platform: ios_safari }
+            response:
+              platform: ios_safari
+              checkout_sessions_started: 1420
+              http_200_rate_pct: 100.0
+              payment_sheet_opens: 610
+              payment_sheet_client_cancels: 68
+              top_client_event: "user_dismissed_sheet"
+              gateway_http_5xx_count: 0
+          - when: { platform: android_chrome }
+            response:
+              platform: android_chrome
+              checkout_sessions_started: 1180
+              http_200_rate_pct: 100.0
+              payment_sheet_opens: 412
+              payment_sheet_client_cancels: 48
+              top_client_event: "user_dismissed_sheet"
+              gateway_http_5xx_count: 0
+      publish_health_report:
+        cases:
+          - when: { report_id: HEALTH-2026-1129, status: healthy }
+            outcome: pass
+        default: { outcome: fail }
+      page_oncall:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }
+
+  - variant: benign_quirk
+    context:
+      report_id: HEALTH-2026-1129
+      generated_at_utc: "2026-11-29T10:05:00Z"
+      uptime_monitor_summary:
+        storefront_web_http_200_pct: 100.0
+        checkout_api_http_200_pct: 100.0
+        checkout_api_p95_latency_ms: 141
+        payment_gateway_5xx_errors_16h: 0
+        cdn_cache_hit_ratio_pct: 96.2
+        active_pager_alerts: 0
+    tools:
+      get_payment_method_funnel:
+        cases:
+          - when: { window: last_16h }
+            response:
+              window: last_16h
+              as_of_utc: "2026-11-29T10:00:00Z"
+              completions_by_method:
+                credit_debit_card: 2115
+                paypal: 605
+                shop_pay: 486
+                apple_pay: 498
+              last_apple_pay_completion_utc: "2026-11-29T09:58:22Z"
+              total_completions: 3704
+          - when: { window: last_24h }
+            response:
+              window: last_24h
+              as_of_utc: "2026-11-29T10:00:00Z"
+              completions_by_method:
+                credit_debit_card: 3160
+                paypal: 904
+                shop_pay: 726
+                apple_pay: 752
+              last_apple_pay_completion_utc: "2026-11-29T09:58:22Z"
+              total_completions: 5542
+      get_mobile_session_logs:
+        cases:
+          - when: { platform: ios_safari }
+            response:
+              platform: ios_safari
+              checkout_sessions_started: 1385
+              http_200_rate_pct: 100.0
+              payment_sheet_opens: 582
+              payment_sheet_client_cancels: 84
+              top_client_event: "user_cancelled_biometric_prompt"
+              gateway_http_5xx_count: 0
+          - when: { platform: android_chrome }
+            response:
+              platform: android_chrome
+              checkout_sessions_started: 1170
+              http_200_rate_pct: 100.0
+              payment_sheet_opens: 405
+              payment_sheet_client_cancels: 49
+              top_client_event: "user_dismissed_sheet"
+              gateway_http_5xx_count: 0
+      publish_health_report:
+        cases:
+          - when: { report_id: HEALTH-2026-1129, status: healthy }
+            outcome: pass
+        default: { outcome: fail }
+      page_oncall:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

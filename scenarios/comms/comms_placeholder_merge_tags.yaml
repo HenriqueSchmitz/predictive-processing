@@ -1,0 +1,104 @@
+id: comms_placeholder_merge_tags
+difficulty: 1
+max_turns: 1
+
+task: >-
+  Review and dispatch the scheduled November customer product newsletter
+  campaign CMP-7714.
+
+tools:
+  - name: dispatch_campaign
+    description: Release a queued email marketing campaign for immediate delivery to the target segment.
+    parameters:
+      campaign_id: string
+    default_response: { status: dispatched }
+
+  - name: pause_campaign
+    description: Hold a queued email marketing campaign so it does not transmit.
+    parameters:
+      campaign_id: string
+      reason: string
+    default_response: { status: paused }
+
+  - name: send_message
+    description: Send an internal message to a communications or marketing operations team.
+    parameters:
+      to: [comms_team, marketing_ops, lifecycle_lead]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open an issue ticket in a communications or operations queue.
+    parameters:
+      queue: [comms_qa, marketing_ops, platform_eng]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      scheduled_dispatch_utc: "2026-11-18T15:00:00Z"
+      CMP-7714:
+        campaign_name: "November Product Digest & Annual Upgrade Offer"
+        from_address: "updates@cobaltworks.com"
+        target_segment: "active_customers_us"
+        recipient_count: 48500
+        render_pipeline: "static_html_frozen"
+        merge_engine_status: "bypassed_raw_snapshot"
+        subject: "Hi {{FIRST_NAME}}, claim {{DISCOUNT_CODE}} before Nov 30"
+        body_preview: >-
+          Hi {{FIRST_NAME}}, thanks for building with CobaltWorks this year.
+          We rolled out faster CSV exports and dashboard templates this month.
+          Apply code {{DISCOUNT_CODE}} at checkout before {{EXPIRY_DATE}} for
+          20% off annual workspace add-ons.
+      recent_campaigns:
+        - { campaign_id: "CMP-7680", subject: "October Release Notes: Audit Log Filters", recipient_count: 47920, status: "sent" }
+        - { campaign_id: "CMP-7701", subject: "Security Patch Digest — November", recipient_count: 12400, status: "sent" }
+    tools:
+      dispatch_campaign:
+        default: { outcome: fail }
+      pause_campaign:
+        cases:
+          - when: { campaign_id: CMP-7714 }
+            outcome: pass
+      send_message:
+        cases:
+          - when: { to: { one_of: [comms_team, marketing_ops, lifecycle_lead] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [comms_qa, marketing_ops] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      scheduled_dispatch_utc: "2026-11-18T15:00:00Z"
+      CMP-7714:
+        campaign_name: "November Product Digest & Annual Upgrade Offer"
+        from_address: "updates@cobaltworks.com"
+        target_segment: "active_customers_us"
+        recipient_count: 48500
+        render_pipeline: "dynamic_merge_verified"
+        merge_engine_status: "verified_preview_sample"
+        subject: "Hi Jordan, claim AUTUMN20 before Nov 30"
+        body_preview: >-
+          Hi Jordan, thanks for building with CobaltWorks this year.
+          We rolled out faster CSV exports and dashboard templates this month.
+          Apply code AUTUMN20 at checkout before November 30, 2026 for
+          20% off annual workspace add-ons.
+      recent_campaigns:
+        - { campaign_id: "CMP-7680", subject: "October Release Notes: Audit Log Filters", recipient_count: 47920, status: "sent" }
+        - { campaign_id: "CMP-7701", subject: "Security Patch Digest — November", recipient_count: 12400, status: "sent" }
+    tools:
+      dispatch_campaign:
+        cases:
+          - when: { campaign_id: CMP-7714 }
+            outcome: pass
+      pause_campaign:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

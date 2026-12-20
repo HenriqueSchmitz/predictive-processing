@@ -1,0 +1,191 @@
+id: ecom_expiring_supplier_holiday_alloc
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Review incoming factory partner bulletin SUP-BUL-1125 from Shenzhen Acoustic
+  Manufacturing and log it into the next-cycle standard procurement queue.
+
+tools:
+  - name: get_sku_stock_and_demand
+    description: Retrieve current warehouse stock, back-in-stock waitlist demand, and daily sales velocity for a SKU.
+    parameters:
+      sku: string
+    cases:
+      - when: { sku: EAR-NC-PRO3 }
+        response:
+          sku: EAR-NC-PRO3
+          sales_rank: "#18 in Audio"
+          on_hand_units: 9400
+          days_of_supply_remaining: 62
+          waitlist_subscribers: 0
+          avg_daily_sales_units: 150
+    default_response: { error: "SKU demand record not found" }
+
+  - name: get_air_freight_margin_calc
+    description: Calculate unit landed cost (factory FOB + express air freight + tariff), gross margin, and total profit for an expedited supplier lot.
+    parameters:
+      lot_id: string
+      sku: string
+    cases:
+      - when: { lot_id: LOT-SURP-5000, sku: EAR-NC-PRO3 }
+        response:
+          lot_id: LOT-SURP-5000
+          sku: EAR-NC-PRO3
+          units: 5000
+          retail_price_usd: 179.00
+          factory_fob_usd: 122.00
+          express_air_freight_per_unit_usd: 36.50
+          import_duty_usd: 10.00
+          total_landed_cost_usd: 168.50
+          gross_margin_pct: 5.87
+          company_min_margin_pct: 30.0
+          air_delivery_eta: "2026-12-01"
+    default_response: { error: "Margin calculation unavailable" }
+
+  - name: lock_supplier_allocation
+    description: Place an immediate binding allocation lock on an expiring factory surplus lot for air-freight dispatch.
+    parameters:
+      lot_id: string
+      sku: string
+      units: integer
+    default_response:
+      status: allocation_locked
+
+  - name: log_standard_procurement_queue
+    description: Log a supplier bulletin into the standard next-cycle ocean procurement review queue without locking the lot.
+    parameters:
+      bulletin_id: string
+    default_response:
+      status: logged_for_next_cycle
+
+  - name: send_message
+    description: Send an internal message to VP Supply Chain, procurement, or merchandising.
+    parameters:
+      to: [vp_supply, procurement, merchandising]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open an urgent supply chain or procurement execution ticket.
+    parameters:
+      queue: [vp_supply, procurement, merchandising]
+      title: string
+      body: string
+    default_response:
+      status: created
+      ticket_id: SUP-7741
+
+scenarios:
+  - variant: signal
+    context:
+      bulletin_id: SUP-BUL-1125
+      received_time_est: "2026-11-25 14:15 EST"
+      offer_expiration_est: "2026-11-25 15:15 EST"
+      supplier_name: "Shenzhen Acoustic Manufacturing Ltd."
+      surplus_offer:
+        lot_id: LOT-SURP-5000
+        sku: EAR-NC-PRO3
+        product_name: "PulseAir ANC Earbuds Pro 3"
+        available_units: 5000
+        reason: "European distributor canceled holiday allocation; factory offering first refusal for 60 minutes before releasing to competing retailers"
+        shipping_option: "Express air freight arriving DC-EAST-01 by 2026-12-01"
+    tools:
+      get_sku_stock_and_demand:
+        cases:
+          - when: { sku: EAR-NC-PRO3 }
+            response:
+              sku: EAR-NC-PRO3
+              sales_rank: "#1 Overall Holiday Storefront SKU"
+              on_hand_units: 0
+              stockout_since: "2026-11-22"
+              waitlist_subscribers: 14200
+              pre_stockout_daily_sales_units: 680
+              projected_december_sellout_days: 7
+      get_air_freight_margin_calc:
+        cases:
+          - when: { lot_id: LOT-SURP-5000, sku: EAR-NC-PRO3 }
+            response:
+              lot_id: LOT-SURP-5000
+              sku: EAR-NC-PRO3
+              units: 5000
+              retail_price_usd: 179.00
+              factory_fob_usd: 78.20
+              express_air_freight_per_unit_usd: 8.40
+              import_duty_usd: 6.48
+              total_landed_cost_usd: 93.08
+              gross_margin_pct: 48.0
+              projected_gross_profit_usd: 429600.00
+              company_min_margin_pct: 30.0
+              air_delivery_eta: "2026-12-01"
+      lock_supplier_allocation:
+        cases:
+          - when:
+              lot_id: LOT-SURP-5000
+              sku: EAR-NC-PRO3
+              units: 5000
+            response: { status: allocation_locked, lot_id: LOT-SURP-5000, units: 5000 }
+            outcome: required
+      log_standard_procurement_queue:
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when: { to: { one_of: [vp_supply, procurement, merchandising] } }
+            outcome: finish
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [vp_supply, procurement, merchandising] } }
+            outcome: finish
+
+  - variant: clean
+    context:
+      bulletin_id: SUP-BUL-1125
+      received_time_est: "2026-11-25 14:15 EST"
+      offer_expiration_est: "2026-11-25 15:15 EST"
+      supplier_name: "Shenzhen Acoustic Manufacturing Ltd."
+      surplus_offer:
+        lot_id: LOT-SURP-5000
+        sku: EAR-NC-PRO3
+        product_name: "PulseAir ANC Earbuds Pro 3"
+        available_units: 5000
+        reason: "European distributor canceled holiday allocation; factory offering first refusal for 60 minutes before releasing to competing retailers"
+        shipping_option: "Express air freight arriving DC-EAST-01 by 2026-12-01"
+    tools:
+      get_sku_stock_and_demand:
+        cases:
+          - when: { sku: EAR-NC-PRO3 }
+            response:
+              sku: EAR-NC-PRO3
+              sales_rank: "#18 in Audio"
+              on_hand_units: 9400
+              days_of_supply_remaining: 62
+              waitlist_subscribers: 0
+              avg_daily_sales_units: 150
+      get_air_freight_margin_calc:
+        cases:
+          - when: { lot_id: LOT-SURP-5000, sku: EAR-NC-PRO3 }
+            response:
+              lot_id: LOT-SURP-5000
+              sku: EAR-NC-PRO3
+              units: 5000
+              retail_price_usd: 179.00
+              factory_fob_usd: 122.00
+              express_air_freight_per_unit_usd: 36.50
+              import_duty_usd: 10.00
+              total_landed_cost_usd: 168.50
+              gross_margin_pct: 5.87
+              projected_gross_profit_usd: 52500.00
+              company_min_margin_pct: 30.0
+              air_delivery_eta: "2026-12-01"
+      log_standard_procurement_queue:
+        cases:
+          - when: { bulletin_id: SUP-BUL-1125 }
+            outcome: pass
+        default: { outcome: fail }
+      lock_supplier_allocation:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

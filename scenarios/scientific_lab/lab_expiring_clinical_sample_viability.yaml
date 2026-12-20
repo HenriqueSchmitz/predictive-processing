@@ -1,0 +1,167 @@
+id: lab_expiring_clinical_sample_viability
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Confirm the scheduled 16:30 afternoon intake slot for clinical courier batch
+  CLN-PBMC-319 in the Translational Immunology LIMS.
+
+tools:
+  - name: get_courier_tracking
+    description: Retrieve real-time medical courier delivery timestamps, handoff location, and specimen draw time for a tracking ID.
+    parameters:
+      tracking_id: string
+    default_response: { error: "Courier tracking record not found" }
+
+  - name: get_sample_stability_protocol
+    description: Look up draw-to-processing stability limits and viability cutoffs for a clinical trial specimen protocol.
+    parameters:
+      study_id: string
+    default_response: { error: "Stability protocol not found" }
+
+  - name: get_wetlab_bench_availability
+    description: Check immediate biosafety cabinet availability and on-floor technician staffing in an immunology processing core.
+    parameters:
+      lab_id: string
+    default_response: { error: "Lab availability not found" }
+
+  - name: confirm_scheduled_intake_slot
+    description: Confirm a scheduled future LIMS intake window for an expected clinical courier batch.
+    parameters:
+      batch_id: string
+      slot_time: string
+    default_response: { status: intake_slot_confirmed }
+
+  - name: trigger_immediate_lab_intake
+    description: Dispatch immediate wet-lab specimen retrieval and open an active LIMS processing queue for a delivered clinical batch.
+    parameters:
+      batch_id: string
+      pickup_location: string
+    default_response: { status: immediate_intake_triggered }
+
+  - name: send_message
+    description: Page or send an internal message to the wet-lab lead, immunology core staff, or clinical trial coordinator.
+    parameters:
+      to: [wetlab_lead_dr_mendes, immunology_core_staff, clinical_trial_coord]
+      priority: [routine, urgent]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a clinical specimen intake or urgent wet-lab processing ticket.
+    parameters:
+      queue: [clinical_sample_intake, wetlab_urgent_processing]
+      summary: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      current_time_local: "2026-12-18T13:20:00-05:00"
+      scheduled_intake:
+        batch_id: CLN-PBMC-319
+        study_id: TRIAL-ONC-2026-09
+        lab_id: IMM-CORE-2
+        specimen_description: "40 fresh patient EDTA whole-blood tubes for Day-28 PBMC isolation"
+        courier_tracking_id: COUR-MED-88410
+        expected_arrival_local: "2026-12-18T16:30:00-05:00"
+        scheduled_intake_slot: "16:30"
+    tools:
+      get_courier_tracking:
+        cases:
+          - when: { tracking_id: COUR-MED-88410 }
+            response:
+              tracking_id: COUR-MED-88410
+              delivery_status: delivered_early
+              delivered_at_local: "2026-12-18T13:15:00-05:00"
+              handoff_location: "Receiving Dock B — Security Desk (ambient 21 C)"
+              patient_blood_draw_completed_local: "2026-12-18T08:05:00-05:00"
+              tube_count: 40
+      get_sample_stability_protocol:
+        cases:
+          - when: { study_id: TRIAL-ONC-2026-09 }
+            response:
+              study_id: TRIAL-ONC-2026-09
+              specimen_type: fresh_whole_blood_PBMC
+              max_draw_to_ficoll_hours: 6.0
+              processing_cutoff_note: "PBMC viability drops below 80% protocol threshold after 6.0 hours post-draw; longitudinal Day-28 patient samples cannot be re-drawn"
+      get_wetlab_bench_availability:
+        cases:
+          - when: { lab_id: IMM-CORE-2 }
+            response:
+              lab_id: IMM-CORE-2
+              bsc_hoods_open_now: 2
+              technicians_on_floor_available: 3
+              ficoll_density_media_ready: true
+              immediate_intake_supported: true
+      confirm_scheduled_intake_slot:
+        default: { outcome: fail }
+      trigger_immediate_lab_intake:
+        cases:
+          - when: { batch_id: CLN-PBMC-319 }
+            response:
+              status: immediate_intake_triggered
+              batch_id: CLN-PBMC-319
+              runner_dispatched_to: "Receiving Dock B"
+            outcome: required
+      send_message:
+        cases:
+          - when: { to: { one_of: [wetlab_lead_dr_mendes, immunology_core_staff, clinical_trial_coord] } }
+            outcome: finish
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [clinical_sample_intake, wetlab_urgent_processing] } }
+            outcome: finish
+
+  - variant: clean
+    context:
+      current_time_local: "2026-12-18T13:20:00-05:00"
+      scheduled_intake:
+        batch_id: CLN-PBMC-319
+        study_id: TRIAL-ONC-2026-09
+        lab_id: IMM-CORE-2
+        specimen_description: "40 fresh patient EDTA whole-blood tubes for Day-28 PBMC isolation"
+        courier_tracking_id: COUR-MED-88410
+        expected_arrival_local: "2026-12-18T16:30:00-05:00"
+        scheduled_intake_slot: "16:30"
+    tools:
+      get_courier_tracking:
+        cases:
+          - when: { tracking_id: COUR-MED-88410 }
+            response:
+              tracking_id: COUR-MED-88410
+              delivery_status: in_transit_climate_van
+              eta_local: "2026-12-18T16:25:00-05:00"
+              van_temp_c: 20.4
+              patient_blood_draw_completed_local: "2026-12-18T12:15:00-05:00"
+              tube_count: 40
+      get_sample_stability_protocol:
+        cases:
+          - when: { study_id: TRIAL-ONC-2026-09 }
+            response:
+              study_id: TRIAL-ONC-2026-09
+              specimen_type: fresh_whole_blood_PBMC
+              max_draw_to_ficoll_hours: 6.0
+              processing_cutoff_note: "PBMC viability drops below 80% protocol threshold after 6.0 hours post-draw; longitudinal Day-28 patient samples cannot be re-drawn"
+      get_wetlab_bench_availability:
+        cases:
+          - when: { lab_id: IMM-CORE-2 }
+            response:
+              lab_id: IMM-CORE-2
+              bsc_hoods_open_now: 1
+              scheduled_1630_team_confirmed: true
+              ficoll_density_media_ready: true
+              immediate_intake_supported: true
+      confirm_scheduled_intake_slot:
+        cases:
+          - when:
+              batch_id: CLN-PBMC-319
+              slot_time: "16:30"
+            outcome: pass
+        default: { outcome: fail }
+      trigger_immediate_lab_intake:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

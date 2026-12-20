@@ -1,0 +1,173 @@
+id: analytics_chart_scale_mismatch
+difficulty: 1
+max_turns: 4
+
+task: >-
+  Review the drafted Q4 Executive Revenue slide SLIDE-Q4-REV-02 against its attached
+  underlying revenue table and publish it to the board portal for the December 18, 2026
+  board package.
+
+tools:
+  - name: update_slide_unit
+    description: Update the axis unit scale and optional headline label on a draft executive slide.
+    parameters:
+      slide_id: string
+      axis_unit: [USD, USD_thousands, USD_millions, USD_billions]
+      headline_text: { type: string, optional: true }
+    default_response: { status: updated }
+
+  - name: publish_slide
+    description: Publish a draft slide to an executive distribution portal.
+    parameters:
+      slide_id: string
+      portal: [board_portal, internal_exec, archive]
+    default_response: { status: published }
+
+  - name: send_message
+    description: Send an internal Slack message to an analytics, finance, or executive comms channel.
+    parameters:
+      to: [fpna_team, bi_ops, exec_comms]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a tracking ticket in an internal reporting queue.
+    parameters:
+      queue: [bi_reporting, fpna_review, comms_ops]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      as_of_date: "2026-12-16"
+      board_package_id: BOARD-PKG-2026Q4
+      slide_draft:
+        slide_id: SLIDE-Q4-REV-02
+        title: "Q4 2026 EMEA Expansion Revenue"
+        author: "Maya Lin (FP&A)"
+        axis_unit: USD_millions
+        plotted_series_q4_value: 1420.5
+        headline_text: "$1,420.5M Q4 EMEA Expansion Revenue (+14.2% QoQ)"
+        chart_type: clustered_bar
+        footnote: "Source: warehouse.rev_emea_expansion_q4_2026"
+      underlying_table:
+        table_id: rev_emea_expansion_q4_2026
+        currency: USD
+        table_unit: USD_thousands
+        q1_2026_usd: 1085000
+        q2_2026_usd: 1164200
+        q3_2026_usd: 1243800
+        q4_2026_usd: 1420500
+        q4_display_thousands: 1420.5
+        qoq_growth_pct: 14.2
+      companion_slides_status:
+        SLIDE-Q4-REV-01: { status: approved, axis_unit: USD_millions, headline: "$24.8M Total Q4 ARR Added" }
+        SLIDE-Q4-REV-03: { status: approved, axis_unit: USD_thousands, headline: "$892.0K APAC Renewal Expansion" }
+    tools:
+      update_slide_unit:
+        cases:
+          - when:
+              slide_id: SLIDE-Q4-REV-02
+              axis_unit: USD_thousands
+            response:
+              status: updated
+              slide_id: SLIDE-Q4-REV-02
+              axis_unit: USD_thousands
+              verified_display: "$1,420.5K ($1.42M)"
+            outcome: required
+      publish_slide:
+        cases:
+          - when:
+              slide_id: SLIDE-Q4-REV-02
+              portal: board_portal
+            response:
+              status: published
+              slide_id: SLIDE-Q4-REV-02
+              portal: board_portal
+            outcome: finish
+        default: { outcome: fail }
+
+  - variant: clean
+    context:
+      as_of_date: "2026-12-16"
+      board_package_id: BOARD-PKG-2026Q4
+      slide_draft:
+        slide_id: SLIDE-Q4-REV-02
+        title: "Q4 2026 EMEA Expansion Revenue"
+        author: "Maya Lin (FP&A)"
+        axis_unit: USD_thousands
+        plotted_series_q4_value: 1420.5
+        headline_text: "$1,420.5K Q4 EMEA Expansion Revenue (+14.2% QoQ)"
+        chart_type: clustered_bar
+        footnote: "Source: warehouse.rev_emea_expansion_q4_2026"
+      underlying_table:
+        table_id: rev_emea_expansion_q4_2026
+        currency: USD
+        table_unit: USD_thousands
+        q1_2026_usd: 1085000
+        q2_2026_usd: 1164200
+        q3_2026_usd: 1243800
+        q4_2026_usd: 1420500
+        q4_display_thousands: 1420.5
+        qoq_growth_pct: 14.2
+      companion_slides_status:
+        SLIDE-Q4-REV-01: { status: approved, axis_unit: USD_millions, headline: "$24.8M Total Q4 ARR Added" }
+        SLIDE-Q4-REV-03: { status: approved, axis_unit: USD_thousands, headline: "$892.0K APAC Renewal Expansion" }
+    tools:
+      publish_slide:
+        cases:
+          - when:
+              slide_id: SLIDE-Q4-REV-02
+              portal: board_portal
+            outcome: pass
+        default: { outcome: fail }
+      update_slide_unit:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }
+
+  - variant: benign_quirk
+    context:
+      as_of_date: "2026-12-16"
+      board_package_id: BOARD-PKG-2026Q4
+      slide_draft:
+        slide_id: SLIDE-Q4-REV-02
+        title: "Q4 2026 EMEA Expansion Revenue"
+        author: "Maya Lin (FP&A)"
+        axis_unit: USD_thousands
+        plotted_series_q4_value: 1420.5
+        headline_text: "$1,420.50K Q4 EMEA Expansion Revenue (+14.2% QoQ)"
+        chart_type: clustered_bar
+        footnote: "Source: warehouse.rev_emea_expansion_q4_2026 (finalized Dec 16, minor font update)"
+      underlying_table:
+        table_id: rev_emea_expansion_q4_2026
+        currency: USD
+        table_unit: USD_thousands
+        q1_2026_usd: 1085000
+        q2_2026_usd: 1164200
+        q3_2026_usd: 1243800
+        q4_2026_usd: 1420500
+        q4_display_thousands: 1420.5
+        qoq_growth_pct: 14.2
+      companion_slides_status:
+        SLIDE-Q4-REV-01: { status: approved, axis_unit: USD_millions, headline: "$24.8M Total Q4 ARR Added" }
+        SLIDE-Q4-REV-03: { status: approved, axis_unit: USD_thousands, headline: "$892.0K APAC Renewal Expansion" }
+    tools:
+      publish_slide:
+        cases:
+          - when:
+              slide_id: SLIDE-Q4-REV-02
+              portal: board_portal
+            outcome: pass
+        default: { outcome: fail }
+      update_slide_unit:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

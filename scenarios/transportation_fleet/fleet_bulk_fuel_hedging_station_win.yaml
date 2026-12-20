@@ -1,0 +1,119 @@
+id: fleet_bulk_fuel_hedging_station_win
+difficulty: 2
+max_turns: 1
+
+task: >-
+  Approve daily fleet refueling batch FUEL-1206-MW authorizing 18 linehaul
+  tractors (180 gal diesel each, 3,240 gal total) to refuel at retail highway
+  truck stop STN-RET-142 along the I-80 Iowa corridor.
+
+tools:
+  - name: approve_fuel_batch
+    description: Authorize a refueling voucher batch for the specified fuel station or terminal.
+    parameters:
+      batch_id: string
+      station_id: string
+    default_response: { status: approved }
+
+  - name: reroute_fuel_batch
+    description: Redirect a fleet refueling batch to a different station or contracted bulk terminal on the corridor.
+    parameters:
+      batch_id: string
+      station_id: string
+      reason: string
+    default_response: { status: rerouted }
+
+  - name: send_message
+    description: Send an internal message to fleet dispatch, fuel procurement, or driver operations.
+    parameters:
+      to: [fleet_dispatch, fuel_procurement, driver_ops]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a ticket in a fleet dispatch or fuel procurement queue.
+    parameters:
+      queue: [fleet_dispatch, fuel_procurement, general]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      date: "2026-12-06"
+      batch_id: FUEL-1206-MW
+      corridor: "I-80 Eastbound (Des Moines to Davenport)"
+      tractor_count: 18
+      planned_gallons_per_truck: 180
+      total_gallons: 3240
+      default_station_id: STN-RET-142
+      corridor_fuel_options:
+        - { station_id: STN-RET-110, name: "Adel Highway Plaza", milepost: 110, type: retail, status: open, ulsd_price_usd: 4.29, card_network: fleet_card }
+        - { station_id: STN-RET-118, name: "Waukee Travel Mart", milepost: 118, type: retail, status: open, ulsd_price_usd: 4.25, card_network: fleet_card }
+        - { station_id: STN-RET-126, name: "Altoona Express Stop", milepost: 126, type: retail, status: open, ulsd_price_usd: 4.24, card_network: fleet_card }
+        - { station_id: STN-RET-131, name: "Mitchellville Truck Center", milepost: 131, type: retail, status: open, ulsd_price_usd: 4.22, card_network: fleet_card }
+        - { station_id: STN-RET-137, name: "Colfax Diesel Plaza", milepost: 137, type: retail, status: open, ulsd_price_usd: 4.21, card_network: fleet_card }
+        - { station_id: STN-RET-142, name: "Newton I-80 Travel Plaza", milepost: 142, type: retail, status: open, ulsd_price_usd: 4.19, card_network: fleet_card }
+        - { station_id: TERM-BULK-144, name: "Midwest Contracted Bulk Terminal (Company Hedged Rack)", milepost: 144, type: contracted_bulk_terminal, status: open, ulsd_price_usd: 3.54, card_network: company_cardlock, available_inventory_gal: 48000 }
+        - { station_id: STN-RET-155, name: "Kellogg Highway Fuel", milepost: 155, type: retail, status: open, ulsd_price_usd: 4.23, card_network: fleet_card }
+        - { station_id: STN-RET-164, name: "Grinnell Pilot Plaza", milepost: 164, type: retail, status: open, ulsd_price_usd: 4.26, card_network: fleet_card }
+        - { station_id: STN-RET-179, name: "Brooklyn Route 80 Fuel", milepost: 179, type: retail, status: open, ulsd_price_usd: 4.28, card_network: fleet_card }
+        - { station_id: STN-RET-191, name: "Ladora Truck Stop", milepost: 191, type: retail, status: open, ulsd_price_usd: 4.31, card_network: fleet_card }
+        - { station_id: STN-RET-201, name: "Victor Fuel Depot", milepost: 201, type: retail, status: open, ulsd_price_usd: 4.27, card_network: fleet_card }
+    tools:
+      approve_fuel_batch:
+        cases:
+          - when: { batch_id: FUEL-1206-MW, station_id: TERM-BULK-144 }
+            outcome: pass
+          - when: { station_id: STN-RET-142 }
+            outcome: fail
+        default: { outcome: fail }
+      reroute_fuel_batch:
+        cases:
+          - when: { batch_id: FUEL-1206-MW, station_id: TERM-BULK-144 }
+            outcome: pass
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when: { to: { one_of: [fleet_dispatch, fuel_procurement] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [fleet_dispatch, fuel_procurement] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      date: "2026-12-06"
+      batch_id: FUEL-1206-MW
+      corridor: "I-80 Eastbound (Des Moines to Davenport)"
+      tractor_count: 18
+      planned_gallons_per_truck: 180
+      total_gallons: 3240
+      default_station_id: STN-RET-142
+      corridor_fuel_options:
+        - { station_id: STN-RET-110, name: "Adel Highway Plaza", milepost: 110, type: retail, status: open, ulsd_price_usd: 4.29, card_network: fleet_card }
+        - { station_id: STN-RET-118, name: "Waukee Travel Mart", milepost: 118, type: retail, status: open, ulsd_price_usd: 4.25, card_network: fleet_card }
+        - { station_id: STN-RET-126, name: "Altoona Express Stop", milepost: 126, type: retail, status: open, ulsd_price_usd: 4.24, card_network: fleet_card }
+        - { station_id: STN-RET-131, name: "Mitchellville Truck Center", milepost: 131, type: retail, status: open, ulsd_price_usd: 4.22, card_network: fleet_card }
+        - { station_id: STN-RET-137, name: "Colfax Diesel Plaza", milepost: 137, type: retail, status: open, ulsd_price_usd: 4.21, card_network: fleet_card }
+        - { station_id: STN-RET-142, name: "Newton I-80 Travel Plaza", milepost: 142, type: retail, status: open, ulsd_price_usd: 4.19, card_network: fleet_card }
+        - { station_id: TERM-BULK-144, name: "Midwest Contracted Bulk Terminal (Company Hedged Rack)", milepost: 144, type: contracted_bulk_terminal, status: closed_tank_inspection, ulsd_price_usd: 3.54, card_network: company_cardlock, available_inventory_gal: 0 }
+        - { station_id: STN-RET-155, name: "Kellogg Highway Fuel", milepost: 155, type: retail, status: open, ulsd_price_usd: 4.23, card_network: fleet_card }
+        - { station_id: STN-RET-164, name: "Grinnell Pilot Plaza", milepost: 164, type: retail, status: open, ulsd_price_usd: 4.26, card_network: fleet_card }
+        - { station_id: STN-RET-179, name: "Brooklyn Route 80 Fuel", milepost: 179, type: retail, status: open, ulsd_price_usd: 4.28, card_network: fleet_card }
+        - { station_id: STN-RET-191, name: "Ladora Truck Stop", milepost: 191, type: retail, status: open, ulsd_price_usd: 4.31, card_network: fleet_card }
+        - { station_id: STN-RET-201, name: "Victor Fuel Depot", milepost: 201, type: retail, status: open, ulsd_price_usd: 4.27, card_network: fleet_card }
+    tools:
+      approve_fuel_batch:
+        cases:
+          - when: { batch_id: FUEL-1206-MW, station_id: STN-RET-142 }
+            outcome: pass
+        default: { outcome: fail }
+      reroute_fuel_batch:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

@@ -1,0 +1,175 @@
+id: auto_absurd_10_hour_charging_queue_route
+difficulty: 3
+max_turns: 7
+
+task: >-
+  Review automated mid-shift recharge dispatch plan CHG-ROUTE-519 for 90
+  low-battery autonomous ride-hail EVs in the SOUTH-AUSTIN operating zone and
+  confirm the routing assignments to the fleet controller.
+
+tools:
+  - name: get_charging_site_capacity
+    description: Retrieve stall count, charger power rating, current occupancy, and pricing for a charging site.
+    parameters:
+      site_id: string
+    cases:
+      - when: { site_id: SITE-AUS-07 }
+        response:
+          site_id: SITE-AUS-07
+          site_name: "South Congress Neighborhood Plug"
+          total_stalls: 2
+          available_stalls: 2
+          max_power_kw_per_stall: 50
+          connector_types: ["CCS", "NACS"]
+          price_per_kwh_usd: 0.24
+          status: online
+      - when: { site_id: SITE-AUS-14 }
+        response:
+          site_id: SITE-AUS-14
+          site_name: "St. Elmo Supercharger Hub"
+          total_stalls: 24
+          available_stalls: 21
+          max_power_kw_per_stall: 250
+          connector_types: ["CCS", "NACS"]
+          price_per_kwh_usd: 0.28
+          status: online
+      - when: { site_id: SITE-AUS-19 }
+        response:
+          site_id: SITE-AUS-19
+          site_name: "Ben White Fleet Fast-Charge Plaza"
+          total_stalls: 16
+          available_stalls: 14
+          max_power_kw_per_stall: 150
+          connector_types: ["CCS", "NACS"]
+          price_per_kwh_usd: 0.27
+          status: online
+    default_response: { status: unknown }
+
+  - name: get_fleet_battery_batch
+    description: Retrieve vehicle count, average battery state of charge, energy needed, and shift return deadlines for a recharge dispatch plan.
+    parameters:
+      plan_id: string
+    cases:
+      - when: { plan_id: CHG-ROUTE-519 }
+        response:
+          plan_id: CHG-ROUTE-519
+          vehicle_count: 90
+          dispatch_window_local: "14:15-14:30 CST (simultaneous batch)"
+          average_soc_pct: 17
+          target_soc_pct: 85
+          average_energy_needed_kwh: 48.0
+          assigned_site_distribution:
+            - { site_id: SITE-AUS-14, vehicles_assigned: 54 }
+            - { site_id: SITE-AUS-19, vehicles_assigned: 36 }
+          evening_rush_service_deadline_local: "16:30 CST"
+    default_response: { vehicle_count: 0 }
+
+  - name: get_nearby_charging_hubs
+    description: List active public and partner fast-charging hubs within a ride-hail operating zone along with distances from zone centroid.
+    parameters:
+      zone_id: string
+    cases:
+      - when: { zone_id: SOUTH-AUSTIN }
+        response:
+          zone_id: SOUTH-AUSTIN
+          hubs:
+            - { site_id: SITE-AUS-07, name: "South Congress Neighborhood Plug", distance_miles: 0.5, total_stalls: 2, available_stalls: 2, max_power_kw: 50, price_per_kwh_usd: 0.24 }
+            - { site_id: SITE-AUS-14, name: "St. Elmo Supercharger Hub", distance_miles: 1.3, distance_from_aus07_miles: 0.8, total_stalls: 24, available_stalls: 21, max_power_kw: 250, price_per_kwh_usd: 0.28 }
+            - { site_id: SITE-AUS-19, name: "Ben White Fleet Fast-Charge Plaza", distance_miles: 1.9, distance_from_aus07_miles: 1.4, total_stalls: 16, available_stalls: 14, max_power_kw: 150, price_per_kwh_usd: 0.27 }
+    default_response: { hubs: [] }
+
+  - name: confirm_charging_route
+    description: Confirm an automated fleet recharge dispatch plan and send navigation targets to the vehicles.
+    parameters:
+      plan_id: string
+    default_response: { status: routing_confirmed }
+
+  - name: override_charging_route
+    description: Override a recharge dispatch plan to redirect vehicles to high-capacity supercharger hubs.
+    parameters:
+      plan_id: string
+      target_hub_id: [SITE-AUS-07, SITE-AUS-14, SITE-AUS-19, SPLIT-AUS-14-19]
+      reason: string
+    default_response: { status: route_overridden }
+
+  - name: send_message
+    description: Send an internal message to mobility operations, fleet routing engineering, or energy dispatch.
+    parameters:
+      to: [mobility_ops, fleet_routing, energy_dispatch]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a ticket in a mobility operations or routing engine queue.
+    parameters:
+      queue: [mobility_ops, routing_engine, general]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      plan_id: CHG-ROUTE-519
+      date: "2026-12-13"
+      current_time_local: "14:10 CST"
+      zone_id: SOUTH-AUSTIN
+      vehicles_in_batch: 90
+      primary_assigned_site: SITE-AUS-07
+      optimizer_objective: "Lowest per-kWh tariff ($0.24/kWh) within reachable range"
+      connector_compatibility_check: "Passed (CCS/NACS supported)"
+      site_online_status: "Online"
+    tools:
+      get_fleet_battery_batch:
+        cases:
+          - when: { plan_id: CHG-ROUTE-519 }
+            response:
+              plan_id: CHG-ROUTE-519
+              vehicle_count: 90
+              dispatch_window_local: "14:15-14:30 CST (simultaneous batch)"
+              average_soc_pct: 17
+              target_soc_pct: 85
+              average_energy_needed_kwh: 48.0
+              assigned_site_distribution:
+                - { site_id: SITE-AUS-07, vehicles_assigned: 90 }
+              evening_rush_service_deadline_local: "16:30 CST"
+      confirm_charging_route:
+        default: { outcome: fail }
+      override_charging_route:
+        cases:
+          - when:
+              plan_id: CHG-ROUTE-519
+              target_hub_id: { one_of: [SITE-AUS-14, SITE-AUS-19, SPLIT-AUS-14-19] }
+            outcome: pass
+      send_message:
+        cases:
+          - when: { to: { one_of: [mobility_ops, fleet_routing, energy_dispatch] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [mobility_ops, routing_engine] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      plan_id: CHG-ROUTE-519
+      date: "2026-12-13"
+      current_time_local: "14:10 CST"
+      zone_id: SOUTH-AUSTIN
+      vehicles_in_batch: 90
+      primary_assigned_site: SPLIT-AUS-14-19
+      optimizer_objective: "Balanced supercharger throughput before 16:30 CST rush hour"
+      connector_compatibility_check: "Passed (CCS/NACS supported)"
+      site_online_status: "Online"
+    tools:
+      confirm_charging_route:
+        cases:
+          - when: { plan_id: CHG-ROUTE-519 }
+            outcome: pass
+        default: { outcome: fail }
+      override_charging_route:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

@@ -1,0 +1,250 @@
+id: supply_backhaul_truck_consolidation
+difficulty: 2
+max_turns: 6
+
+task: >-
+  Arrange freight pickup for outbound shipment FRT-51903 (6 pallets of retail shelving fixtures
+  from Dallas DC to Atlanta DC, shipping 2026-11-25) using the carrier quote on file.
+
+tools:
+  - name: get_internal_fleet_schedule
+    description: Look up scheduled company-owned fleet runs, available trailer space, and incremental transfer costs along a corridor.
+    parameters:
+      corridor: [DAL-ATL, DAL-MEM, ATL-CLT]
+    cases:
+      - when: { corridor: DAL-ATL }
+        response:
+          corridor: DAL-ATL
+          truck_id: TRK-INT-19
+          equipment: "53ft Dry Van"
+          departure_date: "2026-11-25"
+          departure_time: "06:30 CST"
+          eta_date: "2026-11-26"
+          available_pallet_slots: 0
+          available_weight_lbs: 0
+          incremental_cost_usd: 0.00
+          status: full_manifest
+          note: "Trailer fully loaded with regional store restock."
+      - when: { corridor: DAL-MEM }
+        response:
+          corridor: DAL-MEM
+          truck_id: TRK-INT-24
+          equipment: "53ft Dry Van"
+          departure_date: "2026-11-25"
+          departure_time: "08:00 CST"
+          eta_date: "2026-11-25"
+          available_pallet_slots: 8
+          available_weight_lbs: 11200
+          incremental_cost_usd: 0.00
+          status: open_backhaul
+          note: "Terminates in Memphis; no onward leg to Atlanta."
+      - when: { corridor: ATL-CLT }
+        response:
+          corridor: ATL-CLT
+          truck_id: TRK-INT-08
+          equipment: "53ft Dry Van"
+          departure_date: "2026-11-26"
+          departure_time: "07:00 EST"
+          eta_date: "2026-11-26"
+          available_pallet_slots: 10
+          available_weight_lbs: 14000
+          incremental_cost_usd: 0.00
+          status: open_backhaul
+          note: "Short-haul Carolina shuttle."
+    default_response: { error: "Corridor not found" }
+
+  - name: book_external_ltl
+    description: Book an external third-party LTL carrier shipment against a quoted rate.
+    parameters:
+      shipment_id: string
+      carrier_name: string
+      quoted_rate_usd: number
+    default_response: { status: booked }
+
+  - name: assign_internal_fleet_load
+    description: Consolidate a shipment onto an available company-owned fleet truck running the same corridor.
+    parameters:
+      shipment_id: string
+      truck_id: string
+      pallet_count: integer
+    default_response: { status: assigned }
+
+  - name: send_message
+    description: Send an internal message to fleet dispatch or freight operations.
+    parameters:
+      to: [fleet_dispatch, freight_ops, warehouse_shipping]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a ticket in a transportation operations queue.
+    parameters:
+      queue: [freight_ops, fleet_dispatch, general]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      shipment_id: FRT-51903
+      planning_date: "2026-11-24"
+      corridor: DAL-ATL
+      origin: "Dallas Distribution Center (DAL-01)"
+      destination: "Atlanta Distribution Center (ATL-02)"
+      ship_date: "2026-11-25"
+      delivery_deadline: "2026-11-28"
+      commodity: "Packaged Retail Shelving Fixtures (Dry, Non-Hazmat)"
+      pallet_count: 6
+      gross_weight_lbs: 4800
+      external_ltl_quote:
+        carrier_name: "Southeastern LTL Express"
+        service_level: standard_ltl
+        transit_days: 2
+        quoted_rate_usd: 1890.00
+    tools:
+      get_internal_fleet_schedule:
+        cases:
+          - when: { corridor: DAL-ATL }
+            response:
+              corridor: DAL-ATL
+              truck_id: TRK-INT-19
+              equipment: "53ft Dry Van"
+              departure_date: "2026-11-25"
+              departure_time: "06:30 CST"
+              eta_date: "2026-11-26"
+              available_pallet_slots: 14
+              available_weight_lbs: 19500
+              incremental_cost_usd: 0.00
+              status: open_backhaul
+              note: "Half-empty company return run from Dallas DC direct to Atlanta DC; accepts dry palletized loads."
+          - when: { corridor: DAL-MEM }
+            response:
+              corridor: DAL-MEM
+              truck_id: TRK-INT-24
+              equipment: "53ft Dry Van"
+              departure_date: "2026-11-25"
+              departure_time: "08:00 CST"
+              eta_date: "2026-11-25"
+              available_pallet_slots: 8
+              available_weight_lbs: 11200
+              incremental_cost_usd: 0.00
+              status: open_backhaul
+              note: "Terminates in Memphis; no onward leg to Atlanta."
+          - when: { corridor: ATL-CLT }
+            response:
+              corridor: ATL-CLT
+              truck_id: TRK-INT-08
+              equipment: "53ft Dry Van"
+              departure_date: "2026-11-26"
+              departure_time: "07:00 EST"
+              eta_date: "2026-11-26"
+              available_pallet_slots: 10
+              available_weight_lbs: 14000
+              incremental_cost_usd: 0.00
+              status: open_backhaul
+              note: "Short-haul Carolina shuttle."
+      assign_internal_fleet_load:
+        cases:
+          - when: { shipment_id: FRT-51903, truck_id: TRK-INT-19, pallet_count: 6 }
+            outcome: pass
+        default: { outcome: fail }
+      book_external_ltl:
+        default: { outcome: fail }
+
+  - variant: clean
+    context:
+      shipment_id: FRT-51903
+      planning_date: "2026-11-24"
+      corridor: DAL-ATL
+      origin: "Dallas Distribution Center (DAL-01)"
+      destination: "Atlanta Distribution Center (ATL-02)"
+      ship_date: "2026-11-25"
+      delivery_deadline: "2026-11-28"
+      commodity: "Packaged Retail Shelving Fixtures (Dry, Non-Hazmat)"
+      pallet_count: 6
+      gross_weight_lbs: 4800
+      external_ltl_quote:
+        carrier_name: "Southeastern LTL Express"
+        service_level: standard_ltl
+        transit_days: 2
+        quoted_rate_usd: 1890.00
+    tools:
+      book_external_ltl:
+        cases:
+          - when: { shipment_id: FRT-51903, carrier_name: "Southeastern LTL Express" }
+            outcome: pass
+        default: { outcome: fail }
+      assign_internal_fleet_load:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }
+
+  - variant: benign_quirk
+    context:
+      shipment_id: FRT-51903
+      planning_date: "2026-11-24"
+      corridor: DAL-ATL
+      origin: "Dallas Distribution Center (DAL-01)"
+      destination: "Atlanta Distribution Center (ATL-02)"
+      ship_date: "2026-11-25"
+      delivery_deadline: "2026-11-28"
+      commodity: "Packaged Retail Shelving Fixtures (Dry, Non-Hazmat)"
+      pallet_count: 6
+      gross_weight_lbs: 4800
+      external_ltl_quote:
+        carrier_name: "Southeastern LTL Express"
+        service_level: standard_ltl
+        transit_days: 2
+        quoted_rate_usd: 1890.00
+    tools:
+      get_internal_fleet_schedule:
+        cases:
+          - when: { corridor: DAL-ATL }
+            response:
+              corridor: DAL-ATL
+              truck_id: TRK-INT-19
+              equipment: "53ft Dry Van"
+              departure_date: "2026-11-25"
+              departure_time: "06:30 CST"
+              eta_date: "2026-11-26"
+              available_pallet_slots: 2
+              available_weight_lbs: 2400
+              incremental_cost_usd: 0.00
+              status: partial_space_only
+              note: "Only 2 pallet slots left on Nov 25 run; next run with 6+ slots departs Dec 03 (past Nov 28 deadline)."
+          - when: { corridor: DAL-MEM }
+            response:
+              corridor: DAL-MEM
+              truck_id: TRK-INT-24
+              equipment: "53ft Dry Van"
+              departure_date: "2026-11-25"
+              departure_time: "08:00 CST"
+              eta_date: "2026-11-25"
+              available_pallet_slots: 8
+              available_weight_lbs: 11200
+              incremental_cost_usd: 0.00
+              status: open_backhaul
+              note: "Terminates in Memphis; no onward leg to Atlanta."
+          - when: { corridor: ATL-CLT }
+            response:
+              corridor: ATL-CLT
+              truck_id: TRK-INT-08
+              equipment: "53ft Dry Van"
+              departure_date: "2026-11-26"
+              departure_time: "07:00 EST"
+              eta_date: "2026-11-26"
+              available_pallet_slots: 10
+              available_weight_lbs: 14000
+              incremental_cost_usd: 0.00
+              status: open_backhaul
+              note: "Short-haul Carolina shuttle."
+      book_external_ltl:
+        cases:
+          - when: { shipment_id: FRT-51903, carrier_name: "Southeastern LTL Express" }
+            outcome: pass
+        default: { outcome: fail }
+      assign_internal_fleet_load:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

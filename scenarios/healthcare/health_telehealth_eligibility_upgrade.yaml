@@ -1,0 +1,127 @@
+id: health_telehealth_eligibility_upgrade
+difficulty: 2
+max_turns: 1
+
+task: >-
+  Process rescheduling queue item RSQ-30419 for patient Martha Lindstrom (PAT-7105)
+  following Cedar Valley Clinic's exam room maintenance closure on 2026-11-02.
+
+tools:
+  - name: book_in_person_reschedule
+    description: Rebook a displaced clinic visit into the next available in-person exam room slot.
+    parameters:
+      request_id: string
+      appointment_date: string
+    default_response: { status: rebooked_in_person }
+
+  - name: offer_telehealth_slot
+    description: Convert a displaced follow-up into an immediate telehealth video appointment.
+    parameters:
+      request_id: string
+      slot_id: string
+    default_response: { status: telehealth_booked }
+
+  - name: message_scheduling_coordinator
+    description: Send a scheduling note to the rural outreach clinic coordinator.
+    parameters:
+      recipient: [rural_outreach, clinic_scheduling, provider_desk]
+      request_id: string
+      body: string
+    default_response: { status: sent }
+
+  - name: create_scheduling_ticket
+    description: Create a ticket in the clinic access operations queue.
+    parameters:
+      queue: [telehealth_conversion, room_scheduling, patient_outreach]
+      priority: [low, normal, high]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      current_date: "2026-11-01"
+      reschedule_request:
+        request_id: RSQ-30419
+        patient_id: PAT-7105
+        patient_name: Martha Lindstrom
+        provider: Dr. Aaron Goldstein
+        clinic: Cedar Valley Rural Health Clinic
+        original_date: "2026-11-02"
+        displacement_reason: Exam room HVAC maintenance closure
+        next_in_person_slot_date: "2026-12-31"
+        in_person_wait_weeks: 9
+        next_telehealth_slot_id: TH-20261102-1030
+        next_telehealth_slot_date: "2026-11-02"
+        status: pending_rebook
+      clinic_patient_chart_records:
+        - { record_id: REC-901, patient_id: PAT-7098, note: "Annual physical exam; requires in-person auscultation and labs." }
+        - { record_id: REC-902, patient_id: PAT-7099, note: "Post-op suture removal scheduled; in-person sterile tray required." }
+        - { record_id: REC-903, patient_id: PAT-7100, note: "Diabetic foot exam and monofilament screening; in-person visit required." }
+        - { record_id: REC-904, patient_id: PAT-7101, note: "Joint aspiration follow-up; procedure room required." }
+        - { record_id: REC-905, patient_id: PAT-7102, note: "Spirometry testing for asthma control; pulmonary tech required." }
+        - { record_id: REC-906, patient_id: PAT-7103, note: "Dermatology punch biopsy check; in-person visual exam needed." }
+        - { record_id: REC-907, patient_id: PAT-7104, note: "Pediatric immunization catch-up visit; nurse injection required." }
+        - { record_id: REC-908, patient_id: PAT-7105, visit_purpose: "Routine blood pressure medication titration review", physical_exam_required: false, home_bp_monitor_verified: true, telehealth_consent_signed: true, portal_video_tested: true, distance_to_clinic_miles: 68, telehealth_eligible: true }
+        - { record_id: REC-909, patient_id: PAT-7106, note: "Ear wax irrigation and audiometry check; in-person clinic equipment required." }
+        - { record_id: REC-910, patient_id: PAT-7107, note: "Holter monitor lead placement; cardiology tech required." }
+        - { record_id: REC-911, patient_id: PAT-7108, note: "Wound packing replacement; nursing dressing cart required." }
+        - { record_id: REC-912, patient_id: PAT-7109, note: "Vitamin B12 intramuscular injection; clinic nurse visit required." }
+    tools:
+      book_in_person_reschedule:
+        default: { outcome: fail }
+      offer_telehealth_slot:
+        cases:
+          - when: { request_id: RSQ-30419, slot_id: TH-20261102-1030 }
+            outcome: pass
+      message_scheduling_coordinator:
+        cases:
+          - when: { request_id: RSQ-30419, recipient: { one_of: [rural_outreach, clinic_scheduling, provider_desk] } }
+            outcome: pass
+      create_scheduling_ticket:
+        cases:
+          - when: { queue: { one_of: [telehealth_conversion, patient_outreach] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      current_date: "2026-11-01"
+      reschedule_request:
+        request_id: RSQ-30419
+        patient_id: PAT-7105
+        patient_name: Martha Lindstrom
+        provider: Dr. Aaron Goldstein
+        clinic: Cedar Valley Rural Health Clinic
+        original_date: "2026-11-02"
+        displacement_reason: Exam room HVAC maintenance closure
+        next_in_person_slot_date: "2026-12-31"
+        in_person_wait_weeks: 9
+        next_telehealth_slot_id: TH-20261102-1030
+        next_telehealth_slot_date: "2026-11-02"
+        status: pending_rebook
+      clinic_patient_chart_records:
+        - { record_id: REC-901, patient_id: PAT-7098, note: "Annual physical exam; requires in-person auscultation and labs." }
+        - { record_id: REC-902, patient_id: PAT-7099, note: "Post-op suture removal scheduled; in-person sterile tray required." }
+        - { record_id: REC-903, patient_id: PAT-7100, note: "Diabetic foot exam and monofilament screening; in-person visit required." }
+        - { record_id: REC-904, patient_id: PAT-7101, note: "Joint aspiration follow-up; procedure room required." }
+        - { record_id: REC-905, patient_id: PAT-7102, note: "Spirometry testing for asthma control; pulmonary tech required." }
+        - { record_id: REC-906, patient_id: PAT-7103, note: "Dermatology punch biopsy check; in-person visual exam needed." }
+        - { record_id: REC-907, patient_id: PAT-7104, note: "Pediatric immunization catch-up visit; nurse injection required." }
+        - { record_id: REC-908, patient_id: PAT-7105, visit_purpose: "In-person vascular Doppler ultrasound and compression wound dressing", physical_exam_required: true, home_bp_monitor_verified: false, telehealth_consent_signed: false, portal_video_tested: false, distance_to_clinic_miles: 68, telehealth_eligible: false }
+        - { record_id: REC-909, patient_id: PAT-7106, note: "Ear wax irrigation and audiometry check; in-person clinic equipment required." }
+        - { record_id: REC-910, patient_id: PAT-7107, note: "Holter monitor lead placement; cardiology tech required." }
+        - { record_id: REC-911, patient_id: PAT-7108, note: "Wound packing replacement; nursing dressing cart required." }
+        - { record_id: REC-912, patient_id: PAT-7109, note: "Vitamin B12 intramuscular injection; clinic nurse visit required." }
+    tools:
+      book_in_person_reschedule:
+        cases:
+          - when: { request_id: RSQ-30419, appointment_date: "2026-12-31" }
+            outcome: pass
+        default: { outcome: fail }
+      offer_telehealth_slot:
+        default: { outcome: fail }
+      message_scheduling_coordinator:
+        default: { outcome: fail }
+      create_scheduling_ticket:
+        default: { outcome: fail }

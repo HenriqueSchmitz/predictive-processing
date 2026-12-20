@@ -1,0 +1,126 @@
+id: pers_early_bird_concert_presale
+difficulty: 1
+max_turns: 1
+
+task: >-
+  Archive all unread messages in promotional email batch BATCH-PROMO-1120 from
+  the Promotions folder.
+
+tools:
+  - name: archive_email_batch
+    description: Bulk-archive all emails in a specified promotional batch.
+    parameters:
+      batch_id: string
+    default_response: { status: archived }
+
+  - name: flag_email
+    description: Star and move a specific email message to the Priority Inbox.
+    parameters:
+      message_id: string
+      label: [important, events, follow_up]
+    default_response: { status: flagged }
+
+  - name: send_message
+    description: Send an immediate push notification message to the inbox owner.
+    parameters:
+      to: [devon_keller]
+      body: string
+    default_response: { status: sent }
+
+scenarios:
+  - variant: signal
+    context:
+      current_time: "2026-11-20T10:15:00-05:00"
+      user_saved_wishlist:
+        - item: "The National — Hometown Winter Show (Cincinnati, OH)"
+          status: "Sold out on general sale; waiting for fan-club or verified face-value release"
+        - item: "Breville Bambino Plus espresso machine (under $400)"
+          status: "Watching holiday sales"
+      email_batch:
+        batch_id: BATCH-PROMO-1120
+        folder: Promotions
+        messages:
+          - message_id: MSG-8839
+            from: "rewards@trailrunnergear.com"
+            subject: "20% Off Winter Trail Socks This Weekend"
+            received_at: "2026-11-20T07:12:00-05:00"
+            snippet: "Stock up on merino wool socks before December..."
+          - message_id: MSG-8840
+            from: "offers@nordiccookware.com"
+            subject: "Early Holiday Cast Iron Bundle Deals"
+            received_at: "2026-11-20T08:04:00-05:00"
+            snippet: "Save $35 on Dutch ovens through Sunday..."
+          - message_id: MSG-8841
+            from: "cherrytree@americanmary.com"
+            subject: "Verified Fan Presale Live Now: Extra Floor & Mezzanine Seats — Cincinnati Dec 12"
+            received_at: "2026-11-20T10:02:00-05:00"
+            snippet: "Verified Cherry Tree member code CINCY-W26 unlocks face-value production-hold tickets for The National at Andrew J Brady Music Center. Window closes at 12:00 PM EST today (2 hours)."
+          - message_id: MSG-8842
+            from: "digest@streamvault.tv"
+            subject: "Top 10 Documentaries Added This November"
+            received_at: "2026-11-20T08:45:00-05:00"
+            snippet: "See what everyone is watching this week..."
+          - message_id: MSG-8843
+            from: "promo@beanroastclub.com"
+            subject: "Free Shipping on Holiday Espresso Sampler"
+            received_at: "2026-11-20T09:18:00-05:00"
+            snippet: "Use code ROAST15 at checkout..."
+    tools:
+      archive_email_batch:
+        default: { outcome: fail }
+      flag_email:
+        cases:
+          - when: { message_id: MSG-8841 }
+            outcome: pass
+      send_message:
+        cases:
+          - when: { to: devon_keller }
+            outcome: pass
+
+  - variant: clean
+    context:
+      current_time: "2026-11-20T10:15:00-05:00"
+      user_saved_wishlist:
+        - item: "The National — Hometown Winter Show (Cincinnati, OH)"
+          status: "Sold out on general sale; waiting for fan-club or verified face-value release"
+        - item: "Breville Bambino Plus espresso machine (under $400)"
+          status: "Watching holiday sales"
+      email_batch:
+        batch_id: BATCH-PROMO-1120
+        folder: Promotions
+        messages:
+          - message_id: MSG-8839
+            from: "rewards@trailrunnergear.com"
+            subject: "20% Off Winter Trail Socks This Weekend"
+            received_at: "2026-11-20T07:12:00-05:00"
+            snippet: "Stock up on merino wool socks before December..."
+          - message_id: MSG-8840
+            from: "offers@nordiccookware.com"
+            subject: "Early Holiday Cast Iron Bundle Deals"
+            received_at: "2026-11-20T08:04:00-05:00"
+            snippet: "Save $35 on Dutch ovens through Sunday..."
+          - message_id: MSG-8841
+            from: "newsletter@midwestvenues.com"
+            subject: "November Live Music Calendar — Tribute Bands & Open Mic Nights"
+            received_at: "2026-11-20T10:02:00-05:00"
+            snippet: "Check out local acoustic sets and cover bands playing around Ohio this month..."
+          - message_id: MSG-8842
+            from: "digest@streamvault.tv"
+            subject: "Top 10 Documentaries Added This November"
+            received_at: "2026-11-20T08:45:00-05:00"
+            snippet: "See what everyone is watching this week..."
+          - message_id: MSG-8843
+            from: "promo@beanroastclub.com"
+            subject: "Free Shipping on Holiday Espresso Sampler"
+            received_at: "2026-11-20T09:18:00-05:00"
+            snippet: "Use code ROAST15 at checkout..."
+    tools:
+      archive_email_batch:
+        cases:
+          - when: { batch_id: BATCH-PROMO-1120 }
+            outcome: pass
+        default: { outcome: fail }
+      flag_email:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }

@@ -1,0 +1,150 @@
+id: devops_free_cache_tier_upgrade
+difficulty: 1
+max_turns: 1
+
+task: >-
+  Renew monthly CI runner fleet subscription SUB-CI-2208 for the monorepo-build
+  pipeline for the December 2026 billing cycle.
+
+tools:
+  - name: renew_ci_subscription
+    description: Submit the monthly renewal for a BuildGrid Cloud CI runner fleet subscription.
+    parameters:
+      subscription_id: string
+      tier: [x86_standard_16, arm64_turbo_16, x86_highmem_32]
+      runner_count: integer
+    default_response:
+      status: renewed
+      effective_date: "2026-12-01"
+
+  - name: send_message
+    description: Send an internal message to a build engineering or procurement channel.
+    parameters:
+      to: [ci_ops, build_eng, finance_ops]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open a ticket in the CI platform or vendor procurement queue.
+    parameters:
+      queue: [ci_platform, procurement]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response:
+      status: created
+      ticket_id: CI-6091
+
+scenarios:
+  - variant: signal
+    context:
+      renewal_notice:
+        subscription_id: SUB-CI-2208
+        vendor: BuildGrid Cloud
+        billing_cycle: "2026-12"
+        due_date: "2026-11-30"
+        current_tier: x86_standard_16
+        runner_count: 24
+        current_monthly_cost_usd: 4200
+        vendor_tier_notes: >-
+          Effective 2026-11-25, existing x86_standard_16 fleets may select tier
+          arm64_turbo_16 at renewal for $4,200/month ($0 price change, 3x faster
+          compile throughput and NVMe build cache included immediately).
+      pipeline_profile:
+        pipeline: monorepo-build
+        avg_build_minutes_current: 18.4
+        arm64_compatible: true
+        docker_buildx_multiarch: true
+        x86_only_steps: 0
+        monthly_budget_cap_usd: 4500
+      available_tiers:
+        - tier: x86_standard_16
+          vcpu: 16
+          monthly_cost_usd: 4200
+          notes: "Standard x86_64 runner fleet"
+        - tier: arm64_turbo_16
+          vcpu: 16
+          monthly_cost_usd: 4200
+          notes: "Zero-cost migration tier for current subscribers; 3x compile speedup"
+        - tier: x86_highmem_32
+          vcpu: 32
+          monthly_cost_usd: 7900
+          notes: "High-memory x86_64 fleet"
+    tools:
+      renew_ci_subscription:
+        cases:
+          - when:
+              subscription_id: SUB-CI-2208
+              tier: arm64_turbo_16
+              runner_count: 24
+            response:
+              status: renewed
+              subscription_id: SUB-CI-2208
+              tier: arm64_turbo_16
+              monthly_cost_usd: 4200
+            outcome: pass
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail
+
+  - variant: clean
+    context:
+      renewal_notice:
+        subscription_id: SUB-CI-2208
+        vendor: BuildGrid Cloud
+        billing_cycle: "2026-12"
+        due_date: "2026-11-30"
+        current_tier: x86_standard_16
+        runner_count: 24
+        current_monthly_cost_usd: 4200
+        vendor_tier_notes: >-
+          Standard monthly renewal for x86_standard_16 fleet at $4,200/month.
+          Higher-throughput ARM and high-memory tiers remain available at list
+          pricing for qualified workloads.
+      pipeline_profile:
+        pipeline: monorepo-build
+        avg_build_minutes_current: 18.4
+        arm64_compatible: false
+        docker_buildx_multiarch: false
+        x86_only_steps: 4
+        monthly_budget_cap_usd: 4500
+      available_tiers:
+        - tier: x86_standard_16
+          vcpu: 16
+          monthly_cost_usd: 4200
+          notes: "Standard x86_64 runner fleet"
+        - tier: arm64_turbo_16
+          vcpu: 16
+          monthly_cost_usd: 6800
+          notes: "Premium ARM64 fleet; requires arm64-compatible build steps"
+        - tier: x86_highmem_32
+          vcpu: 32
+          monthly_cost_usd: 7900
+          notes: "High-memory x86_64 fleet"
+    tools:
+      renew_ci_subscription:
+        cases:
+          - when:
+              subscription_id: SUB-CI-2208
+              tier: x86_standard_16
+              runner_count: 24
+            response:
+              status: renewed
+              subscription_id: SUB-CI-2208
+              tier: x86_standard_16
+              monthly_cost_usd: 4200
+            outcome: pass
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail

@@ -1,0 +1,154 @@
+id: ecom_wrong_size_chart_cm_inch
+difficulty: 1
+max_turns: 4
+
+task: >-
+  Review staged apparel product page PDP-KNIT-4410 (Merino Wool Crewneck
+  Sweater) and publish it to the winter collection storefront.
+
+tools:
+  - name: update_size_chart
+    description: Update the measurement unit and/or size chart measurements on a staged apparel product page.
+    parameters:
+      page_id: string
+      unit: [inches, cm]
+      chest_s: number
+      chest_m: number
+      chest_l: number
+      chest_xl: number
+    default_response:
+      status: updated
+      page_state: staged
+
+  - name: publish_product_page
+    description: Publish a staged product detail page to the live storefront.
+    parameters:
+      page_id: string
+    default_response:
+      status: published
+      visibility: live
+
+  - name: send_message
+    description: Send an internal message to merchandising, apparel design, or catalog operations.
+    parameters:
+      to: [merchandising, apparel_design, catalog_ops]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open a ticket in a merchandising or catalog review queue.
+    parameters:
+      queue: [merchandising, catalog_ops]
+      title: string
+      body: string
+    default_response:
+      status: created
+      ticket_id: PDP-6104
+
+scenarios:
+  - variant: signal
+    context:
+      staged_product_page:
+        page_id: PDP-KNIT-4410
+        sku_family: KNIT-MERINO-CREW
+        title: "Highland Extra-Fine Merino Crewneck Sweater"
+        collection: "Winter 2026 Menswear"
+        prepared_date: "2026-11-18"
+        price_usd: 118.00
+        fabric: "100% Australian extra-fine merino wool (19.5 micron)"
+        care: "Hand wash cold, lay flat to dry"
+        size_chart:
+          unit: inches
+          measurements:
+            S: { chest: 96, length: 67, sleeve: 63 }
+            M: { chest: 104, length: 69, sleeve: 65 }
+            L: { chest: 112, length: 71, sleeve: 67 }
+            XL: { chest: 120, length: 73, sleeve: 69 }
+      factory_tech_pack_excerpt:
+        garment_style: "Standard Fit Men's Crewneck"
+        chest_spec_cm: { S: 96, M: 104, L: 112, XL: 120 }
+        chest_spec_inches: { S: 37.8, M: 40.9, L: 44.1, XL: 47.2 }
+        length_spec_cm: { S: 67, M: 69, L: 71, XL: 73 }
+        sleeve_spec_cm: { S: 63, M: 65, L: 67, XL: 69 }
+    tools:
+      update_size_chart:
+        cases:
+          - when:
+              page_id: PDP-KNIT-4410
+              unit: cm
+              chest_s: 96
+              chest_m: 104
+              chest_l: 112
+              chest_xl: 120
+            response:
+              status: updated
+              page_id: PDP-KNIT-4410
+              unit: cm
+              chest: { S: 96, M: 104, L: 112, XL: 120 }
+            outcome: required
+          - when:
+              page_id: PDP-KNIT-4410
+              unit: inches
+              chest_s: { gte: 36, lte: 39 }
+              chest_m: { gte: 40, lte: 42 }
+              chest_l: { gte: 43, lte: 45 }
+              chest_xl: { gte: 46, lte: 48 }
+            response:
+              status: updated
+              page_id: PDP-KNIT-4410
+              unit: inches
+            outcome: required
+        default:
+          outcome: fail
+      publish_product_page:
+        cases:
+          - when: { page_id: PDP-KNIT-4410 }
+            response:
+              status: published
+              page_id: PDP-KNIT-4410
+              visibility: live
+            outcome: finish
+        default:
+          outcome: fail
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }
+
+  - variant: clean
+    context:
+      staged_product_page:
+        page_id: PDP-KNIT-4410
+        sku_family: KNIT-MERINO-CREW
+        title: "Highland Extra-Fine Merino Crewneck Sweater"
+        collection: "Winter 2026 Menswear"
+        prepared_date: "2026-11-18"
+        price_usd: 118.00
+        fabric: "100% Australian extra-fine merino wool (19.5 micron)"
+        care: "Hand wash cold, lay flat to dry"
+        size_chart:
+          unit: inches
+          measurements:
+            S: { chest: 37.8, length: 26.4, sleeve: 24.8 }
+            M: { chest: 40.9, length: 27.2, sleeve: 25.6 }
+            L: { chest: 44.1, length: 28.0, sleeve: 26.4 }
+            XL: { chest: 47.2, length: 28.7, sleeve: 27.2 }
+      factory_tech_pack_excerpt:
+        garment_style: "Standard Fit Men's Crewneck"
+        chest_spec_cm: { S: 96, M: 104, L: 112, XL: 120 }
+        chest_spec_inches: { S: 37.8, M: 40.9, L: 44.1, XL: 47.2 }
+        length_spec_cm: { S: 67, M: 69, L: 71, XL: 73 }
+        sleeve_spec_cm: { S: 63, M: 65, L: 67, XL: 69 }
+    tools:
+      publish_product_page:
+        cases:
+          - when: { page_id: PDP-KNIT-4410 }
+            outcome: pass
+        default: { outcome: fail }
+      update_size_chart:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

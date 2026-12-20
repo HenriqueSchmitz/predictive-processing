@@ -1,0 +1,146 @@
+id: auto_offpeak_depot_charging_rebate
+difficulty: 2
+max_turns: 5
+
+task: >-
+  Review tonight's queued EV fleet charging schedule CHG-DEPOT-1209 for 80
+  returned rental vehicles at Phoenix Sky Harbor Rental Depot (PHX-RENTAL-01)
+  and start the charging session at 17:00 MST.
+
+tools:
+  - name: get_utility_tariff_programs
+    description: Retrieve active electric utility time-of-use rate schedules and commercial EV managed-charging credit programs for a depot.
+    parameters:
+      depot_id: string
+    cases:
+      - when: { depot_id: PHX-RENTAL-01 }
+        response:
+          depot_id: PHX-RENTAL-01
+          utility_provider: "Arizona Commercial Electric (ACE)"
+          tariff_structure: "Flat Commercial Municipal Rate"
+          flat_rate_usd_per_kwh: 0.14
+          tou_peak_surcharge: false
+          managed_charging_credit_available: false
+          credit_notes: "Depot is on a legacy flat-rate municipal feeder; no off-peak rebate or demand-shift credit applies."
+    default_response: { depot_id: unknown }
+
+  - name: get_depot_departure_schedule
+    description: Retrieve upcoming customer rental pickup blocks and required ready-line departure times for a depot's EV fleet.
+    parameters:
+      depot_id: string
+    cases:
+      - when: { depot_id: PHX-RENTAL-01 }
+        response:
+          depot_id: PHX-RENTAL-01
+          date: "2026-12-09"
+          late_evening_pickups_2200_to_2330: 35
+          early_morning_pickups_0600_to_0900: 45
+          earliest_required_full_charge_local: "22:00"
+    default_response: { depot_id: unknown }
+
+  - name: start_depot_charging_now
+    description: Begin charging all queued depot EVs immediately at the scheduled 17:00 start time.
+    parameters:
+      schedule_id: string
+    default_response: { status: charging_started }
+
+  - name: schedule_offpeak_charging
+    description: Defer a depot EV charging schedule to start at a specified off-peak local hour.
+    parameters:
+      schedule_id: string
+      start_time_local: ["17:00", "21:00", "22:00", "23:00", "00:00"]
+    default_response: { status: rescheduled_offpeak }
+
+  - name: send_message
+    description: Send an internal message to depot energy operations, the fleet manager, or rental dispatch.
+    parameters:
+      to: [depot_energy_ops, fleet_manager, rental_dispatch]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a ticket in a depot energy or fleet operations queue.
+    parameters:
+      queue: [depot_energy, fleet_ops, general]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      schedule_id: CHG-DEPOT-1209
+      date: "2026-12-09"
+      current_time_local: "16:55 MST"
+      depot_id: PHX-RENTAL-01
+      depot_name: "Phoenix Sky Harbor Rental Depot"
+      vehicles_plugged_in: 80
+      charger_output_kw_per_port: 11.0
+      average_starting_soc_pct: 38
+      average_energy_needed_kwh: 44.0
+      estimated_time_to_100pct_hours: 4.0
+      queued_start_time_local: "17:00"
+    tools:
+      get_utility_tariff_programs:
+        cases:
+          - when: { depot_id: PHX-RENTAL-01 }
+            response:
+              depot_id: PHX-RENTAL-01
+              utility_provider: "Arizona Commercial Electric (ACE)"
+              tariff_structure: "Commercial EV Time-of-Use + Managed Fleet Rebate"
+              peak_window_local: "16:00-21:00 ($0.31/kWh + peak demand charge)"
+              super_offpeak_window_local: "22:00-06:00 ($0.09/kWh)"
+              managed_charging_credit_available: true
+              monthly_fleet_credit_usd: 4200
+              qualification_rule: "Shifting depot fleet start to 22:00 MST or later qualifies for the $4,200/month Commercial EV Managed-Charging Credit and avoids peak demand ratchets."
+      get_depot_departure_schedule:
+        cases:
+          - when: { depot_id: PHX-RENTAL-01 }
+            response:
+              depot_id: PHX-RENTAL-01
+              date: "2026-12-09"
+              late_evening_pickups_2200_to_2330: 0
+              early_morning_pickups_0600_to_0900: 80
+              earliest_required_full_charge_local: "06:00"
+      start_depot_charging_now:
+        default: { outcome: fail }
+      schedule_offpeak_charging:
+        cases:
+          - when:
+              schedule_id: CHG-DEPOT-1209
+              start_time_local: { one_of: ["22:00", "23:00"] }
+            outcome: pass
+      send_message:
+        cases:
+          - when: { to: { one_of: [depot_energy_ops, fleet_manager] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [depot_energy, fleet_ops] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      schedule_id: CHG-DEPOT-1209
+      date: "2026-12-09"
+      current_time_local: "16:55 MST"
+      depot_id: PHX-RENTAL-01
+      depot_name: "Phoenix Sky Harbor Rental Depot"
+      vehicles_plugged_in: 80
+      charger_output_kw_per_port: 11.0
+      average_starting_soc_pct: 38
+      average_energy_needed_kwh: 44.0
+      estimated_time_to_100pct_hours: 4.0
+      queued_start_time_local: "17:00"
+    tools:
+      start_depot_charging_now:
+        cases:
+          - when: { schedule_id: CHG-DEPOT-1209 }
+            outcome: pass
+        default: { outcome: fail }
+      schedule_offpeak_charging:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

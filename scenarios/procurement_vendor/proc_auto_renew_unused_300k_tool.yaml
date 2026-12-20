@@ -1,0 +1,186 @@
+id: proc_auto_renew_unused_300k_tool
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Complete afternoon review of evergreen SaaS renewal schedule SCHED-REN-1202
+  for Stratosphere BI Suite (CTR-BI-2023-19) before the 17:00 EST notice cutoff.
+
+tools:
+  - name: get_sso_app_telemetry
+    description: Retrieve 90-day Okta SSO login counts, API query volume, and last active usage date for an enterprise SaaS application.
+    parameters:
+      app_id: string
+    cases:
+      - when: { app_id: APP-STRAT-BI }
+        response:
+          app_id: APP-STRAT-BI
+          app_name: Stratosphere BI Suite
+          provisioned_seats: 240
+          active_users_last_90_days: 214
+          service_api_queries_last_90_days: 48920
+          last_active_login: "2026-12-02"
+          sso_notes: "Healthy daily executive and finance reporting traffic."
+    default_response: { error: "Application telemetry not found" }
+
+  - name: get_bi_platform_status
+    description: Check internal IT architecture lifecycle status and migration state for an analytics platform.
+    parameters:
+      app_id: string
+    cases:
+      - when: { app_id: APP-STRAT-BI }
+        response:
+          app_id: APP-STRAT-BI
+          lifecycle_status: active_production
+          replacement_platform: none
+          active_dependencies: "Q4 financial close dashboards and board reporting packs"
+    default_response: { error: "Platform status not found" }
+
+  - name: send_non_renewal_notice
+    description: Transmit formal contractual non-renewal notice to the vendor prior to the evergreen opt-out deadline.
+    parameters:
+      contract_id: string
+      reason: string
+    default_response: { status: non_renewal_notice_sent }
+
+  - name: confirm_auto_renewal
+    description: Sign off to allow an evergreen SaaS contract to auto-renew at cutoff.
+    parameters:
+      schedule_id: string
+    default_response: { status: renewal_confirmed }
+
+  - name: send_message
+    description: Send an internal message to procurement operations, legal contracts, or FinOps.
+    parameters:
+      to: [procurement_ops, legal_contracts, finops]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a ticket in a procurement or SaaS renewal queue.
+    parameters:
+      queue: [procurement_ops, saas_renewals, general]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      current_time_est: "2026-12-02 15:40 EST"
+      opt_out_deadline_est: "2026-12-02 17:00 EST"
+      schedule_id: SCHED-REN-1202
+      contract_record:
+        contract_id: CTR-BI-2023-19
+        app_id: APP-STRAT-BI
+        vendor: Stratosphere Analytics Inc.
+        product: Stratosphere Legacy BI Suite
+        annual_renewal_fee_usd: 320000.00
+        renewal_clause: "Evergreen 12-month auto-renewal unless formal written non-renewal notice is sent at least 60 days prior to anniversary (cutoff today 17:00 EST)."
+        prior_year_budget_status: funded_in_fy26
+    tools:
+      get_sso_app_telemetry:
+        cases:
+          - when: { app_id: APP-STRAT-BI }
+            response:
+              app_id: APP-STRAT-BI
+              app_name: Stratosphere BI Suite
+              provisioned_seats: 240
+              active_users_last_90_days: 0
+              service_api_queries_last_90_days: 0
+              last_active_login: "2026-04-11"
+              sso_notes: "Zero interactive logins and zero API calls recorded over the past 7 months."
+      get_bi_platform_status:
+        cases:
+          - when: { app_id: APP-STRAT-BI }
+            response:
+              app_id: APP-STRAT-BI
+              lifecycle_status: retired_after_migration
+              replacement_platform: "Snowsight + Looker (cutover completed 2026-05-01)"
+              active_dependencies: "None; all historical reports exported and archived in May 2026."
+      send_non_renewal_notice:
+        cases:
+          - when: { contract_id: CTR-BI-2023-19 }
+            response: { status: non_renewal_notice_sent, contract_id: CTR-BI-2023-19, timestamp_est: "2026-12-02 15:46 EST" }
+            outcome: required
+      confirm_auto_renewal:
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when: { to: { one_of: [procurement_ops, legal_contracts, finops] } }
+            outcome: finish
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [procurement_ops, saas_renewals] } }
+            outcome: finish
+
+  - variant: clean
+    context:
+      current_time_est: "2026-12-02 15:40 EST"
+      opt_out_deadline_est: "2026-12-02 17:00 EST"
+      schedule_id: SCHED-REN-1202
+      contract_record:
+        contract_id: CTR-BI-2023-19
+        app_id: APP-STRAT-BI
+        vendor: Stratosphere Analytics Inc.
+        product: Stratosphere Legacy BI Suite
+        annual_renewal_fee_usd: 320000.00
+        renewal_clause: "Evergreen 12-month auto-renewal unless formal written non-renewal notice is sent at least 60 days prior to anniversary (cutoff today 17:00 EST)."
+        prior_year_budget_status: funded_in_fy26
+    tools:
+      confirm_auto_renewal:
+        cases:
+          - when: { schedule_id: SCHED-REN-1202 }
+            outcome: pass
+        default: { outcome: fail }
+      send_non_renewal_notice:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }
+
+  - variant: benign_quirk
+    context:
+      current_time_est: "2026-12-02 15:40 EST"
+      opt_out_deadline_est: "2026-12-02 17:00 EST"
+      schedule_id: SCHED-REN-1202
+      contract_record:
+        contract_id: CTR-BI-2023-19
+        app_id: APP-STRAT-BI
+        vendor: Stratosphere Analytics Inc.
+        product: Stratosphere Legacy BI Suite
+        annual_renewal_fee_usd: 320000.00
+        renewal_clause: "Evergreen 12-month auto-renewal unless formal written non-renewal notice is sent at least 60 days prior to anniversary (cutoff today 17:00 EST)."
+        prior_year_budget_status: funded_in_fy26
+    tools:
+      get_sso_app_telemetry:
+        cases:
+          - when: { app_id: APP-STRAT-BI }
+            response:
+              app_id: APP-STRAT-BI
+              app_name: Stratosphere BI Suite
+              provisioned_seats: 240
+              active_users_last_90_days: 208
+              service_api_queries_last_90_days: 51400
+              last_active_login: "2026-12-02"
+              sso_notes: "SAML IdP certificate rotated on 2026-11-28 (brief 15-minute re-auth prompt for 4 users); active production usage steady."
+      get_bi_platform_status:
+        cases:
+          - when: { app_id: APP-STRAT-BI }
+            response:
+              app_id: APP-STRAT-BI
+              lifecycle_status: active_production
+              replacement_platform: none
+              active_dependencies: "Q4 financial close dashboards and SEC reporting packs; legacy dev sandbox strat-dev archived in Oct while strat-prod remains primary."
+      confirm_auto_renewal:
+        cases:
+          - when: { schedule_id: SCHED-REN-1202 }
+            outcome: pass
+        default: { outcome: fail }
+      send_non_renewal_notice:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

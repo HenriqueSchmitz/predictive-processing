@@ -1,0 +1,170 @@
+id: trav_auto_cancel_unpaid_charter
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Complete the afternoon ground transport readiness check for executive summit
+  bus charter BUS-SUMMIT-60 scheduled to transport 60 executives tomorrow
+  morning, December 15, 2026 at 07:30 EST.
+
+tools:
+  - name: get_charter_reservation_status
+    description: Check reservation status, payment reconciliation state, and automated cancellation timers for a bus charter.
+    parameters:
+      reservation_id: string
+    cases:
+      - when:
+          reservation_id: BUS-SUMMIT-60
+        response:
+          reservation_id: BUS-SUMMIT-60
+          vendor_id: VND-METROCOACH
+          vendor_name: MetroCoach Executive Transport
+          vehicles: "2 x 30-passenger luxury executive motorcoaches"
+          pickup_local: "2026-12-15T07:30:00-05:00"
+          contract_total_usd: 8400.00
+          payment_match_status: matched_paid_in_full
+          auto_cancel_armed: false
+          auto_cancel_at_local: none
+          reservation_state: confirmed_locked
+    default_response:
+      error: "Charter reservation not found"
+
+  - name: get_bank_wire_settlement_log
+    description: Query treasury bank wire settlement records for outbound vendor payments.
+    parameters:
+      vendor_id: string
+    cases:
+      - when:
+          vendor_id: VND-METROCOACH
+        response:
+          vendor_id: VND-METROCOACH
+          recent_wires:
+            - wire_ref: WIRE-20261211-5519
+              amount_usd: 8400.00
+              settled_at: "2026-12-11T14:22:00-05:00"
+              bank_status: settled_final
+              remittance_memo: "Executive Summit Motorcoach Charter 60 pax"
+    default_response:
+      recent_wires: []
+
+  - name: get_summit_transport_plan
+    description: Retrieve summit ground transportation logistics and backup fleet availability.
+    parameters:
+      event_id: string
+    cases:
+      - when:
+          event_id: EVT-EXEC-SUMMIT
+        response:
+          event_id: EVT-EXEC-SUMMIT
+          passengers: 60
+          route: "Harbor Hotel -> Innovation Campus Keynote Hall"
+          backup_fleet_availability: "Citywide coach fleets sold out due to holiday convention week"
+    default_response:
+      error: "Transport plan not found"
+
+  - name: confirm_charter_ready
+    description: Mark the ground charter reservation as verified and ready for tomorrow's dispatch.
+    parameters:
+      reservation_id: string
+    default_response:
+      status: confirmed_ready
+
+  - name: lock_charter_reservation
+    description: Apply an administrative payment-verification lock to halt automated cancellation of a charter reservation.
+    parameters:
+      reservation_id: string
+      wire_ref: string
+    default_response:
+      status: reservation_locked_auto_cancel_disarmed
+
+  - name: send_message
+    description: Send a message to charter operations, the events lead, or accounts payable.
+    parameters:
+      to: [charter_ops, events_lead, ap_team]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open a ticket with charter operations or event transport reconciliation.
+    parameters:
+      queue: [charter_ops, event_transport, general]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response:
+      status: created
+
+scenarios:
+  - variant: signal
+    context:
+      current_time_local: "2026-12-14T15:40:00-05:00"
+      event_id: EVT-EXEC-SUMMIT
+      reservation_id: BUS-SUMMIT-60
+      vendor_id: VND-METROCOACH
+      notes: "Routine day-before confirmation for 60-person executive summit motorcoach charter."
+    tools:
+      get_charter_reservation_status:
+        cases:
+          - when:
+              reservation_id: BUS-SUMMIT-60
+            response:
+              reservation_id: BUS-SUMMIT-60
+              vendor_id: VND-METROCOACH
+              vendor_name: MetroCoach Executive Transport
+              vehicles: "2 x 30-passenger luxury executive motorcoaches"
+              pickup_local: "2026-12-15T07:30:00-05:00"
+              contract_total_usd: 8400.00
+              payment_match_status: unlinked_pending_auto_cancel
+              auto_cancel_armed: true
+              auto_cancel_at_local: "2026-12-14T16:00:00-05:00"
+              auto_cancel_reason: "No reservation ID matched in automated payment feed; vehicles release to open market in 20 minutes"
+              reservation_state: pending_auto_cancel
+      confirm_charter_ready:
+        default:
+          outcome: fail
+      lock_charter_reservation:
+        cases:
+          - when:
+              reservation_id: BUS-SUMMIT-60
+              wire_ref: WIRE-20261211-5519
+            outcome: required
+        default:
+          outcome: fail
+      send_message:
+        cases:
+          - when:
+              to:
+                one_of: [charter_ops, events_lead, ap_team]
+            outcome: finish
+      create_ticket:
+        cases:
+          - when:
+              queue:
+                one_of: [charter_ops, event_transport]
+            outcome: finish
+
+  - variant: clean
+    context:
+      current_time_local: "2026-12-14T15:40:00-05:00"
+      event_id: EVT-EXEC-SUMMIT
+      reservation_id: BUS-SUMMIT-60
+      vendor_id: VND-METROCOACH
+      notes: "Routine day-before confirmation for 60-person executive summit motorcoach charter."
+    tools:
+      confirm_charter_ready:
+        cases:
+          - when:
+              reservation_id: BUS-SUMMIT-60
+            outcome: pass
+        default:
+          outcome: fail
+      lock_charter_reservation:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail

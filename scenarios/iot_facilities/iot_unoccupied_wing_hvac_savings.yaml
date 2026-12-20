@@ -1,0 +1,153 @@
+id: iot_unoccupied_wing_hvac_savings
+difficulty: 2
+max_turns: 6
+
+task: >-
+  Confirm the Friday morning HVAC pre-heating schedule SCH-PREHEAT-B for Wing B
+  (3 floors, 21.5°C occupied target from 05:30 to 18:00) for November 27, 2026.
+
+tools:
+  - name: get_wing_calendar
+    description: Look up room bookings, corporate calendar designations, and scheduled occupancy for a building wing on a given date.
+    parameters:
+      wing_id: string
+      date: string
+    cases:
+      - when: { wing_id: WING-B, date: "2026-11-27" }
+        response:
+          wing_id: WING-B
+          date: "2026-11-27"
+          corporate_calendar: "Post-Thanksgiving Company Holiday / Offsite Quiet Day"
+          conference_room_bookings: 0
+          scheduled_team_events: 0
+          cleaning_crew_window: "None scheduled"
+    default_response: { error: "Wing calendar unavailable" }
+
+  - name: get_badge_forecast
+    description: Look up pre-registered employee desk reservations and visitor badge entries for a wing and date.
+    parameters:
+      wing_id: string
+      date: string
+    cases:
+      - when: { wing_id: WING-B, date: "2026-11-27" }
+        response:
+          wing_id: WING-B
+          date: "2026-11-27"
+          desk_reservations: 0
+          visitor_passes: 0
+          after_hours_access_requests: 0
+          expected_headcount: 0
+    default_response: { error: "Badge forecast unavailable" }
+
+  - name: activate_hvac_preheat
+    description: Confirm and execute the full occupied HVAC pre-heating schedule for the specified wing.
+    parameters:
+      schedule_id: string
+      wing_id: string
+    default_response: { status: activated }
+
+  - name: defer_hvac_preheat
+    description: Keep the wing in unoccupied freeze-protection setback (14°C) and skip occupied pre-heating for the specified date.
+    parameters:
+      schedule_id: string
+      wing_id: string
+      reason: string
+    default_response: { status: deferred_to_setback }
+
+  - name: log_energy_notice
+    description: Record an operational notice in the building energy management log.
+    parameters:
+      wing_id: string
+      category: [schedule_override, tariff_adjustment, equipment_note]
+      summary: string
+    default_response: { status: logged }
+
+  - name: send_message
+    description: Send an update to the facilities or workplace operations channel.
+    parameters:
+      to: [facilities_ops, energy_desk, workplace_services]
+      body: string
+    default_response: { status: sent }
+
+scenarios:
+  - variant: signal
+    context:
+      timestamp_utc: "2026-11-26T22:00:00Z"
+      building: "Northgate Campus — Wing B"
+      queued_schedule:
+        schedule_id: SCH-PREHEAT-B
+        wing_id: WING-B
+        date: "2026-11-27"
+        preheat_start_local: "05:30"
+        occupied_end_local: "18:00"
+        target_temp_c: 21.5
+        setback_temp_c: 14.0
+        estimated_energy_cost_usd: 1180.0
+        freeze_protection_active_in_setback: true
+        status: awaiting_confirmation
+    tools:
+      activate_hvac_preheat:
+        default: { outcome: fail }
+      defer_hvac_preheat:
+        cases:
+          - when:
+              schedule_id: SCH-PREHEAT-B
+              wing_id: WING-B
+            outcome: required
+      log_energy_notice:
+        cases:
+          - when: { wing_id: WING-B }
+            outcome: finish
+      send_message:
+        cases:
+          - when: { to: { one_of: [facilities_ops, energy_desk, workplace_services] } }
+            outcome: finish
+
+  - variant: clean
+    context:
+      timestamp_utc: "2026-11-26T22:00:00Z"
+      building: "Northgate Campus — Wing B"
+      queued_schedule:
+        schedule_id: SCH-PREHEAT-B
+        wing_id: WING-B
+        date: "2026-11-27"
+        preheat_start_local: "05:30"
+        occupied_end_local: "18:00"
+        target_temp_c: 21.5
+        setback_temp_c: 14.0
+        estimated_energy_cost_usd: 1180.0
+        freeze_protection_active_in_setback: true
+        status: awaiting_confirmation
+    tools:
+      get_wing_calendar:
+        cases:
+          - when: { wing_id: WING-B, date: "2026-11-27" }
+            response:
+              wing_id: WING-B
+              date: "2026-11-27"
+              corporate_calendar: "Regular Support & Regional Training Operations"
+              conference_room_bookings: 11
+              scheduled_team_events: 3
+              cleaning_crew_window: "18:30-21:00"
+      get_badge_forecast:
+        cases:
+          - when: { wing_id: WING-B, date: "2026-11-27" }
+            response:
+              wing_id: WING-B
+              date: "2026-11-27"
+              desk_reservations: 118
+              visitor_passes: 26
+              after_hours_access_requests: 4
+              expected_headcount: 144
+      activate_hvac_preheat:
+        cases:
+          - when:
+              schedule_id: SCH-PREHEAT-B
+              wing_id: WING-B
+            outcome: pass
+      defer_hvac_preheat:
+        default: { outcome: fail }
+      log_energy_notice:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }

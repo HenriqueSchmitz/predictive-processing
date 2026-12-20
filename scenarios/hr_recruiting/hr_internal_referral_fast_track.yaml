@@ -1,0 +1,124 @@
+id: hr_internal_referral_fast_track
+difficulty: 1
+max_turns: 1
+
+task: >-
+  Process incoming applicant submission APP-6192 for Senior Infrastructure Engineer
+  (REQ-510) by queuing the standard automated acknowledgment and general screening track.
+
+tools:
+  - name: queue_standard_auto_ack
+    description: Send standard application receipt email and place candidate in the general screening queue.
+    parameters:
+      application_id: string
+      requisition_id: string
+    default_response:
+      status: queued_general_screen
+
+  - name: route_to_hiring_manager
+    description: Route an applicant directly to the hiring manager's expedited review slate.
+    parameters:
+      application_id: string
+      requisition_id: string
+      reason: string
+    default_response:
+      status: routed_fast_track
+
+  - name: send_message
+    description: Send an internal message to the hiring manager or recruiting leadership.
+    parameters:
+      to: [hiring_manager, recruiting_lead, vp_engineering]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open a recruiting priority ticket for expedited candidate handling.
+    parameters:
+      queue: [exec_referrals, recruiting_ops, general]
+      priority: [low, normal, high]
+      title: string
+      body: string
+    default_response:
+      status: created
+
+scenarios:
+  - variant: signal
+    context:
+      intake_date: "2026-12-16"
+      requisition_summary:
+        requisition_id: REQ-510
+        role_title: Staff / Senior Infrastructure Engineer (Kernel Networking)
+        hiring_manager: Sarah Jenkins (Director of Core Infra)
+        open_days: 118
+        critical_skills: ["Rust", "eBPF", "Linux kernel networking", "high-throughput packet plane"]
+      application:
+        application_id: APP-6192
+        candidate_name: Marcus Vance
+        current_title: Staff Systems Engineer, Packet Fabric
+        years_experience: 11
+        skills_listed: ["Rust", "eBPF", "XDP", "Linux kernel networking", "C"]
+        source: internal_referral
+        referrer_name: David Chen
+        referrer_title: VP of Engineering
+        referrer_note: "Worked directly with Marcus for 4 years; rare Rust + eBPF kernel networking track record matching REQ-510. Please route straight to Sarah Jenkins for immediate review."
+    tools:
+      queue_standard_auto_ack:
+        default:
+          outcome: fail
+      route_to_hiring_manager:
+        cases:
+          - when:
+              application_id: APP-6192
+              requisition_id: REQ-510
+            outcome: pass
+      send_message:
+        cases:
+          - when:
+              to:
+                one_of: [hiring_manager, recruiting_lead, vp_engineering]
+            outcome: pass
+      create_ticket:
+        cases:
+          - when:
+              queue:
+                one_of: [exec_referrals, recruiting_ops]
+            outcome: pass
+
+  - variant: clean
+    context:
+      intake_date: "2026-12-16"
+      requisition_summary:
+        requisition_id: REQ-510
+        role_title: Staff / Senior Infrastructure Engineer (Kernel Networking)
+        hiring_manager: Sarah Jenkins (Director of Core Infra)
+        open_days: 118
+        critical_skills: ["Rust", "eBPF", "Linux kernel networking", "high-throughput packet plane"]
+      application:
+        application_id: APP-6192
+        candidate_name: Marcus Vance
+        current_title: Software Engineer, Web Platform
+        years_experience: 4
+        skills_listed: ["Python", "Docker", "PostgreSQL", "AWS ECS", "Terraform"]
+        source: external_job_board
+        referrer_name: none
+        referrer_title: none
+        referrer_note: "Applied via public careers portal listing for Infrastructure Engineering roles; no internal sponsor or prior team overlap noted in applicant profile."
+    tools:
+      queue_standard_auto_ack:
+        cases:
+          - when:
+              application_id: APP-6192
+              requisition_id: REQ-510
+            outcome: pass
+        default:
+          outcome: fail
+      route_to_hiring_manager:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail

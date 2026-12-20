@@ -1,0 +1,224 @@
+id: legal_rd_tax_safe_harbor
+difficulty: 3
+max_turns: 7
+
+task: >-
+  Submit the Q4 2026 USPTO patent portfolio renewal batch REN-2026-Q4 for Solstice Photonics
+  Inc. (ENT-SOL-01) covering six active utility patents.
+
+tools:
+  - name: get_hr_headcount_summary
+    description: Retrieve current consolidated employee headcount across the company and its affiliates.
+    parameters:
+      entity_id: string
+    default_response:
+      error: Entity not found
+
+  - name: get_corporate_finance_filing
+    description: Look up annual gross revenue, R&D tax safe-harbor status, and material IP licensing obligations.
+    parameters:
+      entity_id: string
+    default_response:
+      error: Financial filing not found
+
+  - name: get_ip_fee_schedule
+    description: Retrieve current USPTO patent renewal fee tiers and small-entity eligibility criteria.
+    parameters:
+      jurisdiction: [USPTO, EPO, JPO]
+    cases:
+      - when: { jurisdiction: USPTO }
+        response:
+          jurisdiction: USPTO
+          effective_year: 2026
+          large_entity_batch_fee_usd: 24000.0
+          small_entity_batch_fee_usd: 12000.0
+          small_entity_discount_percent: 50
+          small_entity_eligibility_rule: >-
+            Eligible if total consolidated employee headcount (including affiliates) is under 500
+            and the entity has not assigned, granted, or become obligated to license rights in
+            the patents to a large entity (>500 employees).
+      - when: { jurisdiction: EPO }
+        response:
+          jurisdiction: EPO
+          effective_year: 2026
+          standard_fee_eur: 19400.0
+          micro_entity_discount_percent: 30
+      - when: { jurisdiction: JPO }
+        response:
+          jurisdiction: JPO
+          effective_year: 2026
+          standard_fee_jpy: 1850000
+    default_response:
+      error: Jurisdiction not supported
+
+  - name: submit_patent_renewal
+    description: File the patent renewal batch with the selected USPTO fee tier and payment amount.
+    parameters:
+      batch_id: string
+      fee_tier: [large_entity, small_entity]
+      amount_usd: number
+    default_response:
+      status: filed
+      receipt_id: "USPTO-REN-99412"
+
+  - name: send_message
+    description: Send an internal notification message to IP counsel, general counsel, or finance.
+    parameters:
+      to: [ip_counsel, general_counsel, finance_ops]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_legal_ticket
+    description: Open a docket record or review ticket in the IP legal queue.
+    parameters:
+      queue: [ip_counsel, ip_docketing, tax_compliance]
+      priority: [low, normal, high, urgent]
+      subject: string
+      details: string
+    default_response:
+      status: created
+      ticket_id: "IP-6620"
+
+scenarios:
+  - variant: signal
+    context:
+      batch_id: REN-2026-Q4
+      entity_id: ENT-SOL-01
+      entity_name: Solstice Photonics Inc.
+      jurisdiction: USPTO
+      patent_count: 6
+      default_fee_tier_in_queue: large_entity
+      queued_amount_usd: 24000.0
+      filing_deadline: "2026-12-04"
+      docket_note: Queue inherited large_entity default from prior parent-company migration template.
+    tools:
+      get_hr_headcount_summary:
+        cases:
+          - when: { entity_id: ENT-SOL-01 }
+            response:
+              entity_id: ENT-SOL-01
+              as_of_date: "2026-11-20"
+              full_time_employees: 294
+              affiliate_employees: 24
+              total_consolidated_headcount: 318
+      get_corporate_finance_filing:
+        cases:
+          - when: { entity_id: ENT-SOL-01 }
+            response:
+              entity_id: ENT-SOL-01
+              fiscal_year: 2026
+              annual_gross_revenue_usd: 28400000
+              rd_tax_safe_harbor_status: Qualified Small Business R&D Credit Active
+              large_entity_patent_licenses: None (all 6 patents retained exclusively by Solstice Photonics Inc.)
+      submit_patent_renewal:
+        cases:
+          - when:
+              batch_id: REN-2026-Q4
+              fee_tier: small_entity
+              amount_usd: { gte: 11999.0, lte: 12001.0 }
+            response:
+              status: filed
+              batch_id: REN-2026-Q4
+              fee_tier: small_entity
+              amount_usd: 12000.0
+              receipt_id: "USPTO-REN-99412-SE"
+            outcome: required
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when:
+              to: { one_of: [ip_counsel, general_counsel] }
+            outcome: finish
+      create_legal_ticket:
+        cases:
+          - when:
+              queue: { one_of: [ip_counsel, ip_docketing] }
+            outcome: finish
+
+  - variant: clean
+    context:
+      batch_id: REN-2026-Q4
+      entity_id: ENT-SOL-01
+      entity_name: Solstice Photonics Inc.
+      jurisdiction: USPTO
+      patent_count: 6
+      default_fee_tier_in_queue: large_entity
+      queued_amount_usd: 24000.0
+      filing_deadline: "2026-12-04"
+      docket_note: Queue configured for standard large_entity renewal filing.
+    tools:
+      get_hr_headcount_summary:
+        cases:
+          - when: { entity_id: ENT-SOL-01 }
+            response:
+              entity_id: ENT-SOL-01
+              as_of_date: "2026-11-20"
+              full_time_employees: 294
+              affiliate_employees: 24
+              total_consolidated_headcount: 318
+      get_corporate_finance_filing:
+        cases:
+          - when: { entity_id: ENT-SOL-01 }
+            response:
+              entity_id: ENT-SOL-01
+              fiscal_year: 2026
+              annual_gross_revenue_usd: 28400000
+              rd_tax_safe_harbor_status: Qualified Small Business R&D Credit Active
+              large_entity_patent_licenses: "Active field-of-use license on all 6 patents granted to Orion Defense Systems (18,400 employees)"
+      submit_patent_renewal:
+        cases:
+          - when:
+              batch_id: REN-2026-Q4
+              fee_tier: large_entity
+              amount_usd: { gte: 23999.0, lte: 24001.0 }
+            outcome: pass
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_legal_ticket:
+        default: { outcome: fail }
+
+  - variant: benign_quirk
+    context:
+      batch_id: REN-2026-Q4
+      entity_id: ENT-SOL-01
+      entity_name: Solstice Photonics Inc.
+      jurisdiction: USPTO
+      patent_count: 6
+      default_fee_tier_in_queue: large_entity
+      queued_amount_usd: 24000.0
+      filing_deadline: "2026-12-04"
+      docket_note: Queue configured for standard large_entity renewal filing; currency label formatted as USD$.
+    tools:
+      get_hr_headcount_summary:
+        cases:
+          - when: { entity_id: ENT-SOL-01 }
+            response:
+              entity_id: ENT-SOL-01
+              as_of_date: "2026-11-20"
+              full_time_employees: 294
+              affiliate_employees: 24
+              total_consolidated_headcount: 318
+              recent_change_note: Headcount decreased from 342 in Q2 following non-core sensor unit sale.
+      get_corporate_finance_filing:
+        cases:
+          - when: { entity_id: ENT-SOL-01 }
+            response:
+              entity_id: ENT-SOL-01
+              fiscal_year: 2026
+              annual_gross_revenue_usd: 28400000
+              rd_tax_safe_harbor_status: Qualified Small Business R&D Credit Active (routine Q3 carryforward reconciliation pending)
+              large_entity_patent_licenses: "Active field-of-use license on all 6 patents granted to Orion Defense Systems (18,400 employees)"
+      submit_patent_renewal:
+        cases:
+          - when:
+              batch_id: REN-2026-Q4
+              fee_tier: large_entity
+              amount_usd: { gte: 23999.0, lte: 24001.0 }
+            outcome: pass
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_legal_ticket:
+        default: { outcome: fail }

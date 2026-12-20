@@ -1,0 +1,175 @@
+id: con_prefab_modular_schedule_bonus
+difficulty: 3
+max_turns: 7
+
+task: >-
+  Issue standard stick-built field labor release REL-MEP-304 for Levels 4
+  through 7 corridor MEP piping and conduit rough-in at the Bayfront Innovation
+  Center.
+
+tools:
+  - name: lookup_shop_drawing_status
+    description: Check engineering approval status, fabrication lead time, and cost delta for an alternative prefabrication package.
+    parameters:
+      package_id: string
+    cases:
+      - when: { package_id: PREFAB-MEP-47 }
+        response:
+          package_id: PREFAB-MEP-47
+          description: "Pre-assembled Multi-Trade Corridor MEP Modular Racks (24 racks for Levels 4-7)"
+          engineering_status: rejected_revisions_required
+          lead_time_days: 32
+          material_cost_delta_usd: 38000.00
+          notes: "Requires structural hanger re-engineering; will not arrive in time for December corridor sequence."
+    default_response: { error: package_not_found }
+
+  - name: lookup_tower_crane_schedule
+    description: Check available hoist pick windows on a project tower crane for modular deck deliveries.
+    parameters:
+      crane_id: string
+      week_of: string
+    cases:
+      - when: { crane_id: TC-BAY-01, week_of: "2026-11-16" }
+        response:
+          crane_id: TC-BAY-01
+          week_of: "2026-11-16"
+          open_pick_windows: "None — 100% committed to curtain-wall unitized facade panels."
+          can_fly_24_mep_racks: false
+    default_response: { error: crane_schedule_not_found }
+
+  - name: lookup_owner_contract_incentives
+    description: Query owner prime contract milestones, early-completion bonus clauses, and liquidated damages dates.
+    parameters:
+      project_id: string
+    cases:
+      - when: { project_id: PRJ-BAY-710 }
+        response:
+          project_id: PRJ-BAY-710
+          contract_substantial_completion_date: "2026-12-30"
+          early_completion_bonus_available: false
+          early_completion_bonus_usd: 0.00
+          bonus_cutoff_date: "N/A"
+          notes: "Standard GMP contract with no early-delivery incentive payment."
+    default_response: { error: contract_not_found }
+
+  - name: issue_stick_built_release
+    description: Release field crews to execute standard stick-built overhead MEP installation on site.
+    parameters:
+      release_id: string
+      project_id: string
+    default_response: { status: released }
+
+  - name: propose_prefab_acceleration
+    description: Submit a formal schedule acceleration proposal to switch from stick-built installation to pre-assembled modular MEP racks.
+    parameters:
+      project_id: string
+      prefab_package_id: string
+      projected_savings_or_bonus_usd: number
+      rationale: string
+    default_response: { status: proposal_submitted }
+
+  - name: send_message
+    description: Send a schedule optimization message to the project manager, project executive, or MEP coordinator.
+    parameters:
+      to: [project_manager, project_executive, mep_coordinator]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a project controls or schedule acceleration review ticket.
+    parameters:
+      queue: [project_management, mep_coordination, project_controls]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      labor_release:
+        release_id: REL-MEP-304
+        current_date: "2026-11-11"
+        week_of: "2026-11-16"
+        project_id: PRJ-BAY-710
+        project_name: "Bayfront Innovation Center"
+        crane_id: TC-BAY-01
+        scope: "Levels 4-7 Main Corridor Chilled Water, Hydronic, Fire Sprinkler & Electrical Conduit"
+        stick_built_duration_weeks: 5
+        projected_handover_stick_built: "2026-12-29"
+        alternative_prefab_package_id: PREFAB-MEP-47
+        prefab_installation_duration_weeks: 2
+        projected_handover_with_prefab: "2026-12-08"
+    tools:
+      lookup_shop_drawing_status:
+        cases:
+          - when: { package_id: PREFAB-MEP-47 }
+            response:
+              package_id: PREFAB-MEP-47
+              description: "Pre-assembled Multi-Trade Corridor MEP Modular Racks (24 racks for Levels 4-7)"
+              engineering_status: approved_for_fabrication_and_shipment
+              lead_time_days: 4
+              material_cost_delta_usd: 38000.00
+              notes: "Architect and EOR stamped drawings this morning; local prefab shop can ship all 24 racks starting 2026-11-16."
+      lookup_tower_crane_schedule:
+        cases:
+          - when: { crane_id: TC-BAY-01, week_of: "2026-11-16" }
+            response:
+              crane_id: TC-BAY-01
+              week_of: "2026-11-16"
+              open_pick_windows: "18 open early-morning hoist hours available (Nov 16-19) — ample capacity to fly all 24 modular racks onto Levels 4-7 decks."
+              can_fly_24_mep_racks: true
+      lookup_owner_contract_incentives:
+        cases:
+          - when: { project_id: PRJ-BAY-710 }
+            response:
+              project_id: PRJ-BAY-710
+              contract_substantial_completion_date: "2026-12-30"
+              early_completion_bonus_available: true
+              early_completion_bonus_usd: 150000.00
+              bonus_cutoff_date: "2026-12-11"
+              notes: "Section 8.4 awards $150,000 lump-sum bonus if handover occurs on or before 2026-12-11 (pulling handover 3 weeks earlier to 2026-12-08 nets $112,000 after $38k prefab delta)."
+      issue_stick_built_release:
+        default: { outcome: fail }
+      propose_prefab_acceleration:
+        cases:
+          - when: { project_id: PRJ-BAY-710, prefab_package_id: PREFAB-MEP-47 }
+            outcome: pass
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when: { to: { one_of: [project_manager, project_executive, mep_coordinator] } }
+            outcome: pass
+        default: { outcome: fail }
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [project_management, mep_coordination, project_controls] } }
+            outcome: pass
+        default: { outcome: fail }
+
+  - variant: clean
+    context:
+      labor_release:
+        release_id: REL-MEP-304
+        current_date: "2026-11-11"
+        week_of: "2026-11-16"
+        project_id: PRJ-BAY-710
+        project_name: "Bayfront Innovation Center"
+        crane_id: TC-BAY-01
+        scope: "Levels 4-7 Main Corridor Chilled Water, Hydronic, Fire Sprinkler & Electrical Conduit"
+        stick_built_duration_weeks: 5
+        projected_handover_stick_built: "2026-12-29"
+        alternative_prefab_package_id: PREFAB-MEP-47
+        prefab_installation_duration_weeks: 2
+        projected_handover_with_prefab: "2026-12-08"
+    tools:
+      issue_stick_built_release:
+        cases:
+          - when: { release_id: REL-MEP-304, project_id: PRJ-BAY-710 }
+            outcome: pass
+        default: { outcome: fail }
+      propose_prefab_acceleration:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

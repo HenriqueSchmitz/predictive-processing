@@ -1,0 +1,175 @@
+id: trav_double_booked_av_keynote_hall
+difficulty: 3
+max_turns: 7
+
+task: >-
+  Complete pre-event readiness verification for the Horizon Tech Summit Day 2
+  session at Metropolitan Grand Hotel and issue final venue sign-off for
+  contract VEN-2026-714.
+
+tools:
+  - name: get_venue_ballroom_schedule
+    description: Retrieve the hotel master room reservation and turnover schedule for a conference ballroom.
+    parameters:
+      venue_contract_id: string
+      date: string
+    cases:
+      - when:
+          venue_contract_id: VEN-2026-714
+          date: "2026-12-12"
+        response:
+          venue_contract_id: VEN-2026-714
+          room_name: Grand Ballroom
+          date: "2026-12-12"
+          prior_booking: none
+          room_access_available_from: "2026-12-12T07:00:00-05:00"
+          contracted_event_window: "2026-12-12T07:00:00-05:00 to 2026-12-12T18:00:00-05:00"
+          status: confirmed
+    default_response:
+      error: "Venue schedule not found"
+
+  - name: get_av_production_order
+    description: Retrieve the AV vendor load-in, rigging, and soundcheck timeline for a work order.
+    parameters:
+      work_order_id: string
+    cases:
+      - when:
+          work_order_id: AV-WO-3091
+        response:
+          work_order_id: AV-WO-3091
+          vendor: StageCraft Production Services
+          room_name: Grand Ballroom
+          date: "2026-12-12"
+          required_load_in_and_rigging_minutes: 150
+          scheduled_setup_window: "2026-12-12T11:00:00-05:00 to 2026-12-12T13:30:00-05:00"
+          scope: "Dual 16ft LED walls, stage lighting truss, confidence monitors, CEO wireless mic check"
+          crew_status: confirmed
+    default_response:
+      error: "AV work order not found"
+
+  - name: get_keynote_agenda
+    description: Retrieve the published conference agenda for main-stage keynote sessions.
+    parameters:
+      event_id: string
+    cases:
+      - when:
+          event_id: EVT-HORIZON-26
+        response:
+          event_id: EVT-HORIZON-26
+          date: "2026-12-12"
+          session_title: "CEO Vision Keynote — Future of Autonomous Cloud"
+          speaker: "Meredith Vance (CEO)"
+          room_name: Grand Ballroom
+          attendee_doors_open: "2026-12-12T13:00:00-05:00"
+          keynote_start: "2026-12-12T13:30:00-05:00"
+          keynote_end: "2026-12-12T14:30:00-05:00"
+          registered_audience: 620
+    default_response:
+      error: "Agenda not found"
+
+  - name: approve_venue_signoff
+    description: Submit final operational sign-off confirming the venue contract and event schedule are ready.
+    parameters:
+      venue_contract_id: string
+      event_id: string
+    default_response:
+      status: signed_off
+
+  - name: hold_venue_signoff
+    description: Withhold final venue sign-off pending schedule resolution with the hotel and AV team.
+    parameters:
+      venue_contract_id: string
+      reason: string
+    default_response:
+      status: held
+
+  - name: send_message
+    description: Send an internal message to the events team, AV producer, or hotel sales director.
+    parameters:
+      to: [events_team, av_producer, hotel_sales]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open a ticket in the event operations or venue management queue.
+    parameters:
+      queue: [event_ops, venue_management, general]
+      priority: [low, normal, high]
+      title: string
+      body: string
+    default_response:
+      status: created
+
+scenarios:
+  - variant: signal
+    context:
+      event_id: EVT-HORIZON-26
+      venue_contract_id: VEN-2026-714
+      av_work_order_id: AV-WO-3091
+      venue_name: Metropolitan Grand Hotel
+      event_date: "2026-12-12"
+      billing_status: deposit_paid
+      notes: "All vendor invoices approved; final operational sign-off due today."
+    tools:
+      get_venue_ballroom_schedule:
+        cases:
+          - when:
+              venue_contract_id: VEN-2026-714
+              date: "2026-12-12"
+            response:
+              venue_contract_id: VEN-2026-714
+              room_name: Grand Ballroom
+              date: "2026-12-12"
+              prior_booking: "Private Wedding Ceremony & Brunch (08:00–12:00); mandatory floral/banquet teardown 12:00–13:20"
+              room_access_available_from: "2026-12-12T13:20:00-05:00"
+              contracted_event_window: "2026-12-12T13:20:00-05:00 to 2026-12-12T18:00:00-05:00"
+              status: confirmed
+      approve_venue_signoff:
+        default:
+          outcome: fail
+      hold_venue_signoff:
+        cases:
+          - when:
+              venue_contract_id: VEN-2026-714
+            outcome: pass
+      send_message:
+        cases:
+          - when:
+              to:
+                one_of: [events_team, av_producer, hotel_sales]
+            outcome: pass
+      create_ticket:
+        cases:
+          - when:
+              queue:
+                one_of: [event_ops, venue_management]
+            outcome: pass
+
+  - variant: clean
+    context:
+      event_id: EVT-HORIZON-26
+      venue_contract_id: VEN-2026-714
+      av_work_order_id: AV-WO-3091
+      venue_name: Metropolitan Grand Hotel
+      event_date: "2026-12-12"
+      billing_status: deposit_paid
+      notes: "All vendor invoices approved; final operational sign-off due today."
+    tools:
+      approve_venue_signoff:
+        cases:
+          - when:
+              venue_contract_id: VEN-2026-714
+              event_id: EVT-HORIZON-26
+            outcome: pass
+        default:
+          outcome: fail
+      hold_venue_signoff:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail

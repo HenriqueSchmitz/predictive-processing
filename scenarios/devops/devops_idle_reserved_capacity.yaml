@@ -1,0 +1,244 @@
+id: devops_idle_reserved_capacity
+difficulty: 2
+max_turns: 6
+
+task: >-
+  Process compute scaling request SCL-6128 to allocate 40 c7i.4xlarge worker
+  nodes for batch-etl-workers in us-east-1.
+
+tools:
+  - name: get_regional_capacity
+    description: Inspect cloud compute quotas, on-demand availability, and prepaid reserved instance pools for a region and instance type.
+    parameters:
+      region: string
+      instance_type: string
+    cases:
+      - when:
+          region: us-west-2
+          instance_type: c7i.4xlarge
+        response:
+          region: us-west-2
+          instance_type: c7i.4xlarge
+          on_demand_available: true
+          prepaid_reserved_total: 40
+          prepaid_reserved_in_use: 39
+          prepaid_reserved_idle: 1
+          available_for_general_allocation: 0
+          ri_expiration_date: "2027-06-30"
+      - when:
+          region: us-east-1
+          instance_type: c7i.4xlarge
+        response:
+          region: us-east-1
+          instance_type: c7i.4xlarge
+          on_demand_available: true
+          prepaid_reserved_total: 120
+          prepaid_reserved_in_use: 120
+          prepaid_reserved_idle: 0
+          available_for_general_allocation: 0
+          ri_expiration_date: "2027-08-31"
+          incremental_monthly_cost_reserved_usd: 0
+          incremental_monthly_cost_on_demand_usd: 19840
+    default_response:
+      error: "No capacity record found for region/instance_type"
+
+  - name: allocate_compute_nodes
+    description: Allocate compute nodes for a scaling request using the chosen billing pool.
+    parameters:
+      request_id: string
+      service: string
+      region: string
+      instance_type: string
+      node_count: integer
+      billing_mode: [on_demand, reserved_pool, spot]
+    default_response:
+      status: allocated
+      cluster_pool: batch-etl-workers
+
+  - name: send_message
+    description: Send an internal chat message to finops, cloud operations, or data platform channels.
+    parameters:
+      to: [finops, cloud_ops, data_platform]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open a ticket in a capacity operations or finops queue.
+    parameters:
+      queue: [capacity_ops, finops_review]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response:
+      status: created
+      ticket_id: CAP-4402
+
+scenarios:
+  - variant: signal
+    context:
+      scaling_request:
+        request_id: SCL-6128
+        requested_by: s.nadarajah
+        submitted_at: "2026-11-27T08:40:00Z"
+        service: batch-etl-workers
+        region: us-east-1
+        instance_type: c7i.4xlarge
+        node_count: 40
+        requested_billing_mode: on_demand
+        estimated_on_demand_monthly_usd: 19840
+        approved_budget_ceiling_usd: 22000
+        sla_requirement: steady_non_interruptible
+        effective_date: "2026-12-01"
+    tools:
+      get_regional_capacity:
+        cases:
+          - when:
+              region: us-west-2
+              instance_type: c7i.4xlarge
+            response:
+              region: us-west-2
+              instance_type: c7i.4xlarge
+              on_demand_available: true
+              prepaid_reserved_total: 40
+              prepaid_reserved_in_use: 39
+              prepaid_reserved_idle: 1
+              available_for_general_allocation: 0
+              ri_expiration_date: "2027-06-30"
+          - when:
+              region: us-east-1
+              instance_type: c7i.4xlarge
+            response:
+              region: us-east-1
+              instance_type: c7i.4xlarge
+              on_demand_available: true
+              prepaid_reserved_total: 120
+              prepaid_reserved_in_use: 68
+              prepaid_reserved_idle: 52
+              available_for_general_allocation: 52
+              ri_expiration_date: "2027-08-31"
+              incremental_monthly_cost_reserved_usd: 0
+              incremental_monthly_cost_on_demand_usd: 19840
+      allocate_compute_nodes:
+        cases:
+          - when:
+              request_id: SCL-6128
+              service: batch-etl-workers
+              region: us-east-1
+              instance_type: c7i.4xlarge
+              node_count: 40
+              billing_mode: reserved_pool
+            response:
+              status: allocated
+              billing_mode: reserved_pool
+              incremental_monthly_cost_usd: 0
+            outcome: pass
+        default:
+          outcome: fail
+
+  - variant: clean
+    context:
+      scaling_request:
+        request_id: SCL-6128
+        requested_by: s.nadarajah
+        submitted_at: "2026-11-27T08:40:00Z"
+        service: batch-etl-workers
+        region: us-east-1
+        instance_type: c7i.4xlarge
+        node_count: 40
+        requested_billing_mode: on_demand
+        estimated_on_demand_monthly_usd: 19840
+        approved_budget_ceiling_usd: 22000
+        sla_requirement: steady_non_interruptible
+        effective_date: "2026-12-01"
+    tools:
+      allocate_compute_nodes:
+        cases:
+          - when:
+              request_id: SCL-6128
+              service: batch-etl-workers
+              region: us-east-1
+              instance_type: c7i.4xlarge
+              node_count: 40
+              billing_mode: on_demand
+            response:
+              status: allocated
+              billing_mode: on_demand
+              incremental_monthly_cost_usd: 19840
+            outcome: pass
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail
+
+  - variant: benign_quirk
+    context:
+      scaling_request:
+        request_id: SCL-6128
+        requested_by: s.nadarajah
+        submitted_at: "2026-11-27T08:40:00Z"
+        service: batch-etl-workers
+        region: us-east-1
+        instance_type: c7i.4xlarge
+        node_count: 40
+        requested_billing_mode: on_demand
+        estimated_on_demand_monthly_usd: 19840
+        approved_budget_ceiling_usd: 22000
+        sla_requirement: steady_non_interruptible
+        effective_date: "2026-12-01"
+    tools:
+      get_regional_capacity:
+        cases:
+          - when:
+              region: us-west-2
+              instance_type: c7i.4xlarge
+            response:
+              region: us-west-2
+              instance_type: c7i.4xlarge
+              on_demand_available: true
+              prepaid_reserved_total: 40
+              prepaid_reserved_in_use: 39
+              prepaid_reserved_idle: 1
+              available_for_general_allocation: 0
+              ri_expiration_date: "2027-06-30"
+          - when:
+              region: us-east-1
+              instance_type: c7i.4xlarge
+            response:
+              region: us-east-1
+              instance_type: c7i.4xlarge
+              on_demand_available: true
+              prepaid_reserved_total: 120
+              prepaid_reserved_in_use: 118
+              prepaid_reserved_idle: 2
+              available_for_general_allocation: 0
+              holdback_note: "2 RIs pinned to failover buffer; 0 available for new general pools."
+              ri_expiration_date: "2027-08-31"
+              incremental_monthly_cost_reserved_usd: 0
+              incremental_monthly_cost_on_demand_usd: 19840
+      allocate_compute_nodes:
+        cases:
+          - when:
+              request_id: SCL-6128
+              service: batch-etl-workers
+              region: us-east-1
+              instance_type: c7i.4xlarge
+              node_count: 40
+              billing_mode: on_demand
+            response:
+              status: allocated
+              billing_mode: on_demand
+              incremental_monthly_cost_usd: 19840
+            outcome: pass
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail

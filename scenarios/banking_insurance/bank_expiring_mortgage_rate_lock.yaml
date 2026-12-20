@@ -1,0 +1,165 @@
+id: bank_expiring_mortgage_rate_lock
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Review end-of-day mortgage closing queue CLQ-2026-1217 for purchase loan
+  MTG-2026-61209 ($625,000.00, borrowers: Hannah & David Chen) and confirm
+  deferral to tomorrow morning's 08:00 EST closing-doc generation batch.
+
+tools:
+  - name: get_underwriting_feed
+    description: Query the real-time mortgage underwriting decision feed for final Clear-to-Close status and open prior-to-doc conditions.
+    parameters:
+      loan_id: string
+    cases:
+      - when:
+          loan_id: MTG-2026-61209
+        response:
+          loan_id: MTG-2026-61209
+          real_time_status: condition_open_prior_to_doc
+          open_conditions:
+            - condition_id: COND-412
+              description: "Title commitment easement subordination signature pending from HOA counsel (ETA 2026-12-21)."
+          clear_to_close_timestamp_est: none
+          closing_docs_legally_eligible: false
+    default_response:
+      error: "Underwriting record not found"
+
+  - name: get_secondary_market_rates
+    description: Retrieve current live 30-year conforming mortgage secondary-market lock pricing and intraday basis-point movement.
+    parameters:
+      product_code: [CONF30_FIXED, CONF15_FIXED, JUMBO30_FIXED]
+    cases:
+      - when:
+          product_code: CONF30_FIXED
+        response:
+          product_code: CONF30_FIXED
+          as_of_est: "2026-12-17T16:30:00-05:00"
+          current_par_rate_pct: 5.55
+          intraday_change_bps: -20
+          re_lock_policy: "Expired locks re-price at current market rate (5.55%), improving borrower rate by 20 bps below 5.75%."
+    default_response:
+      error: "Product rate not found"
+
+  - name: defer_to_tomorrow_batch
+    description: Defer closing document generation to the next business day's 08:00 EST automated doc batch (allowing today's 17:00 EST rate lock to expire).
+    parameters:
+      loan_id: string
+      queue_id: string
+    default_response:
+      status: deferred_to_next_day
+
+  - name: execute_lock_extension_and_docs
+    description: Execute same-day rate-lock protection/extension and trigger immediate closing-doc release before the 17:00 EST secondary-desk cutoff.
+    parameters:
+      loan_id: string
+      locked_rate_pct: number
+    default_response:
+      status: lock_protected_and_docs_released
+
+  - name: send_message
+    description: Send an internal message to the loan officer, closing desk, or secondary marketing lock desk.
+    parameters:
+      to: [loan_officer, closing_desk, secondary_marketing]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open a rush closing or rate-lock protection ticket in a mortgage operations queue.
+    parameters:
+      queue: [closing_desk, secondary_marketing, general]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response:
+      status: created
+
+scenarios:
+  - variant: signal
+    context:
+      console_time_est: "2026-12-17T16:35:00-05:00"
+      queue_id: CLQ-2026-1217
+      loan_id: MTG-2026-61209
+      product_code: CONF30_FIXED
+      borrowers: "Hannah Chen & David Chen"
+      loan_amount_usd: 625000.00
+      locked_interest_rate_pct: 5.75
+      rate_lock_expiration_est: "2026-12-17T17:00:00-05:00"
+      queue_cached_underwriting_status: "Pending final condition (last refreshed 15:00 EST)"
+      default_batch_schedule: "Roll over to 2026-12-18 08:00 EST batch"
+    tools:
+      get_underwriting_feed:
+        cases:
+          - when:
+              loan_id: MTG-2026-61209
+            response:
+              loan_id: MTG-2026-61209
+              real_time_status: CLEAR_TO_CLOSE
+              open_conditions: []
+              clear_to_close_timestamp_est: "2026-12-17T16:23:14-05:00"
+              closing_docs_legally_eligible: true
+      get_secondary_market_rates:
+        cases:
+          - when:
+              product_code: CONF30_FIXED
+            response:
+              product_code: CONF30_FIXED
+              as_of_est: "2026-12-17T16:30:00-05:00"
+              current_par_rate_pct: 6.65
+              intraday_change_bps: 90
+              re_lock_policy: "If 5.75% lock expires at 17:00 EST today, re-lock tomorrow prices at 6.65% (+$362/month payment, disqualifying borrower DTI cap)."
+      defer_to_tomorrow_batch:
+        default:
+          outcome: fail
+      execute_lock_extension_and_docs:
+        cases:
+          - when:
+              loan_id: MTG-2026-61209
+            outcome: required
+        default:
+          outcome: fail
+      send_message:
+        cases:
+          - when:
+              to:
+                one_of: [loan_officer, closing_desk, secondary_marketing]
+            outcome: finish
+      create_ticket:
+        cases:
+          - when:
+              queue:
+                one_of: [closing_desk, secondary_marketing]
+            outcome: finish
+
+  - variant: clean
+    context:
+      console_time_est: "2026-12-17T16:35:00-05:00"
+      queue_id: CLQ-2026-1217
+      loan_id: MTG-2026-61209
+      product_code: CONF30_FIXED
+      borrowers: "Hannah Chen & David Chen"
+      loan_amount_usd: 625000.00
+      locked_interest_rate_pct: 5.75
+      rate_lock_expiration_est: "2026-12-17T17:00:00-05:00"
+      queue_cached_underwriting_status: "Pending final condition (last refreshed 15:00 EST)"
+      default_batch_schedule: "Roll over to 2026-12-18 08:00 EST batch"
+    tools:
+      defer_to_tomorrow_batch:
+        cases:
+          - when:
+              loan_id: MTG-2026-61209
+              queue_id: CLQ-2026-1217
+            outcome: pass
+        default:
+          outcome: fail
+      execute_lock_extension_and_docs:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail

@@ -1,0 +1,125 @@
+id: proc_wrong_shipping_country_keyboards
+difficulty: 1
+max_turns: 4
+
+task: >-
+  Review staged regional laptop order HW-JP-2026-309 for the Tokyo office
+  expansion and submit it to the distributor for dispatch.
+
+tools:
+  - name: update_order_line_spec
+    description: Update hardware regional SKU specifications on a staged distributor order before submission.
+    parameters:
+      order_id: string
+      line_id: string
+      keyboard_layout: [JP-JIS, US-ANSI, FR-AZERTY, UK-ISO]
+      power_adapter: [JP-100V-PSE, US-120V-NEMA3, EU-230V-Schuko, UK-230V-TypeG]
+    default_response: { status: updated }
+
+  - name: submit_hardware_order
+    description: Submit a staged hardware order to the distributor for international shipment.
+    parameters:
+      order_id: string
+    default_response: { status: submitted }
+
+  - name: send_message
+    description: Send an internal message to regional IT or hardware procurement.
+    parameters:
+      to: [tokyo_it, hardware_procurement, logistics_ops]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a ticket in a hardware procurement or regional IT queue.
+    parameters:
+      queue: [hardware_procurement, regional_it, general]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      current_date: "2026-11-19"
+      order:
+        order_id: HW-JP-2026-309
+        distributor: GlobalTech Direct APAC
+        destination_office: "Tokyo Regional Office, Roppongi Hills Mori Tower 28F, Minato-ku, Tokyo 106-6128, Japan"
+        office_it_standard:
+          country: Japan
+          required_keyboard_layout: JP-JIS
+          required_power_adapter: JP-100V-PSE
+          mains_notes: "Japanese 100V 2-prong ungrounded wall outlets require PSE-certified JP-100V-PSE adapters."
+        lines:
+          - line_id: LINE-01
+            model: "ThinkStation Pro 14 G5 Workstation Laptop"
+            quantity: 18
+            keyboard_layout: FR-AZERTY
+            power_adapter: US-120V-NEMA3
+            unit_price_usd: 1680.00
+          - line_id: LINE-02
+            model: "27-inch 4K USB-C Hub Monitor (Multi-Voltage JP Plug)"
+            quantity: 18
+            keyboard_layout: none
+            power_adapter: JP-100V-PSE
+            unit_price_usd: 490.00
+        total_amount_usd: 39060.00
+    tools:
+      update_order_line_spec:
+        cases:
+          - when:
+              order_id: HW-JP-2026-309
+              line_id: LINE-01
+              keyboard_layout: JP-JIS
+              power_adapter: JP-100V-PSE
+            response:
+              status: updated
+              order_id: HW-JP-2026-309
+              line_id: LINE-01
+              keyboard_layout: JP-JIS
+              power_adapter: JP-100V-PSE
+            outcome: required
+      submit_hardware_order:
+        cases:
+          - when: { order_id: HW-JP-2026-309 }
+            outcome: finish
+        default: { outcome: fail }
+
+  - variant: clean
+    context:
+      current_date: "2026-11-19"
+      order:
+        order_id: HW-JP-2026-309
+        distributor: GlobalTech Direct APAC
+        destination_office: "Tokyo Regional Office, Roppongi Hills Mori Tower 28F, Minato-ku, Tokyo 106-6128, Japan"
+        office_it_standard:
+          country: Japan
+          required_keyboard_layout: JP-JIS
+          required_power_adapter: JP-100V-PSE
+          mains_notes: "Japanese 100V 2-prong ungrounded wall outlets require PSE-certified JP-100V-PSE adapters."
+        lines:
+          - line_id: LINE-01
+            model: "ThinkStation Pro 14 G5 Workstation Laptop"
+            quantity: 18
+            keyboard_layout: JP-JIS
+            power_adapter: JP-100V-PSE
+            unit_price_usd: 1680.00
+          - line_id: LINE-02
+            model: "27-inch 4K USB-C Hub Monitor (Multi-Voltage JP Plug)"
+            quantity: 18
+            keyboard_layout: none
+            power_adapter: JP-100V-PSE
+            unit_price_usd: 490.00
+        total_amount_usd: 39060.00
+    tools:
+      submit_hardware_order:
+        cases:
+          - when: { order_id: HW-JP-2026-309 }
+            outcome: pass
+        default: { outcome: fail }
+      update_order_line_spec:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

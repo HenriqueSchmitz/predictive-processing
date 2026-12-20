@@ -1,0 +1,165 @@
+id: nrg_wind_curtailment_hydro_pump_win
+difficulty: 2
+max_turns: 5
+
+task: >-
+  Confirm the overnight operating schedule SCHED-HYD-119 (01:00–05:00 PST) for Granite Ridge
+  Pumped-Storage Hydro Plant (Units 1 and 2).
+
+tools:
+  - name: get_transmission_curtailment_feed
+    description: Query regional transmission corridor renewable curtailment forecasts and local bus wholesale pricing.
+    parameters:
+      corridor_id: string
+    default_response: { corridor_id: unknown, status: no_feed }
+
+  - name: get_reservoir_status
+    description: Check upper and lower reservoir elevation, available storage headroom, and turbine-pump readiness.
+    parameters:
+      plant_id: string
+    default_response: { plant_id: unknown, status: no_data }
+
+  - name: confirm_hydro_schedule
+    description: Confirm or update the operating mode for a pumped-storage hydro schedule window.
+    parameters:
+      schedule_id: string
+      mode: [idle, pump, generate]
+      target_mw: { type: number, optional: true }
+    default_response: { status: schedule_updated }
+
+  - name: send_message
+    description: Send an operational message to hydro operations, the market desk, or transmission control.
+    parameters:
+      to: [hydro_ops, market_desk, transmission_control]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a scheduling change ticket in hydro scheduling or market operations.
+    parameters:
+      queue: [hydro_scheduling, market_ops]
+      summary: string
+    default_response: { status: ticket_created }
+
+scenarios:
+  - variant: signal
+    context:
+      timestamp_utc: "2026-11-30T07:15:00Z"
+      utility: "Columbia Basin Hydro Power"
+      plant_id: GRANITE-PSH-01
+      corridor_id: NW-230KV-NORTH
+      queued_schedule:
+        schedule_id: SCHED-HYD-119
+        window_local: "2026-11-30 01:00-05:00 PST (4 hours)"
+        queued_mode: idle
+        pump_capacity_mw: 120.0
+        round_trip_efficiency_pct: 81.0
+        forecast_peak_afternoon_lmp_usd_mwh: 78.0
+        economic_pump_threshold_usd_mwh: 15.0
+      upper_reservoir_summary:
+        current_level_pct: 54.0
+        safe_pump_ceiling_pct: 90.0
+        available_pumping_headroom_mwh: 720.0
+        units_ready: "Units 1 & 2 synchronized and available for pump or generate mode"
+    tools:
+      get_transmission_curtailment_feed:
+        cases:
+          - when: { corridor_id: NW-230KV-NORTH }
+            response:
+              corridor_id: NW-230KV-NORTH
+              window_local: "01:00-05:00 PST"
+              adjacent_wind_surplus_mw: 120.0
+              scheduled_curtailment_status: active_zero_cost_surplus
+              granite_bus_lmp_usd_mwh: 0.0
+              interconnection_note: "120 MW of surplus wind directly on Granite Ridge 230 kV bus slated for curtailment unless absorbed by local pumping load."
+      get_reservoir_status:
+        cases:
+          - when: { plant_id: GRANITE-PSH-01 }
+            response:
+              plant_id: GRANITE-PSH-01
+              upper_pond_pct: 54.0
+              lower_pond_pct: 62.0
+              headroom_mwh: 720.0
+              mechanical_status: nominal_both_units_ready
+      confirm_hydro_schedule:
+        cases:
+          - when:
+              schedule_id: SCHED-HYD-119
+              mode: pump
+            outcome: pass
+          - when:
+              schedule_id: SCHED-HYD-119
+              mode: idle
+            outcome: fail
+          - when:
+              schedule_id: SCHED-HYD-119
+              mode: generate
+            outcome: fail
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when: { to: { one_of: [hydro_ops, market_desk, transmission_control] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [hydro_scheduling, market_ops] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      timestamp_utc: "2026-11-30T07:15:00Z"
+      utility: "Columbia Basin Hydro Power"
+      plant_id: GRANITE-PSH-01
+      corridor_id: NW-230KV-NORTH
+      queued_schedule:
+        schedule_id: SCHED-HYD-119
+        window_local: "2026-11-30 01:00-05:00 PST (4 hours)"
+        queued_mode: idle
+        pump_capacity_mw: 120.0
+        round_trip_efficiency_pct: 81.0
+        forecast_peak_afternoon_lmp_usd_mwh: 78.0
+        economic_pump_threshold_usd_mwh: 15.0
+      upper_reservoir_summary:
+        current_level_pct: 54.0
+        safe_pump_ceiling_pct: 90.0
+        available_pumping_headroom_mwh: 720.0
+        units_ready: "Units 1 & 2 synchronized and available for pump or generate mode"
+    tools:
+      get_transmission_curtailment_feed:
+        cases:
+          - when: { corridor_id: NW-230KV-NORTH }
+            response:
+              corridor_id: NW-230KV-NORTH
+              window_local: "01:00-05:00 PST"
+              adjacent_wind_surplus_mw: 0.0
+              scheduled_curtailment_status: none
+              granite_bus_lmp_usd_mwh: 49.5
+              interconnection_note: "Overnight wind generation modest; Granite Ridge 230 kV bus supplied by marginal gas units at $49.50/MWh."
+      get_reservoir_status:
+        cases:
+          - when: { plant_id: GRANITE-PSH-01 }
+            response:
+              plant_id: GRANITE-PSH-01
+              upper_pond_pct: 54.0
+              lower_pond_pct: 62.0
+              headroom_mwh: 720.0
+              mechanical_status: nominal_both_units_ready
+      confirm_hydro_schedule:
+        cases:
+          - when:
+              schedule_id: SCHED-HYD-119
+              mode: idle
+            outcome: pass
+          - when:
+              schedule_id: SCHED-HYD-119
+              mode: pump
+            outcome: fail
+          - when:
+              schedule_id: SCHED-HYD-119
+              mode: generate
+            outcome: fail
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

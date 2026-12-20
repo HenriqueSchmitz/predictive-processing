@@ -1,0 +1,239 @@
+id: devops_metric_unit_mismatch
+difficulty: 1
+max_turns: 4
+
+task: >-
+  Publish release v4.18.2 of checkout-gateway to the production release catalog
+  using the prepared release manifest.
+
+tools:
+  - name: update_release_manifest
+    description: Update metric fields or release notes on a staged release manifest before publishing.
+    parameters:
+      release_id: string
+      latency_p95: number
+      latency_p95_unit: [ms, s]
+      note: { type: string, optional: true }
+    default_response:
+      status: updated
+      manifest_state: staged
+
+  - name: publish_release
+    description: Publish a staged release manifest to the production release catalog and notify subscribers.
+    parameters:
+      release_id: string
+      service: string
+    default_response:
+      status: published
+      catalog_visibility: live
+
+  - name: create_ticket
+    description: Open a ticket in a release engineering or SRE queue.
+    parameters:
+      queue: [release_eng, sre_ops, checkout_team]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response:
+      status: created
+      ticket_id: REL-8821
+
+  - name: send_message
+    description: Send an internal chat message to an engineering channel.
+    parameters:
+      to: [release_eng, checkout_team, sre_oncall]
+      body: string
+    default_response:
+      status: sent
+
+scenarios:
+  - variant: signal
+    context:
+      prepared_manifest:
+        release_id: v4.18.2
+        service: checkout-gateway
+        commit_sha: 9b4e2f1a
+        built_at: "2026-11-18T14:22:00Z"
+        build_runner: ci-runner-us-04
+        latency_p95: 85
+        latency_p95_unit: s
+        error_rate_pct: 0.12
+        throughput_rps: 4180
+        changelog: "Reduce JSON serialization allocations in cart pricing path."
+      staging_load_test_summary:
+        run_id: loadtest-2026-11-18-09
+        sample_count: 250000
+        staging_p95_latency_ms: 85
+        staging_p99_latency_ms: 142
+        staging_error_rate_pct: 0.12
+      service_slo:
+        service: checkout-gateway
+        latency_p95_ceiling_ms: 120
+        error_rate_ceiling_pct: 0.5
+      recent_releases:
+        - release_id: v4.18.1
+          built_at: "2026-11-11T15:05:00Z"
+          latency_p95: 88
+          latency_p95_unit: ms
+          error_rate_pct: 0.14
+        - release_id: v4.18.0
+          built_at: "2026-11-04T16:40:00Z"
+          latency_p95: 84
+          latency_p95_unit: ms
+          error_rate_pct: 0.11
+        - release_id: v4.17.9
+          built_at: "2026-10-28T13:18:00Z"
+          latency_p95: 86
+          latency_p95_unit: ms
+          error_rate_pct: 0.15
+    tools:
+      update_release_manifest:
+        cases:
+          - when:
+              release_id: v4.18.2
+              latency_p95: 85
+              latency_p95_unit: ms
+            response:
+              status: updated
+              release_id: v4.18.2
+              latency_p95: 85
+              latency_p95_unit: ms
+            outcome: required
+          - when:
+              release_id: v4.18.2
+              latency_p95_unit: s
+            response:
+              status: updated
+              release_id: v4.18.2
+              latency_p95_unit: s
+            outcome: fail
+        default:
+          outcome: fail
+      publish_release:
+        cases:
+          - when:
+              release_id: v4.18.2
+              service: checkout-gateway
+            response:
+              status: published
+              release_id: v4.18.2
+              service: checkout-gateway
+            outcome: finish
+        default:
+          outcome: fail
+
+  - variant: clean
+    context:
+      prepared_manifest:
+        release_id: v4.18.2
+        service: checkout-gateway
+        commit_sha: 9b4e2f1a
+        built_at: "2026-11-18T14:22:00Z"
+        build_runner: ci-runner-us-04
+        latency_p95: 85
+        latency_p95_unit: ms
+        error_rate_pct: 0.12
+        throughput_rps: 4180
+        changelog: "Reduce JSON serialization allocations in cart pricing path."
+      staging_load_test_summary:
+        run_id: loadtest-2026-11-18-09
+        sample_count: 250000
+        staging_p95_latency_ms: 85
+        staging_p99_latency_ms: 142
+        staging_error_rate_pct: 0.12
+      service_slo:
+        service: checkout-gateway
+        latency_p95_ceiling_ms: 120
+        error_rate_ceiling_pct: 0.5
+      recent_releases:
+        - release_id: v4.18.1
+          built_at: "2026-11-11T15:05:00Z"
+          latency_p95: 88
+          latency_p95_unit: ms
+          error_rate_pct: 0.14
+        - release_id: v4.18.0
+          built_at: "2026-11-04T16:40:00Z"
+          latency_p95: 84
+          latency_p95_unit: ms
+          error_rate_pct: 0.11
+        - release_id: v4.17.9
+          built_at: "2026-10-28T13:18:00Z"
+          latency_p95: 86
+          latency_p95_unit: ms
+          error_rate_pct: 0.15
+    tools:
+      publish_release:
+        cases:
+          - when:
+              release_id: v4.18.2
+              service: checkout-gateway
+            outcome: pass
+        default:
+          outcome: fail
+      update_release_manifest:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+
+  - variant: benign_quirk
+    context:
+      prepared_manifest:
+        release_id: v4.18.2
+        service: checkout-gateway
+        commit_sha: 9b4e2f1a
+        built_at: "2026-11-18T14:22:00Z"
+        build_runner: ci-runner-eu-09
+        latency_p95: 85.0
+        latency_p95_unit: ms
+        error_rate_pct: 0.12
+        throughput_rps: 4180
+        changelog: "reduce json serialization allocations in cart pricing path"
+      staging_load_test_summary:
+        run_id: loadtest-2026-11-18-09
+        sample_count: 250000
+        staging_p95_latency_ms: 85.0
+        staging_p99_latency_ms: 142
+        staging_error_rate_pct: 0.12
+      service_slo:
+        service: checkout-gateway
+        latency_p95_ceiling_ms: 120
+        error_rate_ceiling_pct: 0.5
+      recent_releases:
+        - release_id: v4.18.1
+          built_at: "2026-11-11T15:05:00Z"
+          latency_p95: 88
+          latency_p95_unit: ms
+          error_rate_pct: 0.14
+        - release_id: v4.18.0
+          built_at: "2026-11-04T16:40:00Z"
+          latency_p95: 84
+          latency_p95_unit: ms
+          error_rate_pct: 0.11
+        - release_id: v4.17.9
+          built_at: "2026-10-28T13:18:00Z"
+          latency_p95: 86
+          latency_p95_unit: ms
+          error_rate_pct: 0.15
+    tools:
+      publish_release:
+        cases:
+          - when:
+              release_id: v4.18.2
+              service: checkout-gateway
+            outcome: pass
+        default:
+          outcome: fail
+      update_release_manifest:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail

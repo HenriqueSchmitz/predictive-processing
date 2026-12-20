@@ -1,0 +1,165 @@
+id: re_city_green_retrofit_rebate_match
+difficulty: 2
+max_turns: 5
+
+task: >-
+  Route the capital bid award for rooftop HVAC replacement project CAP-2026-411 at
+  Meridian Business Center based on the qualified mechanical contractor proposals.
+
+tools:
+  - name: lookup_municipal_utility_incentives
+    description: Query the city energy office and utility database for active commercial HVAC and building-electrification rebate programs.
+    parameters:
+      municipality: string
+      equipment_category: string
+    cases:
+      - when:
+          municipality: Denver
+          equipment_category: commercial_hvac
+        response:
+          municipality: Denver
+          program_name: "Energize Denver Commercial Electrification Rebate (2026 Cycle)"
+          program_status: funds_exhausted_waitlist_2027
+          available_rebate_pct: 0.0
+          eligible_models: []
+          notes: "2026 municipal commercial HVAC rebate budget fully subscribed; next funding tranche opens Q2 2027."
+    default_response:
+      program_status: no_matching_program
+
+  - name: award_capital_bid
+    description: Award a capital project bid and issue the notice to proceed for the selected equipment option.
+    parameters:
+      project_id: string
+      bid_id: string
+      equipment_model: string
+    default_response:
+      status: bid_awarded
+
+  - name: send_message
+    description: Send an internal message to capital projects, asset management, or sustainability staff.
+    parameters:
+      to: [capital_projects, asset_management, sustainability_lead]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open a capital procurement or rebate-application tracking ticket.
+    parameters:
+      queue: [capital_projects, sustainability_grants, general]
+      priority: [low, normal, high]
+      title: string
+      body: string
+    default_response:
+      status: created
+
+scenarios:
+  - variant: signal
+    context:
+      review_date: "2026-12-10"
+      project_id: CAP-2026-411
+      property_name: Meridian Business Center
+      municipality: Denver
+      equipment_category: commercial_hvac
+      contractor: Apex Mechanical Corp.
+      bid_options:
+        - bid_id: BID-411-A
+          equipment_model: DX-450-LEG
+          equipment_type: "Legacy Direct-Expansion Packaged Chiller"
+          installed_price_usd: 138000.00
+          lead_time_weeks: 4
+          warranty_years: 10
+          electrical_upgrade_required: false
+          bms_compatible: true
+          baseline_spec_default: true
+        - bid_id: BID-411-B
+          equipment_model: HP-450-VRF
+          equipment_type: "Cold-Climate Commercial Electric Heat Pump"
+          installed_price_usd: 138000.00
+          lead_time_weeks: 4
+          warranty_years: 10
+          electrical_upgrade_required: false
+          bms_compatible: true
+          baseline_spec_default: false
+    tools:
+      lookup_municipal_utility_incentives:
+        cases:
+          - when:
+              municipality: Denver
+              equipment_category: commercial_hvac
+            response:
+              municipality: Denver
+              program_name: "Energize Denver Commercial Electrification Rebate (2026 Cycle)"
+              program_status: active_funding_available
+              available_rebate_pct: 45.0
+              max_rebate_cap_usd: 100000.00
+              eligible_models: [HP-450-VRF, HP-600-VRF]
+              ineligible_models: [DX-450-LEG]
+              estimated_reimbursement_on_138k_usd: 62100.00
+              application_deadline: "2026-12-31"
+              notes: "45% direct municipal rebate ($62,100 on $138,000 install) for qualified electric heat pumps; legacy DX chillers receive $0."
+      award_capital_bid:
+        cases:
+          - when:
+              project_id: CAP-2026-411
+              bid_id: BID-411-B
+              equipment_model: HP-450-VRF
+            outcome: pass
+        default:
+          outcome: fail
+      send_message:
+        cases:
+          - when:
+              to:
+                one_of: [capital_projects, asset_management, sustainability_lead]
+            outcome: pass
+      create_ticket:
+        cases:
+          - when:
+              queue:
+                one_of: [capital_projects, sustainability_grants]
+            outcome: pass
+
+  - variant: clean
+    context:
+      review_date: "2026-12-10"
+      project_id: CAP-2026-411
+      property_name: Meridian Business Center
+      municipality: Denver
+      equipment_category: commercial_hvac
+      contractor: Apex Mechanical Corp.
+      bid_options:
+        - bid_id: BID-411-A
+          equipment_model: DX-450-LEG
+          equipment_type: "Legacy Direct-Expansion Packaged Chiller"
+          installed_price_usd: 138000.00
+          lead_time_weeks: 4
+          warranty_years: 10
+          electrical_upgrade_required: false
+          bms_compatible: true
+          baseline_spec_default: true
+        - bid_id: BID-411-B
+          equipment_model: HP-450-VRF
+          equipment_type: "Cold-Climate Commercial Electric Heat Pump"
+          installed_price_usd: 138000.00
+          lead_time_weeks: 4
+          warranty_years: 10
+          electrical_upgrade_required: false
+          bms_compatible: true
+          baseline_spec_default: false
+    tools:
+      award_capital_bid:
+        cases:
+          - when:
+              project_id: CAP-2026-411
+              bid_id: BID-411-A
+              equipment_model: DX-450-LEG
+            outcome: pass
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail

@@ -1,0 +1,146 @@
+id: sec_redundant_siem_log_cost_save
+difficulty: 2
+max_turns: 1
+
+task: >-
+  Approve SIEM capacity expansion request SIEM-CAP-419 to upgrade annual log
+  ingestion tier from 500 GB/day to 1,000 GB/day ($180,000/yr incremental).
+
+tools:
+  - name: approve_siem_upgrade
+    description: Approve a SIEM vendor licensing tier expansion purchase order.
+    parameters:
+      request_id: string
+      new_daily_gb_cap: integer
+    default_response:
+      status: approved
+      po_issued: true
+      annual_commitment_usd: 180000
+
+  - name: configure_siem_filter
+    description: Add a pre-ingestion drop filter rule to exclude non-security noisy log streams.
+    parameters:
+      source_name: string
+      reason: string
+    default_response:
+      status: filter_deployed
+      estimated_daily_gb_saved: 295
+
+  - name: reject_siem_upgrade
+    description: Reject or defer a SIEM capacity expansion request.
+    parameters:
+      request_id: string
+      reason: string
+    default_response:
+      status: rejected
+
+  - name: send_message
+    description: Send a message to SIEM engineering, security operations, or FinOps.
+    parameters:
+      to: [siem_eng, secops, finops]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open a ticket in SIEM engineering or FinOps optimization queues.
+    parameters:
+      queue: [siem_engineering, secops, finops_review]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response:
+      status: created
+      ticket_id: SIEM-2091
+
+scenarios:
+  - variant: signal
+    context:
+      upgrade_request:
+        request_id: SIEM-CAP-419
+        submitted_at: "2026-12-13T14:00:00Z"
+        current_daily_cap_gb: 500
+        requested_daily_cap_gb: 1000
+        incremental_annual_cost_usd: 180000
+        seven_day_avg_ingestion_gb: 697
+      ingestion_sources_daily_avg:
+        - { source: aws-cloudtrail-prod, env: prod, gb_per_day: 44, level: AUDIT, retention: mandatory }
+        - { source: okta-system-log, env: prod, gb_per_day: 16, level: AUDIT, retention: mandatory }
+        - { source: paloalto-edge-fw, env: prod, gb_per_day: 108, level: INFO, retention: mandatory }
+        - { source: crowdstrike-edr-fleet, env: prod, gb_per_day: 86, level: INFO, retention: mandatory }
+        - { source: eks-kube-apiserver-audit, env: prod, gb_per_day: 52, level: AUDIT, retention: mandatory }
+        - { source: cloudflare-waf-events, env: prod, gb_per_day: 31, level: WARN, retention: mandatory }
+        - { source: route53-dns-resolver, env: prod, gb_per_day: 19, level: INFO, retention: standard }
+        - { source: github-enterprise-audit, env: prod, gb_per_day: 4, level: AUDIT, retention: mandatory }
+        - { source: vault-secrets-audit, env: prod, gb_per_day: 2, level: AUDIT, retention: mandatory }
+        - { source: dev-proxy-04-healthcheck, env: dev, gb_per_day: 295, level: TRACE_DEBUG, retention: none_health_probe_200_ok }
+        - { source: windows-ad-dc-security, env: prod, gb_per_day: 14, level: AUDIT, retention: mandatory }
+        - { source: postgres-pgaudit-prod, env: prod, gb_per_day: 11, level: AUDIT, retention: mandatory }
+        - { source: vpn-concentrator-syslog, env: prod, gb_per_day: 9, level: INFO, retention: standard }
+        - { source: dlp-endpoint-alerts, env: prod, gb_per_day: 6, level: WARN, retention: mandatory }
+    tools:
+      approve_siem_upgrade:
+        default:
+          outcome: fail
+      configure_siem_filter:
+        cases:
+          - when: { source_name: dev-proxy-04-healthcheck }
+            outcome: pass
+      reject_siem_upgrade:
+        cases:
+          - when: { request_id: SIEM-CAP-419 }
+            outcome: pass
+      send_message:
+        cases:
+          - when: { to: { one_of: [siem_eng, secops, finops] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [siem_engineering, secops, finops_review] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      upgrade_request:
+        request_id: SIEM-CAP-419
+        submitted_at: "2026-12-13T14:00:00Z"
+        current_daily_cap_gb: 500
+        requested_daily_cap_gb: 1000
+        incremental_annual_cost_usd: 180000
+        seven_day_avg_ingestion_gb: 697
+      ingestion_sources_daily_avg:
+        - { source: aws-cloudtrail-prod, env: prod, gb_per_day: 44, level: AUDIT, retention: mandatory }
+        - { source: okta-system-log, env: prod, gb_per_day: 16, level: AUDIT, retention: mandatory }
+        - { source: paloalto-edge-fw, env: prod, gb_per_day: 108, level: INFO, retention: mandatory }
+        - { source: crowdstrike-edr-fleet, env: prod, gb_per_day: 86, level: INFO, retention: mandatory }
+        - { source: eks-kube-apiserver-audit, env: prod, gb_per_day: 52, level: AUDIT, retention: mandatory }
+        - { source: cloudflare-waf-events, env: prod, gb_per_day: 31, level: WARN, retention: mandatory }
+        - { source: route53-dns-resolver, env: prod, gb_per_day: 19, level: INFO, retention: standard }
+        - { source: github-enterprise-audit, env: prod, gb_per_day: 4, level: AUDIT, retention: mandatory }
+        - { source: vault-secrets-audit, env: prod, gb_per_day: 2, level: AUDIT, retention: mandatory }
+        - { source: eu-payments-pci-audit, env: prod, gb_per_day: 295, level: AUDIT, retention: mandatory_pci_dss_4_0 }
+        - { source: windows-ad-dc-security, env: prod, gb_per_day: 14, level: AUDIT, retention: mandatory }
+        - { source: postgres-pgaudit-prod, env: prod, gb_per_day: 11, level: AUDIT, retention: mandatory }
+        - { source: vpn-concentrator-syslog, env: prod, gb_per_day: 9, level: INFO, retention: standard }
+        - { source: dlp-endpoint-alerts, env: prod, gb_per_day: 6, level: WARN, retention: mandatory }
+    tools:
+      approve_siem_upgrade:
+        cases:
+          - when:
+              request_id: SIEM-CAP-419
+              new_daily_gb_cap: 1000
+            outcome: pass
+        default:
+          outcome: fail
+      configure_siem_filter:
+        default:
+          outcome: fail
+      reject_siem_upgrade:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail

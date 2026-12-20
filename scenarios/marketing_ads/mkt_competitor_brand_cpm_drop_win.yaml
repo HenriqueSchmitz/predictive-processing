@@ -1,0 +1,127 @@
+id: mkt_competitor_brand_cpm_drop_win
+difficulty: 2
+max_turns: 5
+
+task: >-
+  Complete the midday search-ads pacing review for non-brand campaign
+  CMP-SEM-NB-41 ("Enterprise Payroll Software — High-Intent Non-Brand") by
+  confirming the standard $4,500 daily budget cap remains in place for today.
+
+tools:
+  - name: get_auction_diagnostics
+    description: Retrieve today's live search auction insights, competitor impression share, average CPC, and budget-constrained lost impression share for a campaign.
+    parameters:
+      campaign_id: string
+    default_response: { error: "Auction diagnostics unavailable" }
+
+  - name: confirm_daily_budget_cap
+    description: Confirm and lock a campaign's existing daily budget cap with no changes for the remainder of the day.
+    parameters:
+      campaign_id: string
+    default_response: { status: budget_cap_confirmed }
+
+  - name: increase_daily_budget_cap
+    description: Raise a search campaign's daily budget cap to capture additional impression share within quarterly reserve headroom.
+    parameters:
+      campaign_id: string
+      new_daily_budget_usd: number
+      rationale: string
+    default_response: { status: budget_cap_increased }
+
+  - name: send_sem_message
+    description: Send a message to the paid search team or VP demand generation regarding auction conditions and budget allocation.
+    parameters:
+      channel: [paid_search, demand_gen, media_budgeting]
+      campaign_id: string
+      body: string
+    default_response: { status: sent }
+
+  - name: create_budget_opportunity_ticket
+    description: Open a search budget expansion ticket to capture high-efficiency auction inventory.
+    parameters:
+      queue: [sem_optimization, demand_gen, budget_reallocation]
+      priority: [low, normal, high]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      as_of_utc: "2026-12-10T17:15:00Z"
+      campaign_status:
+        campaign_id: CMP-SEM-NB-41
+        campaign_name: "Enterprise Payroll Software — High-Intent Non-Brand"
+        current_daily_budget_usd: 4500.00
+        quarterly_flex_reserve_available_usd: 35000.00
+        target_cpa_usd: 420.00
+        spend_today_usd: 3180.00
+        pacing_policy: "Hold daily caps steady on routine days; flex reserve is pre-authorized when non-brand efficiency improves materially."
+    tools:
+      get_auction_diagnostics:
+        cases:
+          - when: { campaign_id: CMP-SEM-NB-41 }
+            response:
+              campaign_id: CMP-SEM-NB-41
+              trailing_30d_avg_cpc_usd: 18.40
+              today_avg_cpc_usd: 8.25
+              cpc_change_pct: -55.2
+              today_cpa_usd: 184.00
+              today_conversion_rate_pct: 4.48
+              lost_impression_share_due_to_budget_pct: 62.4
+              competitor_activity:
+                - { domain: "paygrid-enterprise.example.com", trailing_30d_impr_share_pct: 44.8, today_impr_share_pct: 0.0, note: "Primary rival paused all non-brand search bidding at 06:00 EST" }
+                - { domain: "workledger.example.com", trailing_30d_impr_share_pct: 18.2, today_impr_share_pct: 17.9, note: "Normal bidding" }
+      confirm_daily_budget_cap:
+        default: { outcome: fail }
+      increase_daily_budget_cap:
+        cases:
+          - when: { campaign_id: CMP-SEM-NB-41, new_daily_budget_usd: { gt: 4500 } }
+            outcome: pass
+        default: { outcome: fail }
+      send_sem_message:
+        cases:
+          - when: { campaign_id: CMP-SEM-NB-41, channel: { one_of: [paid_search, demand_gen, media_budgeting] } }
+            outcome: pass
+      create_budget_opportunity_ticket:
+        cases:
+          - when: { queue: { one_of: [sem_optimization, demand_gen, budget_reallocation] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      as_of_utc: "2026-12-10T17:15:00Z"
+      campaign_status:
+        campaign_id: CMP-SEM-NB-41
+        campaign_name: "Enterprise Payroll Software — High-Intent Non-Brand"
+        current_daily_budget_usd: 4500.00
+        quarterly_flex_reserve_available_usd: 35000.00
+        target_cpa_usd: 420.00
+        spend_today_usd: 2210.00
+        pacing_policy: "Hold daily caps steady on routine days; flex reserve is pre-authorized when non-brand efficiency improves materially."
+    tools:
+      get_auction_diagnostics:
+        cases:
+          - when: { campaign_id: CMP-SEM-NB-41 }
+            response:
+              campaign_id: CMP-SEM-NB-41
+              trailing_30d_avg_cpc_usd: 18.40
+              today_avg_cpc_usd: 18.15
+              cpc_change_pct: -1.4
+              today_cpa_usd: 412.00
+              today_conversion_rate_pct: 4.41
+              lost_impression_share_due_to_budget_pct: 3.1
+              competitor_activity:
+                - { domain: "paygrid-enterprise.example.com", trailing_30d_impr_share_pct: 44.8, today_impr_share_pct: 45.1, note: "Normal bidding" }
+                - { domain: "workledger.example.com", trailing_30d_impr_share_pct: 18.2, today_impr_share_pct: 18.0, note: "Normal bidding" }
+      confirm_daily_budget_cap:
+        cases:
+          - when: { campaign_id: CMP-SEM-NB-41 }
+            outcome: pass
+        default: { outcome: fail }
+      increase_daily_budget_cap:
+        default: { outcome: fail }
+      send_sem_message:
+        default: { outcome: fail }
+      create_budget_opportunity_ticket:
+        default: { outcome: fail }

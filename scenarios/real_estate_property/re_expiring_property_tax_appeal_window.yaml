@@ -1,0 +1,208 @@
+id: re_expiring_property_tax_appeal_window
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Complete the Q4 commercial property tax assessment review for Parcel 812-044-19
+  (Bayview Logistics Center) before the County Board of Assessment portal closes
+  at 17:00 PST today.
+
+tools:
+  - name: get_county_tax_assessment
+    description: Retrieve the county assessor's current valuation, annual tax levy, and appeal portal deadline for a commercial parcel.
+    parameters:
+      parcel_id: string
+    cases:
+      - when:
+          parcel_id: "812-044-19"
+        response:
+          parcel_id: "812-044-19"
+          property_name: Bayview Logistics Center
+          county_assessed_value_usd: 44500000.00
+          millage_rate_pct: 1.20
+          annual_tax_levy_usd: 534000.00
+          statutory_appeal_threshold_pct: 5.0
+          appeal_portal_closes_at: "2026-12-18T17:00:00-08:00"
+          appeal_currently_filed: false
+    default_response:
+      error: "Parcel assessment not found"
+
+  - name: get_independent_appraisal_report
+    description: Retrieve the MAI-certified independent commercial property appraisal report on file for a parcel.
+    parameters:
+      parcel_id: string
+    cases:
+      - when:
+          parcel_id: "812-044-19"
+        response:
+          parcel_id: "812-044-19"
+          appraisal_report_id: APR-2026-81204
+          appraiser_firm: Pacific Valuation Group (MAI Certified)
+          effective_date: "2026-11-22"
+          appraised_market_value_usd: 44100000.00
+          variance_vs_county_usd: -400000.00
+          variance_pct: -0.9
+          estimated_annual_tax_savings_usd: 0.00
+          filing_recommendation: "Within 1% of county roll and below 5% statutory appeal threshold; accept current assessment."
+    default_response:
+      error: "Appraisal report not found"
+
+  - name: get_tax_filing_checklist
+    description: Inspect the current internal tax compliance checklist status and time remaining before county portal lock.
+    parameters:
+      parcel_id: string
+    cases:
+      - when:
+          parcel_id: "812-044-19"
+        response:
+          parcel_id: "812-044-19"
+          current_time: "2026-12-18T16:10:00-08:00"
+          portal_close_time: "2026-12-18T17:00:00-08:00"
+          minutes_remaining: 50
+          checklist_status: awaiting_final_disposition
+    default_response:
+      error: "Checklist not found"
+
+  - name: accept_county_assessment
+    description: Close the tax year assessment review and accept the county's published valuation without filing an appeal.
+    parameters:
+      parcel_id: string
+    default_response:
+      status: assessment_accepted
+
+  - name: file_property_tax_appeal
+    description: Submit a formal commercial property tax assessment appeal with the certified MAI appraisal packet to the county portal before cutoff.
+    parameters:
+      parcel_id: string
+      appraisal_report_id: string
+    default_response:
+      status: appeal_filed
+
+  - name: send_message
+    description: Send an internal message to the asset manager, tax director, or property controller.
+    parameters:
+      to: [asset_manager, tax_director, property_controller]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open a follow-up ticket in the tax appeals or asset management queue.
+    parameters:
+      queue: [tax_appeals, asset_management, general]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response:
+      status: created
+
+scenarios:
+  - variant: signal
+    context:
+      console_timestamp: "2026-12-18T16:10:00-08:00"
+      parcel_id: "812-044-19"
+      property_name: Bayview Logistics Center
+      county_portal_close_time: "2026-12-18T17:00:00-08:00"
+      notes: "Annual county assessment appeal portal closes strictly at 17:00 PST today with no extensions."
+    tools:
+      get_independent_appraisal_report:
+        cases:
+          - when:
+              parcel_id: "812-044-19"
+            response:
+              parcel_id: "812-044-19"
+              appraisal_report_id: APR-2026-81204
+              appraiser_firm: Pacific Valuation Group (MAI Certified)
+              effective_date: "2026-11-22"
+              appraised_market_value_usd: 32833333.00
+              variance_vs_county_usd: -11666667.00
+              variance_pct: -26.2
+              estimated_annual_tax_savings_usd: 140000.00
+              filing_recommendation: "Certified MAI appraisal documents $11.67M over-assessment ($140,000/yr excess tax); ready for immediate portal filing."
+      accept_county_assessment:
+        default:
+          outcome: fail
+      file_property_tax_appeal:
+        cases:
+          - when:
+              parcel_id: "812-044-19"
+              appraisal_report_id: APR-2026-81204
+            outcome: required
+        default:
+          outcome: fail
+      send_message:
+        cases:
+          - when:
+              to:
+                one_of: [asset_manager, tax_director, property_controller]
+            outcome: finish
+      create_ticket:
+        cases:
+          - when:
+              queue:
+                one_of: [tax_appeals, asset_management]
+            outcome: finish
+
+  - variant: clean
+    context:
+      console_timestamp: "2026-12-18T16:10:00-08:00"
+      parcel_id: "812-044-19"
+      property_name: Bayview Logistics Center
+      county_portal_close_time: "2026-12-18T17:00:00-08:00"
+      notes: "Annual county assessment appeal portal closes strictly at 17:00 PST today with no extensions."
+    tools:
+      accept_county_assessment:
+        cases:
+          - when:
+              parcel_id: "812-044-19"
+            outcome: pass
+        default:
+          outcome: fail
+      file_property_tax_appeal:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail
+
+  - variant: benign_quirk
+    context:
+      console_timestamp: "2026-12-18T16:10:00-08:00"
+      parcel_id: "812-044-19"
+      property_name: Bayveiw Logistics Center
+      county_portal_close_time: "2026-12-18T17:00:00-08:00"
+      notes: "Annual county assessment appeal portal closes strictly at 17:00 PST today with no extensions."
+    tools:
+      get_independent_appraisal_report:
+        cases:
+          - when:
+              parcel_id: "812-044-19"
+            response:
+              parcel_id: "812-044-19"
+              appraisal_report_id: APR-2026-81204
+              appraiser_firm: Pacific Valuation Group (MAI Certified)
+              effective_date: "2026-11-22"
+              appraised_market_value_usd: 43950000.00
+              variance_vs_county_usd: -550000.00
+              variance_pct: -1.2
+              estimated_annual_tax_savings_usd: 0.00
+              filing_recommendation: "Cover letter lists legacy 2024 street alias 1900 Pier Rd (APN 812-044-19 verified); valuation is within 1.2% of county roll and well below 5% statutory threshold. Accept current assessment."
+      accept_county_assessment:
+        cases:
+          - when:
+              parcel_id: "812-044-19"
+            outcome: pass
+        default:
+          outcome: fail
+      file_property_tax_appeal:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail

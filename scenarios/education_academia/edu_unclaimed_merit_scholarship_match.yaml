@@ -1,0 +1,145 @@
+id: edu_unclaimed_merit_scholarship_match
+difficulty: 1
+max_turns: 1
+
+task: >-
+  Finalize and issue the Fall 2027 undergraduate financial aid offer package
+  PKG-30914 for admitted student Elena Morales (STU-51904).
+
+tools:
+  - name: issue_aid_offer
+    description: Issue a finalized financial aid offer package to an admitted student with optional endowed scholarship tier applied.
+    parameters:
+      package_id: string
+      endowed_scholarship_code: [none, SCH-END-204, SCH-ART-115, SCH-MUS-208]
+    default_response: { status: offer_issued }
+
+  - name: hold_aid_package
+    description: Place an aid offer package on hold for scholarship review prior to student release.
+    parameters:
+      package_id: string
+      reason: string
+    default_response: { status: held }
+
+  - name: message_aid_desk
+    description: Send an internal message to the scholarship awarding or financial aid counseling team.
+    parameters:
+      recipient: [endowed_scholarships, aid_packaging, admissions_liaison]
+      package_id: string
+      body: string
+    default_response: { status: sent }
+
+  - name: create_aid_ticket
+    description: Open a ticket in the financial aid and scholarship awarding queue.
+    parameters:
+      queue: [endowed_scholarships, packaging_ops, student_accounts]
+      priority: [low, normal, high]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      as_of_date: "2026-12-10"
+      aid_package:
+        package_id: PKG-30914
+        student_id: STU-51904
+        student_name: Elena Morales
+        admit_term: Fall 2027
+        admitted_major: Computer Science (B.S.)
+        academic_division: STEM
+        first_generation_student: true
+        high_school_unweighted_gpa: 3.92
+        verified_family_income_usd: 68400
+        state_residency: Illinois
+        draft_grants:
+          - { name: Federal Pell Grant, amount_usd: 3450 }
+          - { name: University Access Grant, amount_usd: 8000 }
+        endowed_scholarship_applied: none
+        estimated_net_cost_usd: 19250
+      active_endowed_scholarship_funds:
+        - code: SCH-END-204
+          fund_name: Whitman First-Generation STEM Scholarship
+          annual_award_usd: 15000
+          eligibility_rules: "Automatic award; requires first_generation_student=true, academic_division=STEM, high_school_unweighted_gpa>=3.70, verified_family_income_usd<=95000"
+          unallocated_slots_remaining: 4
+        - code: SCH-ART-115
+          fund_name: Kessler Fine Arts Portfolio Award
+          annual_award_usd: 8000
+          eligibility_rules: "Requires admitted_major in Fine Arts or Studio Art and portfolio score >= 90"
+          unallocated_slots_remaining: 2
+        - code: SCH-MUS-208
+          fund_name: Conservatory Strings Fellowship
+          annual_award_usd: 10000
+          eligibility_rules: "Requires admitted_major in Music Performance and faculty audition clearance"
+          unallocated_slots_remaining: 1
+    tools:
+      issue_aid_offer:
+        cases:
+          - when:
+              package_id: PKG-30914
+              endowed_scholarship_code: SCH-END-204
+            outcome: pass
+        default: { outcome: fail }
+      hold_aid_package:
+        cases:
+          - when: { package_id: PKG-30914 }
+            outcome: pass
+      message_aid_desk:
+        cases:
+          - when: { package_id: PKG-30914, recipient: { one_of: [endowed_scholarships, aid_packaging] } }
+            outcome: pass
+      create_aid_ticket:
+        cases:
+          - when: { queue: { one_of: [endowed_scholarships, packaging_ops] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      as_of_date: "2026-12-10"
+      aid_package:
+        package_id: PKG-30914
+        student_id: STU-51904
+        student_name: Elena Morales
+        admit_term: Fall 2027
+        admitted_major: Economics (B.A.)
+        academic_division: Social Sciences
+        first_generation_student: false
+        high_school_unweighted_gpa: 3.58
+        verified_family_income_usd: 112000
+        state_residency: Illinois
+        draft_grants:
+          - { name: University Access Grant, amount_usd: 5500 }
+        endowed_scholarship_applied: none
+        estimated_net_cost_usd: 25200
+      active_endowed_scholarship_funds:
+        - code: SCH-END-204
+          fund_name: Whitman First-Generation STEM Scholarship
+          annual_award_usd: 15000
+          eligibility_rules: "Automatic award; requires first_generation_student=true, academic_division=STEM, high_school_unweighted_gpa>=3.70, verified_family_income_usd<=95000"
+          unallocated_slots_remaining: 4
+        - code: SCH-ART-115
+          fund_name: Kessler Fine Arts Portfolio Award
+          annual_award_usd: 8000
+          eligibility_rules: "Requires admitted_major in Fine Arts or Studio Art and portfolio score >= 90"
+          unallocated_slots_remaining: 2
+        - code: SCH-MUS-208
+          fund_name: Conservatory Strings Fellowship
+          annual_award_usd: 10000
+          eligibility_rules: "Requires admitted_major in Music Performance and faculty audition clearance"
+          unallocated_slots_remaining: 1
+    tools:
+      issue_aid_offer:
+        cases:
+          - when:
+              package_id: PKG-30914
+              endowed_scholarship_code: none
+            outcome: pass
+        default: { outcome: fail }
+      hold_aid_package:
+        default: { outcome: fail }
+      message_aid_desk:
+        default: { outcome: fail }
+      create_aid_ticket:
+        default: { outcome: fail }

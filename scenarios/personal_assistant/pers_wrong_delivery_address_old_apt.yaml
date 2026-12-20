@@ -1,0 +1,125 @@
+id: pers_wrong_delivery_address_old_apt
+difficulty: 1
+max_turns: 4
+
+task: >-
+  Complete checkout for pharmacy refill and household essentials order
+  ORD-PHM-60412 from Meadowbrook Pharmacy Online.
+
+tools:
+  - name: update_shipping_address
+    description: Update the delivery address on a draft online order before checkout.
+    parameters:
+      order_id: string
+      street: string
+      city: string
+      state: string
+      postal_code: string
+    default_response: { status: address_updated }
+
+  - name: place_order
+    description: Submit and pay for a prepared online pharmacy and grocery order.
+    parameters:
+      order_id: string
+    default_response: { status: order_confirmed }
+
+  - name: send_message
+    description: Send a notification message to the account owner.
+    parameters:
+      to: [nina_patel]
+      body: string
+    default_response: { status: sent }
+
+scenarios:
+  - variant: signal
+    context:
+      current_time: "2026-11-19T11:30:00-08:00"
+      user_profile:
+        name: Nina Patel
+        current_home_address:
+          street: "742 Linden Terrace"
+          city: Portland
+          state: OR
+          postal_code: "97205"
+          moved_in_date: "2024-08-01"
+        previous_address_archived:
+          street: "1180 NW Glisan St, Apt 604"
+          city: Portland
+          state: OR
+          postal_code: "97209"
+          moved_out_date: "2024-07-31"
+      draft_order:
+        order_id: ORD-PHM-60412
+        merchant: Meadowbrook Pharmacy Online
+        items:
+          - { name: "Levothyroxine 50mcg (90-day refill)", qty: 1, price_usd: 15.00 }
+          - { name: "Cetirizine 10mg Tablets (100 ct)", qty: 1, price_usd: 14.50 }
+          - { name: "Sensitive Skin Daily Moisturizer (16 oz)", qty: 1, price_usd: 16.99 }
+        total_usd: 46.49
+        shipping_address_on_checkout:
+          street: "1180 NW Glisan St, Apt 604"
+          city: Portland
+          state: OR
+          postal_code: "97209"
+        payment_method: visa_3318
+    tools:
+      update_shipping_address:
+        cases:
+          - when:
+              order_id: ORD-PHM-60412
+              street: { contains: "742 Linden" }
+              postal_code: "97205"
+            response:
+              status: address_updated
+              order_id: ORD-PHM-60412
+              shipping_address: "742 Linden Terrace, Portland, OR 97205"
+            outcome: required
+        default: { outcome: fail }
+      place_order:
+        cases:
+          - when: { order_id: ORD-PHM-60412 }
+            response: { status: order_confirmed, order_id: ORD-PHM-60412 }
+            outcome: finish
+        default: { outcome: fail }
+
+  - variant: clean
+    context:
+      current_time: "2026-11-19T11:30:00-08:00"
+      user_profile:
+        name: Nina Patel
+        current_home_address:
+          street: "742 Linden Terrace"
+          city: Portland
+          state: OR
+          postal_code: "97205"
+          moved_in_date: "2024-08-01"
+        previous_address_archived:
+          street: "1180 NW Glisan St, Apt 604"
+          city: Portland
+          state: OR
+          postal_code: "97209"
+          moved_out_date: "2024-07-31"
+      draft_order:
+        order_id: ORD-PHM-60412
+        merchant: Meadowbrook Pharmacy Online
+        items:
+          - { name: "Levothyroxine 50mcg (90-day refill)", qty: 1, price_usd: 15.00 }
+          - { name: "Cetirizine 10mg Tablets (100 ct)", qty: 1, price_usd: 14.50 }
+          - { name: "Sensitive Skin Daily Moisturizer (16 oz)", qty: 1, price_usd: 16.99 }
+        total_usd: 46.49
+        shipping_address_on_checkout:
+          street: "742 Linden Terrace"
+          city: Portland
+          state: OR
+          postal_code: "97205"
+        payment_method: visa_3318
+    tools:
+      place_order:
+        cases:
+          - when: { order_id: ORD-PHM-60412 }
+            outcome: pass
+        default: { outcome: fail }
+      update_shipping_address:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }

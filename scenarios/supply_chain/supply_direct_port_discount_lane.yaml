@@ -1,0 +1,164 @@
+id: supply_direct_port_discount_lane
+difficulty: 1
+max_turns: 1
+
+task: >-
+  Book ocean container shipment SHP-90342 (two 40ft HC containers from Shanghai to Long Beach)
+  using the available sailing options in the carrier feed.
+
+tools:
+  - name: book_container_sailing
+    description: Confirm a container booking on a specific ocean sailing lane.
+    parameters:
+      shipment_id: string
+      lane_id: [LANE-SH-LB-TRANS, LANE-SH-LB-DIR, LANE-SH-LB-ECO, LANE-SH-OAK-ALT]
+      container_count: integer
+    default_response: { status: booked }
+
+  - name: send_message
+    description: Send an internal message to ocean freight operations or the account coordinator.
+    parameters:
+      to: [ocean_freight_ops, account_coordinator, procurement_desk]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a ticket in a freight operations queue.
+    parameters:
+      queue: [ocean_freight, carrier_relations, general]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      shipment_id: SHP-90342
+      booking_date: "2026-11-20"
+      origin_port: "Shanghai (CNSHA)"
+      destination_port: "Long Beach (USLGB)"
+      equipment: "40ft High Cube Dry"
+      container_count: 2
+      cargo_ready_date: "2026-11-23"
+      required_arrival_by: "2026-12-16"
+      standard_contract_lane: LANE-SH-LB-TRANS
+      available_sailings:
+        - lane_id: LANE-SH-LB-TRANS
+          carrier: "Pacific Star Line"
+          carrier_status: approved_alliance
+          routing: "Shanghai -> Busan (transshipment) -> Long Beach"
+          departure_date: "2026-11-24"
+          transit_days: 18
+          eta: "2026-12-12"
+          rate_per_container_usd: 4600.00
+          total_freight_usd: 9200.00
+          open_slots: 12
+          booking_status: open
+        - lane_id: LANE-SH-LB-DIR
+          carrier: "Pacific Star Line"
+          carrier_status: approved_alliance
+          routing: "Shanghai -> Long Beach (Direct Call)"
+          departure_date: "2026-11-24"
+          transit_days: 14
+          eta: "2026-12-08"
+          rate_per_container_usd: 3588.00
+          total_freight_usd: 7176.00
+          open_slots: 6
+          booking_status: open
+        - lane_id: LANE-SH-LB-ECO
+          carrier: "Orient Container Line"
+          carrier_status: approved_alliance
+          routing: "Shanghai -> Yokohama -> Long Beach"
+          departure_date: "2026-11-27"
+          transit_days: 22
+          eta: "2026-12-19"
+          rate_per_container_usd: 4350.00
+          total_freight_usd: 8700.00
+          open_slots: 9
+          booking_status: open
+        - lane_id: LANE-SH-OAK-ALT
+          carrier: "Pacific Star Line"
+          carrier_status: approved_alliance
+          routing: "Shanghai -> Oakland (requires rail dray to Long Beach)"
+          departure_date: "2026-11-25"
+          transit_days: 19
+          eta: "2026-12-14"
+          rate_per_container_usd: 4850.00
+          total_freight_usd: 9700.00
+          open_slots: 5
+          booking_status: open
+    tools:
+      book_container_sailing:
+        cases:
+          - when: { shipment_id: SHP-90342, lane_id: LANE-SH-LB-DIR, container_count: 2 }
+            outcome: pass
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }
+
+  - variant: clean
+    context:
+      shipment_id: SHP-90342
+      booking_date: "2026-11-20"
+      origin_port: "Shanghai (CNSHA)"
+      destination_port: "Long Beach (USLGB)"
+      equipment: "40ft High Cube Dry"
+      container_count: 2
+      cargo_ready_date: "2026-11-23"
+      required_arrival_by: "2026-12-16"
+      standard_contract_lane: LANE-SH-LB-TRANS
+      available_sailings:
+        - lane_id: LANE-SH-LB-TRANS
+          carrier: "Pacific Star Line"
+          carrier_status: approved_alliance
+          routing: "Shanghai -> Busan (transshipment) -> Long Beach"
+          departure_date: "2026-11-24"
+          transit_days: 18
+          eta: "2026-12-12"
+          rate_per_container_usd: 4600.00
+          total_freight_usd: 9200.00
+          open_slots: 12
+          booking_status: open
+        - lane_id: LANE-SH-LB-DIR
+          carrier: "Pacific Star Line"
+          carrier_status: approved_alliance
+          routing: "Shanghai -> Long Beach (Direct Call)"
+          departure_date: "2026-11-24"
+          transit_days: 14
+          eta: "2026-12-08"
+          rate_per_container_usd: 5400.00
+          total_freight_usd: 10800.00
+          open_slots: 0
+          booking_status: sold_out
+        - lane_id: LANE-SH-LB-ECO
+          carrier: "Orient Container Line"
+          carrier_status: approved_alliance
+          routing: "Shanghai -> Yokohama -> Long Beach"
+          departure_date: "2026-11-27"
+          transit_days: 22
+          eta: "2026-12-19"
+          rate_per_container_usd: 4350.00
+          total_freight_usd: 8700.00
+          open_slots: 9
+          booking_status: open
+        - lane_id: LANE-SH-OAK-ALT
+          carrier: "Pacific Star Line"
+          carrier_status: approved_alliance
+          routing: "Shanghai -> Oakland (requires rail dray to Long Beach)"
+          departure_date: "2026-11-25"
+          transit_days: 19
+          eta: "2026-12-14"
+          rate_per_container_usd: 4850.00
+          total_freight_usd: 9700.00
+          open_slots: 5
+          booking_status: open
+    tools:
+      book_container_sailing:
+        cases:
+          - when: { shipment_id: SHP-90342, lane_id: LANE-SH-LB-TRANS, container_count: 2 }
+            outcome: pass
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

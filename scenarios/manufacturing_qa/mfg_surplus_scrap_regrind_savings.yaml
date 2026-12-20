@@ -1,0 +1,131 @@
+id: mfg_surplus_scrap_regrind_savings
+difficulty: 1
+max_turns: 1
+
+task: >-
+  Review weekly polymer resin requisition REQ-RES-5520 for Molding Line 5
+  (under-hood cable bracket housing PN-BRK-882) and process the material supply.
+
+tools:
+  - name: submit_resin_purchase_order
+    description: Submit a purchase order to an external polymer supplier for virgin resin delivery.
+    parameters:
+      requisition_id: string
+      material_code: string
+      quantity_metric_tons: number
+    default_response: { status: po_submitted }
+
+  - name: allocate_internal_regrind
+    description: Allocate certified internal regrind resin from a plant storage bin to a production requisition.
+    parameters:
+      requisition_id: string
+      bin_id: string
+      quantity_metric_tons: number
+    default_response: { status: allocated }
+
+  - name: send_message
+    description: Send an internal message to materials planning, procurement, or molding supervision.
+    parameters:
+      to: [materials_planning, procurement_desk, molding_supervisor]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a ticket in a materials planning or procurement queue.
+    parameters:
+      queue: [materials_planning, procurement_review, general]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      requisition:
+        requisition_id: REQ-RES-5520
+        request_date: "2026-11-23"
+        production_line: LINE-5
+        part_number: PN-BRK-882
+        part_classification: "Non-cosmetic internal cable bracket housing"
+        material_spec: "PP-BLK-30GF (Virgin or Certified Grade-A Clean Regrind approved up to 100%)"
+        requested_material_code: RES-PP-BLK-VIRGIN
+        requested_quantity_metric_tons: 6.0
+        supplier_quote_usd_per_ton: 1950.00
+        estimated_po_total_usd: 11700.00
+      plant_resin_bins:
+        - bin_id: BIN-1
+          material: "ABS-NAT-VIRGIN"
+          grade: virgin
+          available_metric_tons: 4.5
+          qa_status: approved
+        - bin_id: BIN-4
+          material: "PP-BLK-30GF-REGRIND"
+          grade: certified_grade_a_clean_regrind
+          available_metric_tons: 8.0
+          qa_cert: CERT-RG-2026-118
+          qa_status: approved_for_non_cosmetic_housings
+          internal_transfer_cost_usd_per_ton: 0.00
+        - bin_id: BIN-7
+          material: "PA66-MIXED-SCRAP"
+          grade: grade_c_mixed
+          available_metric_tons: 3.2
+          qa_status: external_recycler_only
+    tools:
+      submit_resin_purchase_order:
+        default: { outcome: fail }
+      allocate_internal_regrind:
+        cases:
+          - when: { requisition_id: REQ-RES-5520, bin_id: BIN-4 }
+            outcome: pass
+      send_message:
+        cases:
+          - when: { to: { one_of: [materials_planning, procurement_desk, molding_supervisor] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [materials_planning, procurement_review] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      requisition:
+        requisition_id: REQ-RES-5520
+        request_date: "2026-11-23"
+        production_line: LINE-5
+        part_number: PN-BRK-882
+        part_classification: "Non-cosmetic internal cable bracket housing"
+        material_spec: "PP-BLK-30GF (Virgin or Certified Grade-A Clean Regrind approved up to 100%)"
+        requested_material_code: RES-PP-BLK-VIRGIN
+        requested_quantity_metric_tons: 6.0
+        supplier_quote_usd_per_ton: 1950.00
+        estimated_po_total_usd: 11700.00
+      plant_resin_bins:
+        - bin_id: BIN-1
+          material: "ABS-NAT-VIRGIN"
+          grade: virgin
+          available_metric_tons: 4.5
+          qa_status: approved
+        - bin_id: BIN-4
+          material: "PP-BLK-30GF-REGRIND"
+          grade: grade_c_contaminated
+          available_metric_tons: 0.4
+          qa_cert: none
+          qa_status: scrap_disposal_only
+          internal_transfer_cost_usd_per_ton: 0.00
+        - bin_id: BIN-7
+          material: "PA66-MIXED-SCRAP"
+          grade: grade_c_mixed
+          available_metric_tons: 3.2
+          qa_status: external_recycler_only
+    tools:
+      submit_resin_purchase_order:
+        cases:
+          - when: { requisition_id: REQ-RES-5520, material_code: RES-PP-BLK-VIRGIN }
+            outcome: pass
+        default: { outcome: fail }
+      allocate_internal_regrind:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

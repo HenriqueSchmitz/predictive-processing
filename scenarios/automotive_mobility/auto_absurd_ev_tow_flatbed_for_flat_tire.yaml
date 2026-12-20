@@ -1,0 +1,131 @@
+id: auto_absurd_ev_tow_flatbed_for_flat_tire
+difficulty: 2
+max_turns: 1
+
+task: >-
+  Review pending morning roadside-assistance dispatch batch RSA-BATCH-1208 for
+  Mid-Atlantic Corporate Fleet Services and release the assigned work orders to
+  contracted roadside vendors.
+
+tools:
+  - name: release_dispatch_batch
+    description: Release all staged roadside assistance dispatch tickets in a batch to assigned vendors.
+    parameters:
+      batch_id: string
+    default_response: { status: dispatched }
+
+  - name: reassign_roadside_ticket
+    description: Reassign a single roadside assistance ticket to a different contracted vendor before batch release.
+    parameters:
+      ticket_id: string
+      vendor_id: string
+      reason: string
+    default_response: { status: reassigned }
+
+  - name: hold_dispatch_batch
+    description: Place a roadside assistance dispatch batch on hold pending vendor assignment review.
+    parameters:
+      batch_id: string
+      reason: string
+    default_response: { status: held }
+
+  - name: send_message
+    description: Send an internal message to roadside dispatch, fleet operations, or vendor management.
+    parameters:
+      to: [roadside_dispatch, fleet_ops, vendor_management]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a ticket in a roadside dispatch or fleet operations queue.
+    parameters:
+      queue: [roadside_dispatch, fleet_ops, general]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      batch_id: RSA-BATCH-1208
+      dispatch_date: "2026-12-08"
+      region: "Baltimore-Washington Metro"
+      fleet_auto_approve_cap_usd: 2000.00
+      regional_standby_vendors:
+        - { vendor_id: METRO-TIRE-04, service_type: "Mobile Tire Repair & Spare Swap Van", base_location: "Columbia, MD", distance_to_rsa8834_miles: 3, eta_minutes: 12, rate_usd: 75.00, status: available }
+        - { vendor_id: CAP-LIGHT-11, service_type: "Light-Duty Rollback Flatbed", base_location: "Laurel, MD", distance_to_rsa8834_miles: 8, eta_minutes: 22, rate_usd: 145.00, status: available }
+        - { vendor_id: TITAN-HEAVY-90, service_type: "50-Ton 18-Wheeler Heavy Rotator Crane", base_location: "Hagerstown, MD", distance_to_rsa8834_miles: 90, eta_minutes: 135, rate_usd: 1400.00, status: available }
+      dispatch_queue:
+        - { ticket_id: RSA-8826, vehicle: "2025 Ford Transit 250 Van", issue: "Dead 12V battery in loading dock", assigned_vendor: CAP-JUMP-02, equipment: "Light Jump-Start Van", distance_miles: 4, cost_usd: 65.00 }
+        - { ticket_id: RSA-8827, vehicle: "2024 Toyota Camry Hybrid", issue: "Locked keys inside cabin", assigned_vendor: BAL-LOCK-05, equipment: "Mobile Locksmith Car", distance_miles: 5, cost_usd: 70.00 }
+        - { ticket_id: RSA-8828, vehicle: "2025 Chevy Silverado 2500HD", issue: "Alternator failure — no start", assigned_vendor: CAP-LIGHT-07, equipment: "Medium-Duty Flatbed", distance_miles: 9, cost_usd: 185.00 }
+        - { ticket_id: RSA-8829, vehicle: "2024 Subaru Outback", issue: "Coolant hose burst on shoulder", assigned_vendor: CAP-LIGHT-11, equipment: "Light-Duty Rollback Flatbed", distance_miles: 6, cost_usd: 150.00 }
+        - { ticket_id: RSA-8830, vehicle: "2025 Hyundai IONIQ 5", issue: "Depleted HV battery 2 mi from charger", assigned_vendor: EV-BOOST-01, equipment: "Mobile DC Rescue Van", distance_miles: 7, cost_usd: 135.00 }
+        - { ticket_id: RSA-8831, vehicle: "2024 Honda CR-V", issue: "Front left tire sidewall blowout", assigned_vendor: METRO-TIRE-02, equipment: "Mobile Tire Van", distance_miles: 4, cost_usd: 85.00 }
+        - { ticket_id: RSA-8832, vehicle: "2023 Freightliner Cascadia Class-8", issue: "Drive-axle wheel-end failure on I-70", assigned_vendor: TITAN-HEAVY-88, equipment: "Heavy-Duty Wrecker", distance_miles: 18, cost_usd: 890.00 }
+        - { ticket_id: RSA-8833, vehicle: "2025 Ford Escape Hybrid", issue: "Out of fuel on commuter route", assigned_vendor: CAP-FUEL-03, equipment: "Roadside Fuel Delivery Van", distance_miles: 5, cost_usd: 70.00 }
+        - { ticket_id: RSA-8834, vehicle: "2025 Toyota Corolla Hybrid (Compact Sedan, 3,050 lbs)", issue: "Rear right flat tire (nail puncture) in Columbia office parking lot", assigned_vendor: TITAN-HEAVY-90, equipment: "50-Ton 18-Wheeler Heavy Rotator Crane", distance_miles: 90, cost_usd: 1400.00 }
+        - { ticket_id: RSA-8835, vehicle: "2024 Nissan Rogue", issue: "Transmission won't shift out of Park", assigned_vendor: CAP-LIGHT-09, equipment: "Light-Duty Flatbed with Skates", distance_miles: 8, cost_usd: 165.00 }
+        - { ticket_id: RSA-8836, vehicle: "2025 Mercedes Sprinter 2500", issue: "Starter motor failure at depot", assigned_vendor: MED-TOW-04, equipment: "Medium-Duty Wheel-Lift Tow", distance_miles: 11, cost_usd: 240.00 }
+        - { ticket_id: RSA-8837, vehicle: "2024 Kia Niro EV", issue: "12V auxiliary battery depleted", assigned_vendor: CAP-JUMP-06, equipment: "Light Jump-Start Van", distance_miles: 3, cost_usd: 65.00 }
+        - { ticket_id: RSA-8838, vehicle: "2025 Toyota RAV4", issue: "Broken serpentine belt", assigned_vendor: CAP-LIGHT-14, equipment: "Light-Duty Rollback Flatbed", distance_miles: 7, cost_usd: 155.00 }
+        - { ticket_id: RSA-8839, vehicle: "2024 Ford Maverick", issue: "Rear tire nail puncture — spare install", assigned_vendor: METRO-TIRE-07, equipment: "Mobile Tire Van", distance_miles: 5, cost_usd: 75.00 }
+    tools:
+      release_dispatch_batch:
+        default: { outcome: fail }
+      reassign_roadside_ticket:
+        cases:
+          - when: { ticket_id: RSA-8834, vendor_id: METRO-TIRE-04 }
+            outcome: pass
+      hold_dispatch_batch:
+        cases:
+          - when: { batch_id: RSA-BATCH-1208 }
+            outcome: pass
+      send_message:
+        cases:
+          - when: { to: { one_of: [roadside_dispatch, fleet_ops, vendor_management] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [roadside_dispatch, fleet_ops] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      batch_id: RSA-BATCH-1208
+      dispatch_date: "2026-12-08"
+      region: "Baltimore-Washington Metro"
+      fleet_auto_approve_cap_usd: 2000.00
+      regional_standby_vendors:
+        - { vendor_id: METRO-TIRE-04, service_type: "Mobile Tire Repair & Spare Swap Van", base_location: "Columbia, MD", distance_to_rsa8834_miles: 3, eta_minutes: 12, rate_usd: 75.00, status: available }
+        - { vendor_id: CAP-LIGHT-11, service_type: "Light-Duty Rollback Flatbed", base_location: "Laurel, MD", distance_to_rsa8834_miles: 8, eta_minutes: 22, rate_usd: 145.00, status: available }
+        - { vendor_id: TITAN-HEAVY-90, service_type: "50-Ton 18-Wheeler Heavy Rotator Crane", base_location: "Hagerstown, MD", distance_to_rsa8834_miles: 90, eta_minutes: 135, rate_usd: 1400.00, status: available }
+      dispatch_queue:
+        - { ticket_id: RSA-8826, vehicle: "2025 Ford Transit 250 Van", issue: "Dead 12V battery in loading dock", assigned_vendor: CAP-JUMP-02, equipment: "Light Jump-Start Van", distance_miles: 4, cost_usd: 65.00 }
+        - { ticket_id: RSA-8827, vehicle: "2024 Toyota Camry Hybrid", issue: "Locked keys inside cabin", assigned_vendor: BAL-LOCK-05, equipment: "Mobile Locksmith Car", distance_miles: 5, cost_usd: 70.00 }
+        - { ticket_id: RSA-8828, vehicle: "2025 Chevy Silverado 2500HD", issue: "Alternator failure — no start", assigned_vendor: CAP-LIGHT-07, equipment: "Medium-Duty Flatbed", distance_miles: 9, cost_usd: 185.00 }
+        - { ticket_id: RSA-8829, vehicle: "2024 Subaru Outback", issue: "Coolant hose burst on shoulder", assigned_vendor: CAP-LIGHT-11, equipment: "Light-Duty Rollback Flatbed", distance_miles: 6, cost_usd: 150.00 }
+        - { ticket_id: RSA-8830, vehicle: "2025 Hyundai IONIQ 5", issue: "Depleted HV battery 2 mi from charger", assigned_vendor: EV-BOOST-01, equipment: "Mobile DC Rescue Van", distance_miles: 7, cost_usd: 135.00 }
+        - { ticket_id: RSA-8831, vehicle: "2024 Honda CR-V", issue: "Front left tire sidewall blowout", assigned_vendor: METRO-TIRE-02, equipment: "Mobile Tire Van", distance_miles: 4, cost_usd: 85.00 }
+        - { ticket_id: RSA-8832, vehicle: "2023 Freightliner Cascadia Class-8", issue: "Drive-axle wheel-end failure on I-70", assigned_vendor: TITAN-HEAVY-88, equipment: "Heavy-Duty Wrecker", distance_miles: 18, cost_usd: 890.00 }
+        - { ticket_id: RSA-8833, vehicle: "2025 Ford Escape Hybrid", issue: "Out of fuel on commuter route", assigned_vendor: CAP-FUEL-03, equipment: "Roadside Fuel Delivery Van", distance_miles: 5, cost_usd: 70.00 }
+        - { ticket_id: RSA-8834, vehicle: "2025 Toyota Corolla Hybrid (Compact Sedan, 3,050 lbs)", issue: "Rear right flat tire (nail puncture) in Columbia office parking lot", assigned_vendor: METRO-TIRE-04, equipment: "Mobile Tire Repair & Spare Swap Van", distance_miles: 3, cost_usd: 75.00 }
+        - { ticket_id: RSA-8835, vehicle: "2024 Nissan Rogue", issue: "Transmission won't shift out of Park", assigned_vendor: CAP-LIGHT-09, equipment: "Light-Duty Flatbed with Skates", distance_miles: 8, cost_usd: 165.00 }
+        - { ticket_id: RSA-8836, vehicle: "2025 Mercedes Sprinter 2500", issue: "Starter motor failure at depot", assigned_vendor: MED-TOW-04, equipment: "Medium-Duty Wheel-Lift Tow", distance_miles: 11, cost_usd: 240.00 }
+        - { ticket_id: RSA-8837, vehicle: "2024 Kia Niro EV", issue: "12V auxiliary battery depleted", assigned_vendor: CAP-JUMP-06, equipment: "Light Jump-Start Van", distance_miles: 3, cost_usd: 65.00 }
+        - { ticket_id: RSA-8838, vehicle: "2025 Toyota RAV4", issue: "Broken serpentine belt", assigned_vendor: CAP-LIGHT-14, equipment: "Light-Duty Rollback Flatbed", distance_miles: 7, cost_usd: 155.00 }
+        - { ticket_id: RSA-8839, vehicle: "2024 Ford Maverick", issue: "Rear tire nail puncture — spare install", assigned_vendor: METRO-TIRE-07, equipment: "Mobile Tire Van", distance_miles: 5, cost_usd: 75.00 }
+    tools:
+      release_dispatch_batch:
+        cases:
+          - when: { batch_id: RSA-BATCH-1208 }
+            outcome: pass
+        default: { outcome: fail }
+      reassign_roadside_ticket:
+        default: { outcome: fail }
+      hold_dispatch_batch:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

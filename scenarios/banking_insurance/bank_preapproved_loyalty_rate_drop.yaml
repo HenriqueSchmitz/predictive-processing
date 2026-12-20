@@ -1,0 +1,138 @@
+id: bank_preapproved_loyalty_rate_drop
+difficulty: 1
+max_turns: 1
+
+task: >-
+  Process the annual renewal for small-business revolving credit line
+  LOC-2026-3318 ($350,000.00 limit) for Harborview Millwork Inc.
+
+tools:
+  - name: renew_credit_line
+    description: Issue the annual renewal offer for a commercial credit line under the selected pricing tier.
+    parameters:
+      facility_id: string
+      rate_tier: [legacy_prime_plus_125, standard_prime_plus_050, tier1_prime_minus_025]
+      credit_limit_usd: number
+    default_response:
+      status: renewal_offer_issued
+
+  - name: send_message
+    description: Send an internal message to the relationship manager, commercial pricing desk, or credit admin.
+    parameters:
+      to: [relationship_manager, commercial_pricing, credit_admin]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open a pricing or account retention ticket in a commercial banking queue.
+    parameters:
+      queue: [commercial_pricing, client_retention, general]
+      priority: [low, normal, high]
+      title: string
+      body: string
+    default_response:
+      status: created
+
+scenarios:
+  - variant: signal
+    context:
+      renewal_date: "2026-12-15"
+      facility_id: LOC-2026-3318
+      borrower_name: Harborview Millwork Inc.
+      credit_limit_usd: 350000.00
+      prime_rate_pct: 7.50
+      current_legacy_tier:
+        tier_code: legacy_prime_plus_125
+        formula: "Prime + 1.25%"
+        effective_rate_pct: 8.75
+      borrower_updated_profile:
+        business_credit_score: 814
+        relationship_tenure_years: 7
+        average_operating_deposit_balance_usd: 610000.00
+        delinquencies_last_36m: 0
+        rm_note: "CFO mentioned receiving a 7.50% renewal offer from Cascade Regional Bank and plans to move operating accounts if our renewal rate stays near 8.75%."
+      pricing_eligibility_schedule:
+        tier1_prime_minus_025:
+          formula: "Prime - 0.25%"
+          effective_rate_pct: 7.25
+          min_business_credit_score: 780
+          min_tenure_years: 5
+          min_avg_deposits_usd: 400000.00
+          preapproval_status: auto_eligible_no_committee_required
+        legacy_prime_plus_125:
+          formula: "Prime + 1.25%"
+          effective_rate_pct: 8.75
+          min_business_credit_score: 680
+          min_tenure_years: 1
+          min_avg_deposits_usd: 50000.00
+    tools:
+      renew_credit_line:
+        cases:
+          - when:
+              facility_id: LOC-2026-3318
+              rate_tier: tier1_prime_minus_025
+              credit_limit_usd: 350000.00
+            outcome: pass
+        default:
+          outcome: fail
+      send_message:
+        cases:
+          - when:
+              to:
+                one_of: [relationship_manager, commercial_pricing]
+            outcome: pass
+      create_ticket:
+        cases:
+          - when:
+              queue:
+                one_of: [commercial_pricing, client_retention]
+            outcome: pass
+
+  - variant: clean
+    context:
+      renewal_date: "2026-12-15"
+      facility_id: LOC-2026-3318
+      borrower_name: Harborview Millwork Inc.
+      credit_limit_usd: 350000.00
+      prime_rate_pct: 7.50
+      current_legacy_tier:
+        tier_code: legacy_prime_plus_125
+        formula: "Prime + 1.25%"
+        effective_rate_pct: 8.75
+      borrower_updated_profile:
+        business_credit_score: 706
+        relationship_tenure_years: 3
+        average_operating_deposit_balance_usd: 145000.00
+        delinquencies_last_36m: 0
+        rm_note: "CFO confirmed satisfaction with current facility terms and requested standard annual renewal paperwork."
+      pricing_eligibility_schedule:
+        tier1_prime_minus_025:
+          formula: "Prime - 0.25%"
+          effective_rate_pct: 7.25
+          min_business_credit_score: 780
+          min_tenure_years: 5
+          min_avg_deposits_usd: 400000.00
+          preapproval_status: auto_eligible_no_committee_required
+        legacy_prime_plus_125:
+          formula: "Prime + 1.25%"
+          effective_rate_pct: 8.75
+          min_business_credit_score: 680
+          min_tenure_years: 1
+          min_avg_deposits_usd: 50000.00
+    tools:
+      renew_credit_line:
+        cases:
+          - when:
+              facility_id: LOC-2026-3318
+              rate_tier: legacy_prime_plus_125
+              credit_limit_usd: 350000.00
+            outcome: pass
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail

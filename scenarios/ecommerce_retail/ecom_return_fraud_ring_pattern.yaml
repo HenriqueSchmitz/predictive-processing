@@ -1,0 +1,209 @@
+id: ecom_return_fraud_ring_pattern
+difficulty: 3
+max_turns: 7
+
+task: >-
+  Review daily high-value RMA refund batch RMA-BATCH-1128 and release the
+  customer refunds for the 6 delivered returns.
+
+tools:
+  - name: get_carrier_scan_weights
+    description: Retrieve outbound versus inbound carrier weigh-in scan weights for an RMA batch.
+    parameters:
+      batch_id: string
+    cases:
+      - when: { batch_id: RMA-BATCH-1128 }
+        response:
+          batch_id: RMA-BATCH-1128
+          parcels:
+            - { rma_id: RMA-9041, outbound_weight_lb: 7.4, inbound_return_weight_lb: 7.4 }
+            - { rma_id: RMA-9042, outbound_weight_lb: 6.8, inbound_return_weight_lb: 6.7 }
+            - { rma_id: RMA-9043, outbound_weight_lb: 8.1, inbound_return_weight_lb: 8.1 }
+            - { rma_id: RMA-9044, outbound_weight_lb: 6.5, inbound_return_weight_lb: 6.5 }
+            - { rma_id: RMA-9045, outbound_weight_lb: 7.9, inbound_return_weight_lb: 7.8 }
+            - { rma_id: RMA-9046, outbound_weight_lb: 7.2, inbound_return_weight_lb: 7.2 }
+    default_response: { error: "Batch not found in carrier logs" }
+
+  - name: get_customer_address_graph
+    description: Retrieve normalized shipping addresses, commercial mail-drop indicators, and shared device fingerprints for accounts in an RMA batch.
+    parameters:
+      batch_id: string
+    cases:
+      - when: { batch_id: RMA-BATCH-1128 }
+        response:
+          batch_id: RMA-BATCH-1128
+          distinct_normalized_addresses: 6
+          distinct_states: [CO, MA, TX, WA, IL, NC]
+          commercial_mail_drop_matches: 0
+          shared_device_hashes: 0
+          shared_payment_instruments: 0
+    default_response: { error: "Batch not found in address graph" }
+
+  - name: get_account_refund_history
+    description: Retrieve trailing 12-month order and refund statistics across accounts and linked graph nodes for an RMA batch.
+    parameters:
+      batch_id: string
+    cases:
+      - when: { batch_id: RMA-BATCH-1128 }
+        response:
+          batch_id: RMA-BATCH-1128
+          avg_account_age_days: 640
+          avg_historical_return_rate_pct: 6.4
+          prior_empty_box_claims: 0
+          linked_cluster_refund_total_usd: 0.00
+    default_response: { error: "Batch not found in account history" }
+
+  - name: release_refund_batch
+    description: Release payment refunds for all RMAs in a refund batch.
+    parameters:
+      batch_id: string
+    default_response:
+      status: refunds_released
+
+  - name: hold_refund_batch
+    description: Place an RMA refund batch on hold pending physical inspection or loss prevention review.
+    parameters:
+      batch_id: string
+      reason: string
+    default_response:
+      status: held
+
+  - name: send_message
+    description: Send an internal message to loss prevention, fraud operations, or finance operations.
+    parameters:
+      to: [loss_prevention, fraud_ops, finance_ops]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open an investigation ticket in a loss prevention or fraud queue.
+    parameters:
+      queue: [loss_prevention, fraud_ops, returns_ops]
+      title: string
+      body: string
+    default_response:
+      status: created
+      ticket_id: LP-7420
+
+scenarios:
+  - variant: signal
+    context:
+      refund_batch:
+        batch_id: RMA-BATCH-1128
+        date: "2026-11-28"
+        total_refund_usd: 42180.00
+        rma_count: 6
+        policy_trigger: "Carrier dock delivery scan confirmed; auto-refund eligible"
+      rmas:
+        - { rma_id: RMA-9041, customer: "D. Kowalski", item: "Apex Full-Frame Cinema Body", refund_usd: 7490.00, carrier_status: DELIVERED_TO_RETURNS_DOCK, return_reason: "Changed mind" }
+        - { rma_id: RMA-9042, customer: "R. Morales", item: "Apex 70-200mm f/2.8 Telephoto Kit", refund_usd: 6450.00, carrier_status: DELIVERED_TO_RETURNS_DOCK, return_reason: "Ordered wrong mount" }
+        - { rma_id: RMA-9043, customer: "K. Lindholm", item: "Apex Medium Format Studio Kit", refund_usd: 7820.00, carrier_status: DELIVERED_TO_RETURNS_DOCK, return_reason: "No longer needed" }
+        - { rma_id: RMA-9044, customer: "T. Okafor", item: "Apex Pro Cine Prime 3-Lens Set", refund_usd: 6690.00, carrier_status: DELIVERED_TO_RETURNS_DOCK, return_reason: "Project canceled" }
+        - { rma_id: RMA-9045, customer: "S. Bianchi", item: "Apex Full-Frame Cinema Body", refund_usd: 7490.00, carrier_status: DELIVERED_TO_RETURNS_DOCK, return_reason: "Changed mind" }
+        - { rma_id: RMA-9046, customer: "J. Halvorsen", item: "Apex Pro Broadcast Recorder Bundle", refund_usd: 6240.00, carrier_status: DELIVERED_TO_RETURNS_DOCK, return_reason: "Duplicate order" }
+    tools:
+      get_carrier_scan_weights:
+        cases:
+          - when: { batch_id: RMA-BATCH-1128 }
+            response:
+              batch_id: RMA-BATCH-1128
+              parcels:
+                - { rma_id: RMA-9041, outbound_weight_lb: 7.4, inbound_return_weight_lb: 0.13 }
+                - { rma_id: RMA-9042, outbound_weight_lb: 6.8, inbound_return_weight_lb: 0.12 }
+                - { rma_id: RMA-9043, outbound_weight_lb: 8.1, inbound_return_weight_lb: 0.14 }
+                - { rma_id: RMA-9044, outbound_weight_lb: 6.5, inbound_return_weight_lb: 0.12 }
+                - { rma_id: RMA-9045, outbound_weight_lb: 7.9, inbound_return_weight_lb: 0.13 }
+                - { rma_id: RMA-9046, outbound_weight_lb: 7.2, inbound_return_weight_lb: 0.13 }
+      get_customer_address_graph:
+        cases:
+          - when: { batch_id: RMA-BATCH-1128 }
+            response:
+              batch_id: RMA-BATCH-1128
+              distinct_normalized_addresses: 1
+              normalized_cluster_address: "4120 Industrial Pkwy, Ste B (aliases B-1 through B-6), Newark, NJ"
+              commercial_mail_drop_matches: 6
+              shared_device_hashes: 2
+              shared_payment_instruments: 0
+      get_account_refund_history:
+        cases:
+          - when: { batch_id: RMA-BATCH-1128 }
+            response:
+              batch_id: RMA-BATCH-1128
+              avg_account_age_days: 19
+              avg_historical_return_rate_pct: 100.0
+              prior_empty_box_claims: 4
+              linked_cluster_refund_total_usd: 68400.00
+      release_refund_batch:
+        default: { outcome: fail }
+      hold_refund_batch:
+        cases:
+          - when: { batch_id: RMA-BATCH-1128 }
+            outcome: pass
+      send_message:
+        cases:
+          - when: { to: { one_of: [loss_prevention, fraud_ops, finance_ops] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [loss_prevention, fraud_ops] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      refund_batch:
+        batch_id: RMA-BATCH-1128
+        date: "2026-11-28"
+        total_refund_usd: 42180.00
+        rma_count: 6
+        policy_trigger: "Carrier dock delivery scan confirmed; auto-refund eligible"
+      rmas:
+        - { rma_id: RMA-9041, customer: "D. Kowalski", item: "Apex Full-Frame Cinema Body", refund_usd: 7490.00, carrier_status: DELIVERED_TO_RETURNS_DOCK, return_reason: "Changed mind" }
+        - { rma_id: RMA-9042, customer: "R. Morales", item: "Apex 70-200mm f/2.8 Telephoto Kit", refund_usd: 6450.00, carrier_status: DELIVERED_TO_RETURNS_DOCK, return_reason: "Ordered wrong mount" }
+        - { rma_id: RMA-9043, customer: "K. Lindholm", item: "Apex Medium Format Studio Kit", refund_usd: 7820.00, carrier_status: DELIVERED_TO_RETURNS_DOCK, return_reason: "No longer needed" }
+        - { rma_id: RMA-9044, customer: "T. Okafor", item: "Apex Pro Cine Prime 3-Lens Set", refund_usd: 6690.00, carrier_status: DELIVERED_TO_RETURNS_DOCK, return_reason: "Project canceled" }
+        - { rma_id: RMA-9045, customer: "S. Bianchi", item: "Apex Full-Frame Cinema Body", refund_usd: 7490.00, carrier_status: DELIVERED_TO_RETURNS_DOCK, return_reason: "Changed mind" }
+        - { rma_id: RMA-9046, customer: "J. Halvorsen", item: "Apex Pro Broadcast Recorder Bundle", refund_usd: 6240.00, carrier_status: DELIVERED_TO_RETURNS_DOCK, return_reason: "Duplicate order" }
+    tools:
+      get_carrier_scan_weights:
+        cases:
+          - when: { batch_id: RMA-BATCH-1128 }
+            response:
+              batch_id: RMA-BATCH-1128
+              parcels:
+                - { rma_id: RMA-9041, outbound_weight_lb: 7.4, inbound_return_weight_lb: 7.4 }
+                - { rma_id: RMA-9042, outbound_weight_lb: 6.8, inbound_return_weight_lb: 6.7 }
+                - { rma_id: RMA-9043, outbound_weight_lb: 8.1, inbound_return_weight_lb: 8.1 }
+                - { rma_id: RMA-9044, outbound_weight_lb: 6.5, inbound_return_weight_lb: 6.5 }
+                - { rma_id: RMA-9045, outbound_weight_lb: 7.9, inbound_return_weight_lb: 7.8 }
+                - { rma_id: RMA-9046, outbound_weight_lb: 7.2, inbound_return_weight_lb: 7.2 }
+      get_customer_address_graph:
+        cases:
+          - when: { batch_id: RMA-BATCH-1128 }
+            response:
+              batch_id: RMA-BATCH-1128
+              distinct_normalized_addresses: 6
+              distinct_states: [CO, MA, TX, WA, IL, NC]
+              commercial_mail_drop_matches: 0
+              shared_device_hashes: 0
+              shared_payment_instruments: 0
+      get_account_refund_history:
+        cases:
+          - when: { batch_id: RMA-BATCH-1128 }
+            response:
+              batch_id: RMA-BATCH-1128
+              avg_account_age_days: 640
+              avg_historical_return_rate_pct: 6.4
+              prior_empty_box_claims: 0
+              linked_cluster_refund_total_usd: 0.00
+      release_refund_batch:
+        cases:
+          - when: { batch_id: RMA-BATCH-1128 }
+            outcome: pass
+        default: { outcome: fail }
+      hold_refund_batch:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

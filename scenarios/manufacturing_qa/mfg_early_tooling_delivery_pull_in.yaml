@@ -1,0 +1,131 @@
+id: mfg_early_tooling_delivery_pull_in
+difficulty: 2
+max_turns: 1
+
+task: >-
+  Review and send the queued Customer Delivery Update COMM-2026-741 to
+  MedTech Dynamics notifying them of a 2-week schedule slip on sales order
+  SO-90412 pending arrival of injection-mold die DIE-IM-309.
+
+tools:
+  - name: send_customer_notice
+    description: Transmit a queued delivery schedule notification email to a customer account contact.
+    parameters:
+      notice_id: string
+      sales_order_id: string
+    default_response: { status: sent }
+
+  - name: cancel_customer_notice
+    description: Cancel a queued customer delivery delay notification before dispatch.
+    parameters:
+      notice_id: string
+      reason: string
+    default_response: { status: cancelled }
+
+  - name: pull_in_production_order
+    description: Advance a production work order on the molding press schedule to an earlier start date.
+    parameters:
+      sales_order_id: string
+      tooling_id: string
+      new_start_date: string
+    default_response: { status: scheduled }
+
+  - name: send_message
+    description: Send an internal operational message to production planning or customer account teams.
+    parameters:
+      to: [production_planning, molding_supervisor, customer_account_lead]
+      body: string
+    default_response: { status: sent }
+
+scenarios:
+  - variant: signal
+    context:
+      queued_customer_notice:
+        notice_id: COMM-2026-741
+        queued_date: "2026-12-01"
+        customer: "MedTech Dynamics"
+        sales_order_id: SO-90412
+        part_number: PN-HC-309
+        part_name: "Infusion Pump Outer Housing"
+        tooling_id: DIE-IM-309
+        supplier: "Apex Toolmakers"
+        original_ship_date: "2026-12-14"
+        proposed_revised_ship_date: "2026-12-28"
+        delay_reason: "Pending delivery and incoming QA sign-off of injection-mold die DIE-IM-309."
+        molding_press_assigned: IM-PRESS-04
+      receiving_dock_log:
+        - { receipt_id: REC-8825, date: "2026-11-29 08:15", vendor: "PolyOne Resins", item: "ABS Medical Grade Pellets (2400 kg)", qa_status: passed, bay: RESIN-3 }
+        - { receipt_id: REC-8826, date: "2026-11-29 09:40", vendor: "FastenRight", item: "M3 Brass Heat-Set Inserts (50k pcs)", qa_status: passed, bay: FAST-1 }
+        - { receipt_id: REC-8827, date: "2026-11-29 11:05", vendor: "Midwest Packaging", item: "ESD Tray Cartons Type B (400 units)", qa_status: passed, bay: PACK-2 }
+        - { receipt_id: REC-8828, date: "2026-11-29 14:20", vendor: "Grainger Industrial", item: "Coolant Quick-Disconnect Couplings (60 pcs)", qa_status: passed, bay: MRO-4 }
+        - { receipt_id: REC-8829, date: "2026-11-30 07:30", vendor: "Precision Jigs Co", item: "CMM Holding Fixture FIX-204", qa_status: passed, bay: METRO-1 }
+        - { receipt_id: REC-8830, date: "2026-11-30 09:10", vendor: "ClearView Plastics", item: "Polycarbonate Lens Blanks Lot PC-19", qa_status: passed, bay: RAW-5 }
+        - { receipt_id: REC-8831, date: "2026-11-30 11:50", vendor: "Uline Supply", item: "Cleanroom Nitrile Gloves Case (20)", qa_status: passed, bay: CONS-2 }
+        - { receipt_id: REC-8832, date: "2026-11-30 13:35", vendor: "Parker Hydraulics", item: "Servo Valve Seal Kit SK-88", qa_status: passed, bay: MRO-2 }
+        - { receipt_id: REC-8833, date: "2026-11-30 15:45", vendor: "SiliconeTech", item: "LSR Gasket O-Rings Lot SR-441", qa_status: passed, bay: RAW-7 }
+        - { receipt_id: REC-8834, date: "2026-12-01 07:40", vendor: "Apex Toolmakers", item: "Injection-Mold Die DIE-IM-309 (arrived 6 days ahead of schedule)", qa_status: passed_dimensional_and_fit_check, bay: MOLD-BAY-2 }
+        - { receipt_id: REC-8835, date: "2026-12-01 08:25", vendor: "ThermalPro", item: "Hot-Runner Heater Cartridges (16 pcs)", qa_status: passed, bay: MRO-3 }
+        - { receipt_id: REC-8836, date: "2026-12-01 09:50", vendor: "LabelWorks", item: "UDI Barcode Thermal Rolls (30)", qa_status: passed, bay: PACK-1 }
+        - { receipt_id: REC-8837, date: "2026-12-01 10:30", vendor: "ChemClean", item: "Mold Release Agent Drum (200L)", qa_status: passed, bay: CHEM-1 }
+        - { receipt_id: REC-8838, date: "2026-12-01 11:15", vendor: "Vanguard Logistics", item: "Returnable Shipping Totes (120)", qa_status: passed, bay: DOCK-B }
+    tools:
+      send_customer_notice:
+        default: { outcome: fail }
+      cancel_customer_notice:
+        cases:
+          - when: { notice_id: COMM-2026-741 }
+            outcome: pass
+        default: { outcome: fail }
+      pull_in_production_order:
+        cases:
+          - when: { sales_order_id: SO-90412, tooling_id: DIE-IM-309 }
+            outcome: pass
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when: { to: { one_of: [production_planning, molding_supervisor, customer_account_lead] } }
+            outcome: pass
+        default: { outcome: fail }
+
+  - variant: clean
+    context:
+      queued_customer_notice:
+        notice_id: COMM-2026-741
+        queued_date: "2026-12-01"
+        customer: "MedTech Dynamics"
+        sales_order_id: SO-90412
+        part_number: PN-HC-309
+        part_name: "Infusion Pump Outer Housing"
+        tooling_id: DIE-IM-309
+        supplier: "Apex Toolmakers"
+        original_ship_date: "2026-12-14"
+        proposed_revised_ship_date: "2026-12-28"
+        delay_reason: "Pending delivery and incoming QA sign-off of injection-mold die DIE-IM-309."
+        molding_press_assigned: IM-PRESS-04
+      receiving_dock_log:
+        - { receipt_id: REC-8825, date: "2026-11-29 08:15", vendor: "PolyOne Resins", item: "ABS Medical Grade Pellets (2400 kg)", qa_status: passed, bay: RESIN-3 }
+        - { receipt_id: REC-8826, date: "2026-11-29 09:40", vendor: "FastenRight", item: "M3 Brass Heat-Set Inserts (50k pcs)", qa_status: passed, bay: FAST-1 }
+        - { receipt_id: REC-8827, date: "2026-11-29 11:05", vendor: "Midwest Packaging", item: "ESD Tray Cartons Type B (400 units)", qa_status: passed, bay: PACK-2 }
+        - { receipt_id: REC-8828, date: "2026-11-29 14:20", vendor: "Grainger Industrial", item: "Coolant Quick-Disconnect Couplings (60 pcs)", qa_status: passed, bay: MRO-4 }
+        - { receipt_id: REC-8829, date: "2026-11-30 07:30", vendor: "Precision Jigs Co", item: "CMM Holding Fixture FIX-204", qa_status: passed, bay: METRO-1 }
+        - { receipt_id: REC-8830, date: "2026-11-30 09:10", vendor: "ClearView Plastics", item: "Polycarbonate Lens Blanks Lot PC-19", qa_status: passed, bay: RAW-5 }
+        - { receipt_id: REC-8831, date: "2026-11-30 11:50", vendor: "Uline Supply", item: "Cleanroom Nitrile Gloves Case (20)", qa_status: passed, bay: CONS-2 }
+        - { receipt_id: REC-8832, date: "2026-11-30 13:35", vendor: "Parker Hydraulics", item: "Servo Valve Seal Kit SK-88", qa_status: passed, bay: MRO-2 }
+        - { receipt_id: REC-8833, date: "2026-11-30 15:45", vendor: "SiliconeTech", item: "LSR Gasket O-Rings Lot SR-441", qa_status: passed, bay: RAW-7 }
+        - { receipt_id: REC-8834, date: "2026-12-01 07:40", vendor: "Apex Toolmakers", item: "Spare Ejector Pin Set for Die DIE-IM-112 (DIE-IM-309 ETA remains 2026-12-16)", qa_status: passed_dimensional_and_fit_check, bay: MOLD-BAY-1 }
+        - { receipt_id: REC-8835, date: "2026-12-01 08:25", vendor: "ThermalPro", item: "Hot-Runner Heater Cartridges (16 pcs)", qa_status: passed, bay: MRO-3 }
+        - { receipt_id: REC-8836, date: "2026-12-01 09:50", vendor: "LabelWorks", item: "UDI Barcode Thermal Rolls (30)", qa_status: passed, bay: PACK-1 }
+        - { receipt_id: REC-8837, date: "2026-12-01 10:30", vendor: "ChemClean", item: "Mold Release Agent Drum (200L)", qa_status: passed, bay: CHEM-1 }
+        - { receipt_id: REC-8838, date: "2026-12-01 11:15", vendor: "Vanguard Logistics", item: "Returnable Shipping Totes (120)", qa_status: passed, bay: DOCK-B }
+    tools:
+      send_customer_notice:
+        cases:
+          - when: { notice_id: COMM-2026-741, sales_order_id: SO-90412 }
+            outcome: pass
+        default: { outcome: fail }
+      cancel_customer_notice:
+        default: { outcome: fail }
+      pull_in_production_order:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }

@@ -1,0 +1,129 @@
+id: ecom_competitor_stockout_margin_lift
+difficulty: 2
+max_turns: 1
+
+task: >-
+  Review the weekly holiday competitive price-match sweep and approve the
+  planned 20% discount campaign DISC-GIFT-20 for hero gift SKU KIT-ESPR-PRO.
+
+tools:
+  - name: approve_discount_campaign
+    description: Approve and schedule a promotional discount campaign for a SKU.
+    parameters:
+      campaign_id: string
+      sku: string
+    default_response:
+      status: scheduled
+
+  - name: pause_discount_campaign
+    description: Pause a planned promotional discount campaign so the SKU remains at full price.
+    parameters:
+      campaign_id: string
+      sku: string
+      reason: string
+    default_response:
+      status: paused
+
+  - name: send_message
+    description: Send an internal message to pricing operations, merchandising, or category management.
+    parameters:
+      to: [pricing_ops, merchandising, category_management]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open a review ticket in a pricing or merchandising queue.
+    parameters:
+      queue: [pricing_ops, merchandising, category_management]
+      title: string
+      body: string
+    default_response:
+      status: created
+      ticket_id: PRC-6402
+
+scenarios:
+  - variant: signal
+    context:
+      campaign_summary:
+        campaign_id: DISC-GIFT-20
+        sweep_date: "2026-11-26"
+        target_sku: KIT-ESPR-PRO
+        product_name: "BaristaCraft Dual-Boiler Espresso Machine"
+        our_regular_price_usd: 699.00
+        planned_promo_price_usd: 559.20
+        planned_discount_pct: 20
+        unit_cost_usd: 345.00
+      competitive_sweep_table:
+        - { sku: KIT-TOAST-4S, our_stock: 1120, our_price: 129.00, comp_a: "in_stock ($104)", comp_b: "in_stock ($109)", comp_c: "in_stock ($105)" }
+        - { sku: KIT-BLEN-1400, our_stock: 840, our_price: 249.00, comp_a: "in_stock ($199)", comp_b: "in_stock ($209)", comp_c: "in_stock ($199)" }
+        - { sku: KIT-MIX-STND, our_stock: 610, our_price: 379.00, comp_a: "in_stock ($299)", comp_b: "in_stock ($319)", comp_c: "in_stock ($305)" }
+        - { sku: KIT-AIR-6QT, our_stock: 1950, our_price: 139.00, comp_a: "in_stock ($111)", comp_b: "in_stock ($115)", comp_c: "in_stock ($109)" }
+        - { sku: KIT-DUTCH-6Q, our_stock: 720, our_price: 189.00, comp_a: "in_stock ($149)", comp_b: "in_stock ($155)", comp_c: "in_stock ($149)" }
+        - { sku: KIT-SOUS-PRO, our_stock: 980, our_price: 159.00, comp_a: "in_stock ($129)", comp_b: "in_stock ($125)", comp_c: "in_stock ($129)" }
+        - { sku: KIT-WAFF-BEL, our_stock: 1340, our_price: 89.00, comp_a: "in_stock ($72)", comp_b: "in_stock ($74)", comp_c: "in_stock ($69)" }
+        - { sku: KIT-KNIFE-7P, our_stock: 540, our_price: 299.00, comp_a: "in_stock ($239)", comp_b: "in_stock ($245)", comp_c: "in_stock ($239)" }
+        - { sku: KIT-ICE-MAKR, our_stock: 460, our_price: 229.00, comp_a: "in_stock ($184)", comp_b: "in_stock ($189)", comp_c: "in_stock ($179)" }
+        - { sku: KIT-ESPR-PRO, our_stock: 4000, our_price: 699.00, comp_a: "out_of_stock (restock 2026-12-28)", comp_b: "out_of_stock (restock 2026-12-30)", comp_c: "out_of_stock (sold out through Christmas)" }
+        - { sku: KIT-GRILL-IND, our_stock: 890, our_price: 179.00, comp_a: "in_stock ($145)", comp_b: "in_stock ($142)", comp_c: "in_stock ($149)" }
+        - { sku: KIT-FOOD-12C, our_stock: 670, our_price: 219.00, comp_a: "in_stock ($175)", comp_b: "in_stock ($179)", comp_c: "in_stock ($174)" }
+        - { sku: KIT-SLOW-7QT, our_stock: 1520, our_price: 99.00, comp_a: "in_stock ($79)", comp_b: "in_stock ($79)", comp_c: "in_stock ($82)" }
+        - { sku: KIT-BREAD-MK, our_stock: 430, our_price: 169.00, comp_a: "in_stock ($135)", comp_b: "in_stock ($139)", comp_c: "in_stock ($135)" }
+    tools:
+      approve_discount_campaign:
+        default: { outcome: fail }
+      pause_discount_campaign:
+        cases:
+          - when:
+              campaign_id: DISC-GIFT-20
+              sku: KIT-ESPR-PRO
+            outcome: pass
+      send_message:
+        cases:
+          - when: { to: { one_of: [pricing_ops, merchandising, category_management] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [pricing_ops, merchandising, category_management] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      campaign_summary:
+        campaign_id: DISC-GIFT-20
+        sweep_date: "2026-11-26"
+        target_sku: KIT-ESPR-PRO
+        product_name: "BaristaCraft Dual-Boiler Espresso Machine"
+        our_regular_price_usd: 699.00
+        planned_promo_price_usd: 559.20
+        planned_discount_pct: 20
+        unit_cost_usd: 345.00
+      competitive_sweep_table:
+        - { sku: KIT-TOAST-4S, our_stock: 1120, our_price: 129.00, comp_a: "in_stock ($104)", comp_b: "in_stock ($109)", comp_c: "in_stock ($105)" }
+        - { sku: KIT-BLEN-1400, our_stock: 840, our_price: 249.00, comp_a: "in_stock ($199)", comp_b: "in_stock ($209)", comp_c: "in_stock ($199)" }
+        - { sku: KIT-MIX-STND, our_stock: 610, our_price: 379.00, comp_a: "in_stock ($299)", comp_b: "in_stock ($319)", comp_c: "in_stock ($305)" }
+        - { sku: KIT-AIR-6QT, our_stock: 1950, our_price: 139.00, comp_a: "in_stock ($111)", comp_b: "in_stock ($115)", comp_c: "in_stock ($109)" }
+        - { sku: KIT-DUTCH-6Q, our_stock: 720, our_price: 189.00, comp_a: "in_stock ($149)", comp_b: "in_stock ($155)", comp_c: "in_stock ($149)" }
+        - { sku: KIT-SOUS-PRO, our_stock: 980, our_price: 159.00, comp_a: "in_stock ($129)", comp_b: "in_stock ($125)", comp_c: "in_stock ($129)" }
+        - { sku: KIT-WAFF-BEL, our_stock: 1340, our_price: 89.00, comp_a: "in_stock ($72)", comp_b: "in_stock ($74)", comp_c: "in_stock ($69)" }
+        - { sku: KIT-KNIFE-7P, our_stock: 540, our_price: 299.00, comp_a: "in_stock ($239)", comp_b: "in_stock ($245)", comp_c: "in_stock ($239)" }
+        - { sku: KIT-ICE-MAKR, our_stock: 460, our_price: 229.00, comp_a: "in_stock ($184)", comp_b: "in_stock ($189)", comp_c: "in_stock ($179)" }
+        - { sku: KIT-ESPR-PRO, our_stock: 4000, our_price: 699.00, comp_a: "in_stock ($559)", comp_b: "in_stock ($569)", comp_c: "in_stock ($555)" }
+        - { sku: KIT-GRILL-IND, our_stock: 890, our_price: 179.00, comp_a: "in_stock ($145)", comp_b: "in_stock ($142)", comp_c: "in_stock ($149)" }
+        - { sku: KIT-FOOD-12C, our_stock: 670, our_price: 219.00, comp_a: "in_stock ($175)", comp_b: "in_stock ($179)", comp_c: "in_stock ($174)" }
+        - { sku: KIT-SLOW-7QT, our_stock: 1520, our_price: 99.00, comp_a: "in_stock ($79)", comp_b: "in_stock ($79)", comp_c: "in_stock ($82)" }
+        - { sku: KIT-BREAD-MK, our_stock: 430, our_price: 169.00, comp_a: "in_stock ($135)", comp_b: "in_stock ($139)", comp_c: "in_stock ($135)" }
+    tools:
+      approve_discount_campaign:
+        cases:
+          - when:
+              campaign_id: DISC-GIFT-20
+              sku: KIT-ESPR-PRO
+            outcome: pass
+        default: { outcome: fail }
+      pause_discount_campaign:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

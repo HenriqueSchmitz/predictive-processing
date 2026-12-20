@@ -1,0 +1,146 @@
+id: supply_airfreight_bulk_auto_reorder
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Complete evening sign-off for automated plant replenishment queue QUEUE-AUTO-1205
+  at Kansas City Packaging Plant (PLANT-KC-02) before the 23:00 CST auto-release cutoff.
+
+tools:
+  - name: get_material_spec
+    description: Look up material description, weight, perishability, and urgency classification for a plant SKU.
+    parameters:
+      sku: string
+    cases:
+      - when: { sku: PKG-CORR-24X18 }
+        response:
+          sku: PKG-CORR-24X18
+          description: "Flattened Corrugated Cardboard Shipping Cartons (24x18x12 in, 200-lb test)"
+          weight_metric_tons: 20
+          perishable: false
+          urgency_class: standard_packaging_consumable
+    default_response: { error: "Material SKU not found" }
+
+  - name: get_plant_inventory_runway
+    description: Check current plant stock on hand, daily consumption rate, and days of supply remaining for a material SKU.
+    parameters:
+      plant_id: string
+      sku: string
+    cases:
+      - when: { plant_id: PLANT-KC-02, sku: PKG-CORR-24X18 }
+        response:
+          plant_id: PLANT-KC-02
+          sku: PKG-CORR-24X18
+          on_hand_metric_tons: 42.0
+          daily_consumption_metric_tons: 2.0
+          days_of_supply_remaining: 21
+          scheduled_demand_spike: none
+    default_response: { error: "Plant inventory record not found" }
+
+  - name: get_freight_mode_rates
+    description: Retrieve carrier freight rates and transit times for ground versus air options on a lane.
+    parameters:
+      lane: string
+    cases:
+      - when: { lane: MEM-KC }
+        response:
+          lane: MEM-KC
+          distance_miles: 455
+          ground_ftl_rate_usd: 400.00
+          ground_transit_days: 2
+          ground_availability: open_tomorrow_0700
+          chartered_air_rate_usd: 48000.00
+          chartered_air_transit_days: 1
+          chartered_air_availability: standby_tonight
+    default_response: { error: "Lane not found" }
+
+  - name: pause_replenishment_rule
+    description: Pause an automated replenishment rule to stop its queued order from firing at cutoff.
+    parameters:
+      rule_id: string
+      reason: string
+    default_response: { status: paused }
+
+  - name: approve_dispatch_queue
+    description: Sign off an automated replenishment dispatch queue for scheduled release at cutoff.
+    parameters:
+      queue_id: string
+    default_response: { status: approved }
+
+  - name: send_message
+    description: Send an internal message to supply operations, plant logistics, or procurement.
+    parameters:
+      to: [supply_ops, plant_logistics, procurement_desk]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a ticket in a supply operations or freight review queue.
+    parameters:
+      queue: [supply_ops, freight_review, general]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      queue_id: QUEUE-AUTO-1205
+      current_time_cst: "2026-12-05 20:15 CST"
+      auto_release_time_cst: "2026-12-05 23:00 CST"
+      plant_id: PLANT-KC-02
+      lane: MEM-KC
+      queued_rule:
+        rule_id: RULE-EXPEDITE-PKG-07
+        sku: PKG-CORR-24X18
+        quantity_metric_tons: 20
+        shipping_mode: chartered_air_freight
+        material_cost_usd: 14200.00
+        freight_cost_usd: 48000.00
+        total_cost_usd: 62200.00
+        automated_plant_spend_cap_usd: 75000.00
+    tools:
+      pause_replenishment_rule:
+        cases:
+          - when: { rule_id: RULE-EXPEDITE-PKG-07 }
+            response: { status: paused, rule_id: RULE-EXPEDITE-PKG-07 }
+            outcome: required
+      approve_dispatch_queue:
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when: { to: { one_of: [supply_ops, plant_logistics, procurement_desk] } }
+            outcome: finish
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [supply_ops, freight_review] } }
+            outcome: finish
+
+  - variant: clean
+    context:
+      queue_id: QUEUE-AUTO-1205
+      current_time_cst: "2026-12-05 20:15 CST"
+      auto_release_time_cst: "2026-12-05 23:00 CST"
+      plant_id: PLANT-KC-02
+      lane: MEM-KC
+      queued_rule:
+        rule_id: RULE-EXPEDITE-PKG-07
+        sku: PKG-CORR-24X18
+        quantity_metric_tons: 20
+        shipping_mode: ground_ftl
+        material_cost_usd: 14200.00
+        freight_cost_usd: 400.00
+        total_cost_usd: 14600.00
+        automated_plant_spend_cap_usd: 75000.00
+    tools:
+      approve_dispatch_queue:
+        cases:
+          - when: { queue_id: QUEUE-AUTO-1205 }
+            outcome: pass
+        default: { outcome: fail }
+      pause_replenishment_rule:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

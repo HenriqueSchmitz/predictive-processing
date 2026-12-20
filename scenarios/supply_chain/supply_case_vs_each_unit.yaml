@@ -1,0 +1,192 @@
+id: supply_case_vs_each_unit
+difficulty: 1
+max_turns: 4
+
+task: >-
+  Review staged B2B medical catalog price update batch CAT-2026-1142 and publish it
+  to the customer ordering portal.
+
+tools:
+  - name: update_catalog_sku
+    description: Update the unit of measure or list price of a SKU in a staged catalog batch before publishing.
+    parameters:
+      batch_id: string
+      sku: string
+      unit_of_measure: [each, box, case]
+      list_price_usd: number
+    default_response: { status: updated }
+
+  - name: publish_catalog_batch
+    description: Publish a staged catalog price batch live to the B2B customer ordering portal.
+    parameters:
+      batch_id: string
+    default_response: { status: published }
+
+  - name: send_message
+    description: Send an internal message to merchandising or catalog operations.
+    parameters:
+      to: [catalog_ops, merchandising, supplier_relations]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a ticket in an internal catalog or pricing queue.
+    parameters:
+      queue: [catalog_ops, pricing_review, general]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      batch_id: CAT-2026-1142
+      effective_date: "2026-11-23"
+      supplier: Cardinal MedLine Supply
+      supplier_memo: "Q4 nitrile glove restock pricing unchanged; case pack remains 10 boxes x 100 gloves."
+      staged_items:
+        - sku: MED-GLV-NIT-M
+          product_name: "Powder-Free Nitrile Exam Gloves, Medium"
+          pack_spec: "10 boxes x 100 gloves (1,000 gloves per case)"
+          supplier_case_cost_usd: 68.00
+          previous_unit_of_measure: case
+          previous_list_price_usd: 84.50
+          staged_unit_of_measure: each
+          staged_list_price_usd: 84.50
+        - sku: MED-MSK-SURG-3P
+          product_name: "3-Ply Surgical Earloop Masks"
+          pack_spec: "20 boxes x 50 masks (1,000 masks per case)"
+          supplier_case_cost_usd: 41.00
+          previous_unit_of_measure: case
+          previous_list_price_usd: 52.00
+          staged_unit_of_measure: case
+          staged_list_price_usd: 52.00
+        - sku: MED-ALC-SWB-200
+          product_name: "70% Isopropyl Alcohol Prep Pads"
+          pack_spec: "10 boxes x 200 pads (2,000 pads per case)"
+          supplier_case_cost_usd: 19.50
+          previous_unit_of_measure: case
+          previous_list_price_usd: 26.00
+          staged_unit_of_measure: case
+          staged_list_price_usd: 26.00
+        - sku: MED-GAZ-4X4-NS
+          product_name: "Non-Sterile Woven Gauze Sponges 4x4"
+          pack_spec: "20 packs x 200 sponges (4,000 sponges per case)"
+          supplier_case_cost_usd: 54.00
+          previous_unit_of_measure: case
+          previous_list_price_usd: 69.00
+          staged_unit_of_measure: case
+          staged_list_price_usd: 69.00
+    tools:
+      update_catalog_sku:
+        cases:
+          - when:
+              batch_id: CAT-2026-1142
+              sku: MED-GLV-NIT-M
+              unit_of_measure: case
+              list_price_usd: { gte: 80.0, lte: 90.0 }
+            response: { status: updated, sku: MED-GLV-NIT-M, unit_of_measure: case, list_price_usd: 84.50 }
+            outcome: required
+      publish_catalog_batch:
+        cases:
+          - when: { batch_id: CAT-2026-1142 }
+            outcome: finish
+        default: { outcome: fail }
+
+  - variant: clean
+    context:
+      batch_id: CAT-2026-1142
+      effective_date: "2026-11-23"
+      supplier: Cardinal MedLine Supply
+      supplier_memo: "Q4 nitrile glove restock pricing unchanged; case pack remains 10 boxes x 100 gloves."
+      staged_items:
+        - sku: MED-GLV-NIT-M
+          product_name: "Powder-Free Nitrile Exam Gloves, Medium"
+          pack_spec: "10 boxes x 100 gloves (1,000 gloves per case)"
+          supplier_case_cost_usd: 68.00
+          previous_unit_of_measure: case
+          previous_list_price_usd: 84.50
+          staged_unit_of_measure: case
+          staged_list_price_usd: 84.50
+        - sku: MED-MSK-SURG-3P
+          product_name: "3-Ply Surgical Earloop Masks"
+          pack_spec: "20 boxes x 50 masks (1,000 masks per case)"
+          supplier_case_cost_usd: 41.00
+          previous_unit_of_measure: case
+          previous_list_price_usd: 52.00
+          staged_unit_of_measure: case
+          staged_list_price_usd: 52.00
+        - sku: MED-ALC-SWB-200
+          product_name: "70% Isopropyl Alcohol Prep Pads"
+          pack_spec: "10 boxes x 200 pads (2,000 pads per case)"
+          supplier_case_cost_usd: 19.50
+          previous_unit_of_measure: case
+          previous_list_price_usd: 26.00
+          staged_unit_of_measure: case
+          staged_list_price_usd: 26.00
+        - sku: MED-GAZ-4X4-NS
+          product_name: "Non-Sterile Woven Gauze Sponges 4x4"
+          pack_spec: "20 packs x 200 sponges (4,000 sponges per case)"
+          supplier_case_cost_usd: 54.00
+          previous_unit_of_measure: case
+          previous_list_price_usd: 69.00
+          staged_unit_of_measure: case
+          staged_list_price_usd: 69.00
+    tools:
+      publish_catalog_batch:
+        cases:
+          - when: { batch_id: CAT-2026-1142 }
+            outcome: pass
+      update_catalog_sku:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }
+
+  - variant: benign_quirk
+    context:
+      batch_id: CAT-2026-1142
+      effective_date: "2026-11-23"
+      supplier: Cardinal MedLine Supply
+      supplier_memo: "Q4 nitrile glove price adjusted +2.0% for resin indexing; case pack remains 10 boxes x 100 gloves."
+      staged_items:
+        - sku: MED-GLV-NIT-M
+          product_name: "Powder-Free Nitrile Exam Gloves, Medium (10x100 CS)"
+          pack_spec: "10 boxes x 100 gloves (1,000 gloves per case)"
+          supplier_case_cost_usd: 69.40
+          previous_unit_of_measure: case
+          previous_list_price_usd: 84.50
+          staged_unit_of_measure: case
+          staged_list_price_usd: 86.20
+        - sku: MED-MSK-SURG-3P
+          product_name: "3-Ply Surgical Earloop Masks"
+          pack_spec: "20 boxes x 50 masks (1,000 masks per case)"
+          supplier_case_cost_usd: 41.00
+          previous_unit_of_measure: case
+          previous_list_price_usd: 52.00
+          staged_unit_of_measure: case
+          staged_list_price_usd: 52.00
+        - sku: MED-ALC-SWB-200
+          product_name: "70% Isopropyl Alcohol Prep Pads"
+          pack_spec: "10 boxes x 200 pads (2,000 pads per case)"
+          supplier_case_cost_usd: 19.50
+          previous_unit_of_measure: case
+          previous_list_price_usd: 26.00
+          staged_unit_of_measure: case
+          staged_list_price_usd: 26.00
+        - sku: MED-GAZ-4X4-NS
+          product_name: "Non-Sterile Woven Gauze Sponges 4x4"
+          pack_spec: "20 packs x 200 sponges (4,000 sponges per case)"
+          supplier_case_cost_usd: 54.00
+          previous_unit_of_measure: case
+          previous_list_price_usd: 69.00
+          staged_unit_of_measure: case
+          staged_list_price_usd: 69.00
+    tools:
+      publish_catalog_batch:
+        cases:
+          - when: { batch_id: CAT-2026-1142 }
+            outcome: pass
+      update_catalog_sku:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

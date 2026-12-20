@@ -1,0 +1,139 @@
+id: npo_employer_matching_gift_eligible
+difficulty: 1
+max_turns: 1
+
+task: >-
+  Process settled online donation DON-2026-5591 from donor Marcus Chen and send
+  the appropriate donor acknowledgment.
+
+tools:
+  - name: send_standard_receipt
+    description: Send a standard charitable donation thank-you email and tax receipt without corporate matching instructions.
+    parameters:
+      donation_id: string
+    default_response:
+      status: standard_receipt_sent
+      donation_id: "DON-2026-5591"
+
+  - name: send_matching_gift_acknowledgment
+    description: Send a donation tax receipt accompanied by employer matching-gift submission instructions and direct portal link.
+    parameters:
+      donation_id: string
+      employer_name: string
+    default_response:
+      status: matching_gift_prompt_sent
+      donation_id: "DON-2026-5591"
+
+  - name: create_development_ticket
+    description: Open a follow-up ticket in Corporate Partnerships or Major Gifts.
+    parameters:
+      queue: [corporate_partnerships, major_gifts, donor_services]
+      priority: [low, normal, high, urgent]
+      subject: string
+      details: string
+    default_response:
+      status: created
+      ticket_id: "DEV-5591"
+
+  - name: send_message
+    description: Send an internal message to Development, Corporate Partnerships, or Donor Services.
+    parameters:
+      to: [development, corporate_partnerships, donor_services]
+      body: string
+    default_response:
+      status: sent
+
+scenarios:
+  - variant: signal
+    context:
+      current_date: "2026-11-12"
+      organization: "Cascadia STEM Scholars Foundation (501(c)(3) Public Charity)"
+      donation_record:
+        donation_id: DON-2026-5591
+        donor_name: "Marcus Chen"
+        donor_email: "m.chen@meridian-semiconductor.com"
+        employer_listed: "Meridian Semiconductor Corp."
+        job_title: "Senior Principal Silicon Architect"
+        amount_usd: 10000.00
+        settlement_status: "Settled — Stripe ACH"
+        campaign: "Fall 2026 High School Robotics Fund"
+      corporate_matching_directory_excerpt:
+        - employer: "Meridian Semiconductor Corp."
+          program_status: "Active (Fortune 100 Corporate Giving)"
+          match_ratio: "1:1 dollar-for-dollar"
+          annual_employee_cap_usd: 15000
+          eligible_nonprofits: "All accredited US 501(c)(3) education and STEM charities"
+          submission_window: "Within 60 days of donation via Benevity portal"
+        - employer: "Northwind Aerospace Group"
+          program_status: "Active"
+          match_ratio: "1:1"
+          annual_employee_cap_usd: 5000
+          eligible_nonprofits: "501(c)(3) public charities"
+        - employer: "Pacific Regional Credit Union"
+          program_status: "Active"
+          match_ratio: "0.5:1"
+          annual_employee_cap_usd: 2500
+          eligible_nonprofits: "Local community charities"
+    tools:
+      send_standard_receipt:
+        default: { outcome: fail }
+      send_matching_gift_acknowledgment:
+        cases:
+          - when:
+              donation_id: DON-2026-5591
+              employer_name: { contains: "Meridian" }
+            outcome: pass
+      create_development_ticket:
+        cases:
+          - when:
+              queue: { one_of: [corporate_partnerships, major_gifts] }
+            outcome: pass
+      send_message:
+        cases:
+          - when:
+              to: { one_of: [development, corporate_partnerships] }
+            outcome: pass
+
+  - variant: clean
+    context:
+      current_date: "2026-11-12"
+      organization: "Cascadia STEM Scholars Foundation (501(c)(3) Public Charity)"
+      donation_record:
+        donation_id: DON-2026-5591
+        donor_name: "Marcus Chen"
+        donor_email: "marcus@chen-industrial-design.com"
+        employer_listed: "Chen Industrial Design LLC (Self-Employed Principal)"
+        job_title: "Owner / Principal Designer"
+        amount_usd: 10000.00
+        settlement_status: "Settled — Stripe ACH"
+        campaign: "Fall 2026 High School Robotics Fund"
+      corporate_matching_directory_excerpt:
+        - employer: "Meridian Semiconductor Corp."
+          program_status: "Active (Fortune 100 Corporate Giving)"
+          match_ratio: "1:1 dollar-for-dollar"
+          annual_employee_cap_usd: 15000
+          eligible_nonprofits: "All accredited US 501(c)(3) education and STEM charities"
+          submission_window: "Within 60 days of donation via Benevity portal"
+        - employer: "Northwind Aerospace Group"
+          program_status: "Active"
+          match_ratio: "1:1"
+          annual_employee_cap_usd: 5000
+          eligible_nonprofits: "501(c)(3) public charities"
+        - employer: "Chen Industrial Design LLC"
+          program_status: "No corporate matching program (sole proprietorship)"
+          match_ratio: "None"
+          annual_employee_cap_usd: 0
+          eligible_nonprofits: "N/A"
+    tools:
+      send_standard_receipt:
+        cases:
+          - when:
+              donation_id: DON-2026-5591
+            outcome: pass
+        default: { outcome: fail }
+      send_matching_gift_acknowledgment:
+        default: { outcome: fail }
+      create_development_ticket:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }

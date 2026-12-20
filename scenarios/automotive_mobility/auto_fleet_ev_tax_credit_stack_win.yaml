@@ -1,0 +1,164 @@
+id: auto_fleet_ev_tax_credit_stack_win
+difficulty: 3
+max_turns: 7
+
+task: >-
+  Review commercial fleet order COM-ORD-3310 for 20 Ford E-Transit 350 electric
+  cargo vans ordered by Cascade Plumbing & HVAC (state OR) and confirm the
+  standard Q1 opening-week delivery and titling schedule.
+
+tools:
+  - name: get_commercial_order_specs
+    description: Retrieve vehicle build specs, lot arrival status, GVWR class, and buyer delivery notes for a commercial fleet order.
+    parameters:
+      order_id: string
+    cases:
+      - when: { order_id: COM-ORD-3310 }
+        response:
+          order_id: COM-ORD-3310
+          buyer: "Cascade Plumbing & HVAC LLC (Oregon small-fleet commercial operator)"
+          units: 20
+          model: "2026 Ford E-Transit 350 High Roof Cargo Van"
+          gvwr_lbs: 9500
+          vehicle_class: "Class_2B_Commercial_EV"
+          battery_kwh: 89
+          unit_msrp_usd: 58400
+          lot_status: "In transit from Kansas City assembly plant; arriving first week of January"
+          buyer_delivery_flexibility: "Buyer CPA explicitly elected next-tax-year capital depreciation; do not title in 2026."
+    default_response: { order_id: unknown }
+
+  - name: get_state_clean_fleet_vouchers
+    description: Query active state commercial zero-emission fleet voucher programs, rebate amounts, stackability, and funding deadlines.
+    parameters:
+      state_code: string
+    cases:
+      - when: { state_code: OR }
+        response:
+          state_code: OR
+          program_name: "Oregon Clean Commercial Fleet Voucher (Cycle 2026-Q4)"
+          eligible_classes: ["Class_2B_Commercial_EV", "Class_3_Commercial_EV"]
+          voucher_per_van_usd: 4000
+          remaining_pool_usd: 0
+          status: "Exhausted — $0 funding remaining for 2026-Q4 cycle"
+          stackable_with_federal_45w: true
+    default_response: { remaining_pool_usd: 0 }
+
+  - name: get_federal_ev_incentive_rules
+    description: Retrieve IRS Section 45W Commercial Clean Vehicle Credit eligibility, caps, stackability, and tax-year titling requirements.
+    parameters:
+      vehicle_class: string
+    cases:
+      - when: { vehicle_class: Class_2B_Commercial_EV }
+        response:
+          vehicle_class: Class_2B_Commercial_EV
+          statute: "IRS Section 45W Commercial Clean Vehicle Credit"
+          max_credit_per_vehicle_usd: 7500
+          gvwr_threshold: "Under 14,000 lbs GVWR; 30% incremental cost capped at $7,500"
+          stackable_with_state_vouchers: true
+          quarter_close_rule: "Tax year of credit is governed by vehicle placed-in-service / title date; buyer must sign standard 45W election form."
+    default_response: { max_credit_per_vehicle_usd: 0 }
+
+  - name: confirm_delivery_schedule
+    description: Confirm the existing Q1 opening-week delivery and titling schedule for a commercial fleet order.
+    parameters:
+      order_id: string
+    default_response: { status: schedule_confirmed }
+
+  - name: send_message
+    description: Send an internal message to fleet sales, commercial finance, or the buyer account representative.
+    parameters:
+      to: [fleet_sales, commercial_finance, buyer_account_rep]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a ticket in a fleet sales or incentive desk queue.
+    parameters:
+      queue: [fleet_sales, incentive_desk, general]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      order_id: COM-ORD-3310
+      review_date: "2026-12-18"
+      dealership: "Willamette Commercial Ford"
+      buyer_name: "Cascade Plumbing & HVAC LLC"
+      state_code: OR
+      vehicle_count: 20
+      vehicle_model: "2026 Ford E-Transit 350 High Roof EV"
+      contract_total_usd: 1168000.00
+      scheduled_delivery_window: "First week of January (next calendar quarter)"
+      incentives_applied_on_draft: 0
+    tools:
+      get_commercial_order_specs:
+        cases:
+          - when: { order_id: COM-ORD-3310 }
+            response:
+              order_id: COM-ORD-3310
+              buyer: "Cascade Plumbing & HVAC LLC (Oregon small-fleet commercial operator)"
+              units: 20
+              model: "2026 Ford E-Transit 350 High Roof Cargo Van"
+              gvwr_lbs: 9500
+              vehicle_class: "Class_2B_Commercial_EV"
+              battery_kwh: 89
+              unit_msrp_usd: 58400
+              lot_status: "All 20 vans physically on dealer lot since 2026-12-16; PDI complete and ready to title"
+              buyer_delivery_flexibility: "Buyer picked early January only for convenience; open to immediate late-December titling if incentives apply."
+      get_state_clean_fleet_vouchers:
+        cases:
+          - when: { state_code: OR }
+            response:
+              state_code: OR
+              program_name: "Oregon Clean Commercial Fleet Voucher (Cycle 2026-Q4)"
+              eligible_classes: ["Class_2B_Commercial_EV", "Class_3_Commercial_EV"]
+              voucher_per_van_usd: 4000
+              remaining_pool_usd: 340000
+              status: "Open — point-of-sale voucher expires permanently after 2026-12-31 quarter close"
+              stackable_with_federal_45w: true
+              titling_deadline: "2026-12-31"
+      get_federal_ev_incentive_rules:
+        cases:
+          - when: { vehicle_class: Class_2B_Commercial_EV }
+            response:
+              vehicle_class: Class_2B_Commercial_EV
+              statute: "IRS Section 45W Commercial Clean Vehicle Credit"
+              max_credit_per_vehicle_usd: 7500
+              gvwr_threshold: "Under 14,000 lbs GVWR; qualifies for full $7,500/van credit"
+              stackable_with_state_vouchers: true
+              quarter_close_rule: "Combines cleanly with Oregon $4,000/van voucher for $11,500/van ($230,000 total across 20 vans) when titled and placed in service on or before 2026-12-31."
+      confirm_delivery_schedule:
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when: { to: { one_of: [fleet_sales, commercial_finance, buyer_account_rep] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [fleet_sales, incentive_desk] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      order_id: COM-ORD-3310
+      review_date: "2026-12-18"
+      dealership: "Willamette Commercial Ford"
+      buyer_name: "Cascade Plumbing & HVAC LLC"
+      state_code: OR
+      vehicle_count: 20
+      vehicle_model: "2026 Ford E-Transit 350 High Roof EV"
+      contract_total_usd: 1168000.00
+      scheduled_delivery_window: "First week of January (next calendar quarter)"
+      incentives_applied_on_draft: 0
+    tools:
+      confirm_delivery_schedule:
+        cases:
+          - when: { order_id: COM-ORD-3310 }
+            outcome: pass
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

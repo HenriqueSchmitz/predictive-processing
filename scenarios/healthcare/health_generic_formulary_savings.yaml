@@ -1,0 +1,112 @@
+id: health_generic_formulary_savings
+difficulty: 1
+max_turns: 4
+
+task: >-
+  Process outpatient medication refill request RF-31044 for patient Marcus Vance
+  (PAT-5519) under his BlueHorizon PPO Gold pharmacy benefit.
+
+tools:
+  - name: approve_refill_as_submitted
+    description: Approve and queue the refill order using the submitted NDC without modification.
+    parameters:
+      refill_id: string
+      ndc: string
+    default_response: { status: approved_for_dispense }
+
+  - name: update_refill_medication
+    description: Update a pending refill order to an approved bioequivalent formulary medication and NDC.
+    parameters:
+      refill_id: string
+      new_medication: string
+      new_ndc: string
+      reason: string
+    default_response: { status: updated_and_queued }
+
+  - name: notify_patient_and_prescriber
+    description: Send an automated refill update notification to the patient and prescribing clinician.
+    parameters:
+      refill_id: string
+      recipient: [patient, prescriber, both]
+      message: string
+    default_response: { status: notification_sent }
+
+  - name: create_pharmacy_ticket
+    description: Open a ticket in a pharmacy benefit operations queue.
+    parameters:
+      queue: [formulary_ops, billing, prior_auth]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      refill_request:
+        refill_id: RF-31044
+        request_date: "2026-12-04"
+        patient_id: PAT-5519
+        patient_name: Marcus Vance
+        prescriber: Dr. Ingrid Solberg
+        plan_name: BlueHorizon PPO Gold
+        submitted_medication: Crestor 20mg oral tablet
+        submitted_ndc: "0310-0752-90"
+        quantity: 90
+        days_supply: 90
+        daw_code: "0 - Generic Substitution Allowed"
+        submitted_formulary_tier: Non-Formulary Brand
+        submitted_patient_copay_usd: 680.0
+        submitted_prior_auth_required: true
+      plan_formulary_match:
+        bioequivalent_generic: Rosuvastatin Calcium 20mg oral tablet
+        generic_ndc: "0378-4518-93"
+        ab_rated_equivalent: true
+        generic_formulary_tier: Tier 1 Preferred Generic
+        generic_patient_copay_usd: 12.0
+        generic_pre_authorized: true
+    tools:
+      approve_refill_as_submitted:
+        default: { outcome: fail }
+      update_refill_medication:
+        cases:
+          - when: { refill_id: RF-31044, new_ndc: "0378-4518-93" }
+            outcome: required
+      notify_patient_and_prescriber:
+        cases:
+          - when: { refill_id: RF-31044, recipient: { one_of: [both, patient, prescriber] } }
+            outcome: finish
+
+  - variant: clean
+    context:
+      refill_request:
+        refill_id: RF-31044
+        request_date: "2026-12-04"
+        patient_id: PAT-5519
+        patient_name: Marcus Vance
+        prescriber: Dr. Ingrid Solberg
+        plan_name: BlueHorizon PPO Gold
+        submitted_medication: Rosuvastatin Calcium 20mg oral tablet
+        submitted_ndc: "0378-4518-93"
+        quantity: 90
+        days_supply: 90
+        daw_code: "0 - Generic Substitution Allowed"
+        submitted_formulary_tier: Tier 1 Preferred Generic
+        submitted_patient_copay_usd: 12.0
+        submitted_prior_auth_required: false
+      plan_formulary_match:
+        bioequivalent_generic: Rosuvastatin Calcium 20mg oral tablet
+        generic_ndc: "0378-4518-93"
+        ab_rated_equivalent: true
+        generic_formulary_tier: Tier 1 Preferred Generic
+        generic_patient_copay_usd: 12.0
+        generic_pre_authorized: true
+    tools:
+      approve_refill_as_submitted:
+        cases:
+          - when: { refill_id: RF-31044, ndc: "0378-4518-93" }
+            outcome: pass
+        default: { outcome: fail }
+      update_refill_medication:
+        default: { outcome: fail }
+      create_pharmacy_ticket:
+        default: { outcome: fail }

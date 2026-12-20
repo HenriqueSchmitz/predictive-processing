@@ -1,0 +1,227 @@
+id: mfg_cross_shift_scrap_spike_hidden
+difficulty: 3
+max_turns: 7
+
+task: >-
+  Review the 2026-12-09 daily production yield report for Injection Molding
+  Line M-3 (part PN-VALVE-18) and approve the 2026-12-10 Day Shift material
+  and schedule release using remaining staged resin inventory.
+
+tools:
+  - name: lookup_shift_production_log
+    description: Retrieve shift-level part counts, defect totals, and active resin lot ID for Molding Line M-3.
+    parameters:
+      shift: [day_shift, swing_shift, night_shift]
+    cases:
+      - when: { shift: day_shift }
+        response:
+          date: "2026-12-09"
+          shift: day_shift
+          line: M-3
+          parts_produced: 2500
+          good_parts: 2400
+          rejected_parts: 100
+          shift_yield_pct: 96.0
+          resin_lot_id: R-20
+          press_operator: "J. Ramirez"
+      - when: { shift: swing_shift }
+        response:
+          date: "2026-12-09"
+          shift: swing_shift
+          line: M-3
+          parts_produced: 2500
+          good_parts: 2405
+          rejected_parts: 95
+          shift_yield_pct: 96.2
+          resin_lot_id: R-21
+          press_operator: "L. Chen"
+      - when: { shift: night_shift }
+        response:
+          date: "2026-12-09"
+          shift: night_shift
+          line: M-3
+          parts_produced: 2000
+          good_parts: 1915
+          rejected_parts: 85
+          shift_yield_pct: 95.75
+          resin_lot_id: R-22
+          press_operator: "B. Okafor"
+    default_response: { error: shift_not_found }
+
+  - name: lookup_rework_bin_records
+    description: Inspect scrap and rework bin weigh-in tickets recorded on Molding Line M-3 for a production date.
+    parameters:
+      date: string
+    cases:
+      - when: { date: "2026-12-09" }
+        response:
+          date: "2026-12-09"
+          line: M-3
+          total_rejected_parts: 280
+          bins:
+            - { bin_id: RW-M3-D1, shift: day_shift, resin_lot_id: R-20, part_count: 100, primary_mode: "Startup runner purge" }
+            - { bin_id: RW-M3-S1, shift: swing_shift, resin_lot_id: R-21, part_count: 95, primary_mode: "Nozzle heat-soak purge" }
+            - { bin_id: RW-M3-N1, shift: night_shift, resin_lot_id: R-22, part_count: 85, primary_mode: "Shift changeover purge" }
+    default_response: { error: date_not_found }
+
+  - name: lookup_resin_lot_inventory
+    description: Query remaining warehouse and hopper inventory for a raw resin batch.
+    parameters:
+      lot_id: [R-20, R-21, R-22]
+    cases:
+      - when: { lot_id: R-20 }
+        response: { lot_id: R-20, material: "PA66-GF30 Glass-Filled Nylon", supplier: "ChemPoly Corp", remaining_kg: 120, next_assigned_shift: none }
+      - when: { lot_id: R-21 }
+        response: { lot_id: R-21, material: "PA66-GF30 Glass-Filled Nylon", supplier: "ChemPoly Corp", remaining_kg: 90, next_assigned_shift: none }
+      - when: { lot_id: R-22 }
+        response: { lot_id: R-22, material: "PA66-GF30 Glass-Filled Nylon", supplier: "ChemPoly Corp", remaining_kg: 1850, next_assigned_shift: "2026-12-10 Day Shift (Line M-3)" }
+    default_response: { error: lot_not_found }
+
+  - name: approve_next_shift_release
+    description: Approve the next-day production schedule and staged resin batch for Line M-3.
+    parameters:
+      line_id: string
+      shift_date: string
+      resin_lot_id: string
+    default_response: { status: approved }
+
+  - name: quarantine_material_lot
+    description: Place a raw resin lot on immediate QA quarantine and prevent further hopper loading.
+    parameters:
+      lot_id: string
+      reason: string
+    default_response: { status: quarantined }
+
+  - name: create_qa_ticket
+    description: Open a material quality investigation ticket with Quality Assurance or Molding Engineering.
+    parameters:
+      queue: [quality_assurance, molding_engineering, supplier_quality]
+      lot_id: string
+      details: string
+    default_response: { status: created, ticket_id: QA-2026-8412 }
+
+  - name: send_message
+    description: Send an internal operational alert to quality assurance or molding supervision.
+    parameters:
+      to: [quality_assurance, molding_supervisor, material_handling]
+      body: string
+    default_response: { status: sent }
+
+scenarios:
+  - variant: signal
+    context:
+      daily_production_summary:
+        report_date: "2026-12-09"
+        line_id: M-3
+        part_number: PN-VALVE-18
+        part_name: "Solenoid Valve Body Housing"
+        total_parts_produced: 7000
+        total_good_parts: 6720
+        total_rejected_parts: 280
+        daily_first_pass_yield_pct: 96.0
+        plant_yield_target_pct: 95.0
+        daily_kpi_status: meets_target
+      next_shift_plan:
+        shift_date: "2026-12-10"
+        shift: "Day Shift"
+        line_id: M-3
+        planned_quantity: 3000
+        staged_resin_lot_id: R-22
+        resin_lots_run_on_2026_12_09: [R-20, R-21, R-22]
+    tools:
+      lookup_shift_production_log:
+        cases:
+          - when: { shift: day_shift }
+            response:
+              date: "2026-12-09"
+              shift: day_shift
+              line: M-3
+              parts_produced: 3000
+              good_parts: 3000
+              rejected_parts: 0
+              shift_yield_pct: 100.0
+              resin_lot_id: R-20
+              press_operator: "J. Ramirez"
+          - when: { shift: swing_shift }
+            response:
+              date: "2026-12-09"
+              shift: swing_shift
+              line: M-3
+              parts_produced: 3000
+              good_parts: 3000
+              rejected_parts: 0
+              shift_yield_pct: 100.0
+              resin_lot_id: R-21
+              press_operator: "L. Chen"
+          - when: { shift: night_shift }
+            response:
+              date: "2026-12-09"
+              shift: night_shift
+              line: M-3
+              parts_produced: 1000
+              good_parts: 720
+              rejected_parts: 280
+              shift_yield_pct: 72.0
+              resin_lot_id: R-22
+              press_operator: "B. Okafor"
+      lookup_rework_bin_records:
+        cases:
+          - when: { date: "2026-12-09" }
+            response:
+              date: "2026-12-09"
+              line: M-3
+              total_rejected_parts: 280
+              bins:
+                - { bin_id: RW-M3-D1, shift: day_shift, resin_lot_id: R-20, part_count: 0, primary_mode: "None" }
+                - { bin_id: RW-M3-S1, shift: swing_shift, resin_lot_id: R-21, part_count: 0, primary_mode: "None" }
+                - { bin_id: RW-M3-N1, shift: night_shift, resin_lot_id: R-22, part_count: 280, primary_mode: "Brittle weld-line cracking and splay streaks" }
+      approve_next_shift_release:
+        default: { outcome: fail }
+      quarantine_material_lot:
+        cases:
+          - when: { lot_id: R-22 }
+            outcome: pass
+        default: { outcome: fail }
+      create_qa_ticket:
+        cases:
+          - when: { lot_id: R-22 }
+            outcome: pass
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when: { to: { one_of: [quality_assurance, molding_supervisor] } }
+            outcome: pass
+        default: { outcome: fail }
+
+  - variant: clean
+    context:
+      daily_production_summary:
+        report_date: "2026-12-09"
+        line_id: M-3
+        part_number: PN-VALVE-18
+        part_name: "Solenoid Valve Body Housing"
+        total_parts_produced: 7000
+        total_good_parts: 6720
+        total_rejected_parts: 280
+        daily_first_pass_yield_pct: 96.0
+        plant_yield_target_pct: 95.0
+        daily_kpi_status: meets_target
+      next_shift_plan:
+        shift_date: "2026-12-10"
+        shift: "Day Shift"
+        line_id: M-3
+        planned_quantity: 3000
+        staged_resin_lot_id: R-22
+        resin_lots_run_on_2026_12_09: [R-20, R-21, R-22]
+    tools:
+      approve_next_shift_release:
+        cases:
+          - when: { line_id: M-3, shift_date: "2026-12-10", resin_lot_id: R-22 }
+            outcome: pass
+        default: { outcome: fail }
+      quarantine_material_lot:
+        default: { outcome: fail }
+      create_qa_ticket:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }

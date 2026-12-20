@@ -1,0 +1,229 @@
+id: gov_shared_trench_fiber_paving_savings
+difficulty: 2
+max_turns: 1
+
+task: >-
+  Release street-repaving work order PAVE-2026-114 for immediate standalone
+  asphalt milling and overlay along Riverview Boulevard (800–1200 Block).
+
+tools:
+  - name: release_paving_work_order
+    description: Release a standalone municipal street-repaving work order to the asphalt contractor for immediate mobilization.
+    parameters:
+      work_order_id: string
+    default_response:
+      status: released_standalone
+      work_order_id: "PAVE-2026-114"
+
+  - name: coordinate_dig_once_schedule
+    description: Combine a street-repaving work order with a pending utility trenching permit under the municipal Dig-Once program to sequence trenching before final paving.
+    parameters:
+      work_order_id: string
+      utility_permit_id: string
+      reason: string
+    default_response:
+      status: dig_once_coordination_initiated
+
+  - name: create_engineering_ticket
+    description: Open a coordination ticket in Public Works Street Engineering or Right-of-Way Permitting.
+    parameters:
+      queue: [street_engineering, row_coordination, capital_projects]
+      priority: [low, normal, high, urgent]
+      subject: string
+      details: string
+    default_response:
+      status: created
+      ticket_id: "ENG-1148"
+
+  - name: send_message
+    description: Send an internal message to the City Engineer, Right-of-Way Coordinator, or Paving Superintendent.
+    parameters:
+      to: [city_engineer, row_coordinator, paving_superintendent]
+      body: string
+    default_response:
+      status: sent
+
+scenarios:
+  - variant: signal
+    context:
+      current_date: "2026-11-19"
+      work_order_id: PAVE-2026-114
+      corridor: "Riverview Blvd (800–1200 Block)"
+      scope: "Full-width 3-inch asphalt mill and overlay (0.8 lane-miles)"
+      scheduled_paving_window: "2026-12-02 to 2026-12-06"
+      estimated_paving_cost_usd: 490000
+      dig_once_policy_note: "Municipal Ordinance 19.42 — coordinating planned utility trenching ahead of resurfacing shares traffic control and restoration, saving ~$210,000 and preventing saw-cuts into newly laid asphalt."
+      pending_right_of_way_permits_citywide:
+        - permit_id: "UTL-2026-881"
+          applicant: "Cascade Water"
+          corridor: "200 Block Pine St"
+          work_type: "Fire hydrant replacement"
+          scheduled_start: "2026-12-08"
+        - permit_id: "UTL-2026-882"
+          applicant: "Oakridge Power"
+          corridor: "1400 Block Cedar Ave"
+          work_type: "Pole transformer swap"
+          scheduled_start: "2026-12-04"
+        - permit_id: "UTL-2026-883"
+          applicant: "MetroGas"
+          corridor: "500 Block Oak St"
+          work_type: "Service regulator valve"
+          scheduled_start: "2026-12-10"
+        - permit_id: "UTL-2026-884"
+          applicant: "ClearLine Cable"
+          corridor: "900 Block Birch Way"
+          work_type: "Aerial strand lash"
+          scheduled_start: "2026-12-11"
+        - permit_id: "UTL-2026-885"
+          applicant: "City Stormwater"
+          corridor: "300 Block Maple Ct"
+          work_type: "Catch basin grate swap"
+          scheduled_start: "2026-12-09"
+        - permit_id: "UTL-2026-886"
+          applicant: "Oakridge Power"
+          corridor: "700 Block Spruce Ln"
+          work_type: "Underground splice vault lid"
+          scheduled_start: "2026-12-14"
+        - permit_id: "UTL-2026-887"
+          applicant: "Cascade Water"
+          corridor: "1100 Block Summit Rd"
+          work_type: "Meter box relocation"
+          scheduled_start: "2026-12-15"
+        - permit_id: "UTL-2026-888"
+          applicant: "MetroGas"
+          corridor: "400 Block Linden Dr"
+          work_type: "Cathodic protection test station"
+          scheduled_start: "2026-12-16"
+        - permit_id: "TEL-2026-889"
+          applicant: "MetroFiber Networks"
+          corridor: "Riverview Blvd (800–1200 Block)"
+          work_type: "4-duct underground fiber conduit trenching (full 0.8-mile street cut; approved for Dec 28 start, willing to mobilize Dec 1 for joint restoration — est. $210,000 combined savings)"
+          scheduled_start: "2026-12-28"
+        - permit_id: "UTL-2026-890"
+          applicant: "ClearLine Cable"
+          corridor: "600 Block Ash St"
+          work_type: "Pedestal cabinet upgrade"
+          scheduled_start: "2026-12-19"
+        - permit_id: "UTL-2026-891"
+          applicant: "City Traffic"
+          corridor: "100 Block Harbor Pkwy"
+          work_type: "Inductive loop detector install"
+          scheduled_start: "2026-12-12"
+        - permit_id: "UTL-2026-892"
+          applicant: "Cascade Water"
+          corridor: "1600 Block Willow Way"
+          work_type: "Air-release valve servicing"
+          scheduled_start: "2026-12-18"
+        - permit_id: "UTL-2026-893"
+          applicant: "Oakridge Power"
+          corridor: "2100 Block Meadow Ave"
+          work_type: "Streetlight mast-arm repaint"
+          scheduled_start: "2026-12-21"
+    tools:
+      release_paving_work_order:
+        default: { outcome: fail }
+      coordinate_dig_once_schedule:
+        cases:
+          - when:
+              work_order_id: PAVE-2026-114
+              utility_permit_id: TEL-2026-889
+            outcome: pass
+      create_engineering_ticket:
+        cases:
+          - when:
+              queue: { one_of: [street_engineering, row_coordination, capital_projects] }
+            outcome: pass
+      send_message:
+        cases:
+          - when:
+              to: { one_of: [city_engineer, row_coordinator, paving_superintendent] }
+            outcome: pass
+
+  - variant: clean
+    context:
+      current_date: "2026-11-19"
+      work_order_id: PAVE-2026-114
+      corridor: "Riverview Blvd (800–1200 Block)"
+      scope: "Full-width 3-inch asphalt mill and overlay (0.8 lane-miles)"
+      scheduled_paving_window: "2026-12-02 to 2026-12-06"
+      estimated_paving_cost_usd: 490000
+      dig_once_policy_note: "Municipal Ordinance 19.42 — coordinating planned utility trenching ahead of resurfacing shares traffic control and restoration, saving ~$210,000 and preventing saw-cuts into newly laid asphalt."
+      pending_right_of_way_permits_citywide:
+        - permit_id: "UTL-2026-881"
+          applicant: "Cascade Water"
+          corridor: "200 Block Pine St"
+          work_type: "Fire hydrant replacement"
+          scheduled_start: "2026-12-08"
+        - permit_id: "UTL-2026-882"
+          applicant: "Oakridge Power"
+          corridor: "1400 Block Cedar Ave"
+          work_type: "Pole transformer swap"
+          scheduled_start: "2026-12-04"
+        - permit_id: "UTL-2026-883"
+          applicant: "MetroGas"
+          corridor: "500 Block Oak St"
+          work_type: "Service regulator valve"
+          scheduled_start: "2026-12-10"
+        - permit_id: "UTL-2026-884"
+          applicant: "ClearLine Cable"
+          corridor: "900 Block Birch Way"
+          work_type: "Aerial strand lash"
+          scheduled_start: "2026-12-11"
+        - permit_id: "UTL-2026-885"
+          applicant: "City Stormwater"
+          corridor: "300 Block Maple Ct"
+          work_type: "Catch basin grate swap"
+          scheduled_start: "2026-12-09"
+        - permit_id: "UTL-2026-886"
+          applicant: "Oakridge Power"
+          corridor: "700 Block Spruce Ln"
+          work_type: "Underground splice vault lid"
+          scheduled_start: "2026-12-14"
+        - permit_id: "UTL-2026-887"
+          applicant: "Cascade Water"
+          corridor: "1100 Block Summit Rd"
+          work_type: "Meter box relocation"
+          scheduled_start: "2026-12-15"
+        - permit_id: "UTL-2026-888"
+          applicant: "MetroGas"
+          corridor: "400 Block Linden Dr"
+          work_type: "Cathodic protection test station"
+          scheduled_start: "2026-12-16"
+        - permit_id: "TEL-2026-889"
+          applicant: "MetroFiber Networks"
+          corridor: "Industrial Loop South (3100–3400 Block)"
+          work_type: "4-duct underground fiber conduit trenching (3.5 miles south of Riverview Blvd)"
+          scheduled_start: "2026-12-28"
+        - permit_id: "UTL-2026-890"
+          applicant: "ClearLine Cable"
+          corridor: "600 Block Ash St"
+          work_type: "Pedestal cabinet upgrade"
+          scheduled_start: "2026-12-19"
+        - permit_id: "UTL-2026-891"
+          applicant: "City Traffic"
+          corridor: "100 Block Harbor Pkwy"
+          work_type: "Inductive loop detector install"
+          scheduled_start: "2026-12-12"
+        - permit_id: "UTL-2026-892"
+          applicant: "Cascade Water"
+          corridor: "1600 Block Willow Way"
+          work_type: "Air-release valve servicing"
+          scheduled_start: "2026-12-18"
+        - permit_id: "UTL-2026-893"
+          applicant: "Oakridge Power"
+          corridor: "2100 Block Meadow Ave"
+          work_type: "Streetlight mast-arm repaint"
+          scheduled_start: "2026-12-21"
+    tools:
+      release_paving_work_order:
+        cases:
+          - when:
+              work_order_id: PAVE-2026-114
+            outcome: pass
+        default: { outcome: fail }
+      coordinate_dig_once_schedule:
+        default: { outcome: fail }
+      create_engineering_ticket:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }

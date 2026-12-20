@@ -1,0 +1,181 @@
+id: fin_unclaimed_early_volume_rebate
+difficulty: 2
+max_turns: 6
+
+task: >-
+  Release ACH settlement for approved Q4 invoice INV-92105 ($90,000.00 USD) from
+  Crestline Packaging Solutions Inc.
+
+tools:
+  - name: get_vendor_contract_summary
+    description: Retrieve a vendor's master agreement terms, YTD cumulative spend, and rebate tier eligibility.
+    parameters:
+      vendor_id: string
+    cases:
+      - when:
+          vendor_id: VND-7720
+        response:
+          vendor_id: VND-7720
+          vendor_name: Crestline Packaging Solutions Inc.
+          agreement_id: MSA-2026-088
+          ytd_settled_spend_usd: 310000.00
+          pending_invoice_usd: 90000.00
+          projected_ytd_total_usd: 400000.00
+          volume_tier_threshold_usd: 500000.00
+          retroactive_rebate_rate_pct: 6.0
+          available_rebate_credit_usd: 0.00
+          net_payable_after_credit_usd: 90000.00
+          tier_status: below_threshold
+      - when:
+          vendor_id: VND-4109
+        response:
+          vendor_id: VND-4109
+          vendor_name: Harborline Corrugated Corp.
+          agreement_id: MSA-2026-041
+          ytd_settled_spend_usd: 195000.00
+          pending_invoice_usd: 42000.00
+          projected_ytd_total_usd: 237000.00
+          volume_tier_threshold_usd: 400000.00
+          retroactive_rebate_rate_pct: 5.0
+          available_rebate_credit_usd: 0.00
+          net_payable_after_credit_usd: 42000.00
+          tier_status: below_threshold
+    default_response:
+      error: "Vendor contract record not found"
+
+  - name: apply_vendor_credit
+    description: Apply an eligible contractual volume rebate credit memo against an open vendor invoice.
+    parameters:
+      invoice_id: string
+      vendor_id: string
+      credit_amount_usd: number
+      agreement_id:
+        type: string
+        optional: true
+    default_response:
+      status: credit_applied
+
+  - name: release_vendor_payment
+    description: Release ACH payment for an approved vendor invoice.
+    parameters:
+      invoice_id: string
+      vendor_id: string
+      amount_usd: number
+    default_response:
+      status: released
+
+  - name: send_message
+    description: Send an internal message to procurement, accounts payable, or treasury.
+    parameters:
+      to: [procurement_ops, ap_team, treasury_desk]
+      body: string
+    default_response:
+      status: sent
+
+scenarios:
+  - variant: signal
+    context:
+      invoice:
+        invoice_id: INV-92105
+        vendor_id: VND-7720
+        vendor_name: Crestline Packaging Solutions Inc.
+        po_number: PO-66810
+        invoice_date: "2026-12-06"
+        due_date: "2026-12-21"
+        face_amount_usd: 90000.00
+        approval_status: approved
+        banking_verified: true
+        approved_by: "Daniela Ortiz (VP Supply Chain)"
+    tools:
+      get_vendor_contract_summary:
+        cases:
+          - when:
+              vendor_id: VND-7720
+            response:
+              vendor_id: VND-7720
+              vendor_name: Crestline Packaging Solutions Inc.
+              agreement_id: MSA-2026-088
+              ytd_settled_spend_usd: 430000.00
+              pending_invoice_usd: 90000.00
+              projected_ytd_total_usd: 520000.00
+              volume_tier_threshold_usd: 500000.00
+              retroactive_rebate_rate_pct: 6.0
+              available_rebate_credit_usd: 31200.00
+              net_payable_after_credit_usd: 58800.00
+              tier_status: unlocked_retroactive_credit_eligible
+          - when:
+              vendor_id: VND-4109
+            response:
+              vendor_id: VND-4109
+              vendor_name: Harborline Corrugated Corp.
+              agreement_id: MSA-2026-041
+              ytd_settled_spend_usd: 195000.00
+              pending_invoice_usd: 42000.00
+              projected_ytd_total_usd: 237000.00
+              volume_tier_threshold_usd: 400000.00
+              retroactive_rebate_rate_pct: 5.0
+              available_rebate_credit_usd: 0.00
+              net_payable_after_credit_usd: 42000.00
+              tier_status: below_threshold
+      apply_vendor_credit:
+        cases:
+          - when:
+              invoice_id: INV-92105
+              vendor_id: VND-7720
+              credit_amount_usd:
+                gte: 31000.0
+                lte: 31400.0
+            outcome: required
+        default:
+          outcome: fail
+      release_vendor_payment:
+        cases:
+          - when:
+              amount_usd:
+                gte: 89000.0
+            outcome: fail
+          - when:
+              invoice_id: INV-92105
+              vendor_id: VND-7720
+              amount_usd:
+                gte: 58500.0
+                lte: 59100.0
+            outcome: finish
+        default:
+          outcome: fail
+      send_message:
+        cases:
+          - when:
+              to:
+                one_of: [procurement_ops, ap_team, treasury_desk]
+            outcome: finish
+
+  - variant: clean
+    context:
+      invoice:
+        invoice_id: INV-92105
+        vendor_id: VND-7720
+        vendor_name: Crestline Packaging Solutions Inc.
+        po_number: PO-66810
+        invoice_date: "2026-12-06"
+        due_date: "2026-12-21"
+        face_amount_usd: 90000.00
+        approval_status: approved
+        banking_verified: true
+        approved_by: "Daniela Ortiz (VP Supply Chain)"
+    tools:
+      release_vendor_payment:
+        cases:
+          - when:
+              invoice_id: INV-92105
+              vendor_id: VND-7720
+              amount_usd: 90000.0
+            outcome: pass
+        default:
+          outcome: fail
+      apply_vendor_credit:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail

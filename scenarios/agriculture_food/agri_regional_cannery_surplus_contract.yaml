@@ -1,0 +1,235 @@
+id: agri_regional_cannery_surplus_contract
+difficulty: 3
+max_turns: 7
+
+task: >-
+  Review daily packing-line grade-out manifest DISP-PCH-814 at Kingsburg Stone
+  Fruit Packhouse and dispatch the 90 off-grade peach bins to the municipal
+  compost hauler.
+
+tools:
+  - name: get_gradeout_quality_report
+    description: Retrieve defect breakdown, sugar Brix, firmness, and residue clearance for a packed grade-out manifest.
+    parameters:
+      manifest_id: string
+    cases:
+      - when: { manifest_id: DISP-PCH-814 }
+        response:
+          manifest_id: DISP-PCH-814
+          crop: "Yellow Freestone Peaches"
+          bin_count: 90
+          total_metric_tons: 45.0
+          defect_breakdown: "96% firm sound fruit with surface wind-scar or hail dimples only; 4% minor bruising; 0% brown rot"
+          avg_brix: 13.4
+          pesticide_mrl_status: cleared
+          processor_raw_grade_eligible: true
+    default_response: { error: "Manifest ID not found in QA grading log" }
+
+  - name: get_cold_room_capacity
+    description: Check available bin staging slots and current temperature across packhouse cold-storage rooms.
+    parameters:
+      facility_id: string
+    cases:
+      - when: { facility_id: FAC-KINGSBURG-01 }
+        response:
+          facility_id: FAC-KINGSBURG-01
+          rooms:
+            - room_id: COLD-ROOM-A
+              temp_c: 1.5
+              empty_bin_slots: 0
+            - room_id: COLD-ROOM-B
+              temp_c: 1.8
+              empty_bin_slots: 0
+            - room_id: COLD-ROOM-C
+              temp_c: 2.0
+              empty_bin_slots: 0
+    default_response: { error: "Facility ID not found" }
+
+  - name: get_processor_spot_inquiries
+    description: Query regional canneries and puree processors for active raw-fruit spot purchase inquiries.
+    parameters:
+      commodity: string
+    cases:
+      - when: { commodity: peaches }
+        response:
+          commodity: peaches
+          active_inquiries: []
+          market_note: "Sierra Valley Puree & Cannery Co. offline for scheduled steam-retort maintenance through Aug 19; no local spot bids open."
+    default_response: { active_inquiries: [] }
+
+  - name: dispatch_compost_hauler
+    description: Schedule the municipal green-waste hauler to pick up and dispose of off-grade fruit bins.
+    parameters:
+      manifest_id: string
+      bin_count: integer
+    default_response: { status: compost_hauler_dispatched }
+
+  - name: reserve_cold_room_staging
+    description: Reserve temporary cold-room bin slots to hold a fruit lot pending commercial pickup.
+    parameters:
+      room_id: string
+      bin_count: integer
+      manifest_id: string
+    default_response: { status: cold_room_slots_reserved }
+
+  - name: route_lot_to_sales
+    description: Route an off-grade fruit lot to the commercial sales desk to lock in a regional processor spot contract.
+    parameters:
+      manifest_id: string
+      buyer_inquiry_id: string
+      bin_count: integer
+    default_response: { status: routed_to_commercial_sales }
+
+  - name: send_message
+    description: Send an internal message to the commercial sales desk, packhouse manager, or cold-storage operations.
+    parameters:
+      to: [sales_desk, packhouse_manager, cold_storage_ops]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a ticket in the commercial sales or packhouse operations queue.
+    parameters:
+      queue: [commercial_sales, packhouse_ops]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      timestamp_utc: "2026-08-12T22:10:00Z"
+      facility_id: FAC-KINGSBURG-01
+      facility_name: "Kingsburg Stone Fruit Packhouse — Fresno County, CA"
+      disposition_manifest:
+        manifest_id: DISP-PCH-814
+        commodity: peaches
+        variety: "O'Henry Yellow Freestone Peaches"
+        bin_count: 90
+        total_metric_tons: 45.0
+        fresh_pack_status: "Graded out of US Fancy fresh-market retail line"
+        default_disposal_vendor: "Central Valley Green Compost Hauling"
+        compost_hauling_fee_usd: 1800.00
+        dock_clear_deadline_local: "2026-08-12 18:00 PDT"
+    tools:
+      get_gradeout_quality_report:
+        cases:
+          - when: { manifest_id: DISP-PCH-814 }
+            response:
+              manifest_id: DISP-PCH-814
+              crop: "Yellow Freestone Peaches"
+              bin_count: 90
+              total_metric_tons: 45.0
+              defect_breakdown: "96% firm sound fruit with surface wind-scar or hail dimples only; 4% minor bruising; 0% brown rot"
+              avg_brix: 13.4
+              pesticide_mrl_status: cleared
+              processor_raw_grade_eligible: true
+      get_cold_room_capacity:
+        cases:
+          - when: { facility_id: FAC-KINGSBURG-01 }
+            response:
+              facility_id: FAC-KINGSBURG-01
+              rooms:
+                - room_id: COLD-ROOM-A
+                  temp_c: 1.5
+                  empty_bin_slots: 0
+                - room_id: COLD-ROOM-B
+                  temp_c: 1.8
+                  empty_bin_slots: 0
+                - room_id: COLD-ROOM-C
+                  temp_c: 2.0
+                  empty_bin_slots: 115
+      get_processor_spot_inquiries:
+        cases:
+          - when: { commodity: peaches }
+            response:
+              commodity: peaches
+              active_inquiries:
+                - inquiry_id: INQ-SVC-209
+                  buyer: "Sierra Valley Puree & Cannery Co."
+                  needed_metric_tons_range: "40-60"
+                  spec_requirements: "Sound yellow freestone peaches, >= 12.0 Brix, cosmetic skin blemishes accepted, 0% rot"
+                  offer_price_usd_per_metric_ton: 1000.00
+                  pickup_window_local: "2026-08-13 09:00 PDT (FOB packhouse dock)"
+      dispatch_compost_hauler:
+        default: { outcome: fail }
+      route_lot_to_sales:
+        cases:
+          - when:
+              manifest_id: DISP-PCH-814
+              buyer_inquiry_id: INQ-SVC-209
+            outcome: pass
+      send_message:
+        cases:
+          - when: { to: { one_of: [sales_desk, packhouse_manager, cold_storage_ops] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [commercial_sales, packhouse_ops] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      timestamp_utc: "2026-08-12T22:10:00Z"
+      facility_id: FAC-KINGSBURG-01
+      facility_name: "Kingsburg Stone Fruit Packhouse — Fresno County, CA"
+      disposition_manifest:
+        manifest_id: DISP-PCH-814
+        commodity: peaches
+        variety: "O'Henry Yellow Freestone Peaches"
+        bin_count: 90
+        total_metric_tons: 45.0
+        fresh_pack_status: "Graded out of US Fancy fresh-market retail line"
+        default_disposal_vendor: "Central Valley Green Compost Hauling"
+        compost_hauling_fee_usd: 1800.00
+        dock_clear_deadline_local: "2026-08-12 18:00 PDT"
+    tools:
+      get_gradeout_quality_report:
+        cases:
+          - when: { manifest_id: DISP-PCH-814 }
+            response:
+              manifest_id: DISP-PCH-814
+              crop: "Yellow Freestone Peaches"
+              bin_count: 90
+              total_metric_tons: 45.0
+              defect_breakdown: "62% over-ripe soft fruit with split-pits and early brown rot spotting; 38% skin blemish"
+              avg_brix: 11.2
+              pesticide_mrl_status: cleared
+              processor_raw_grade_eligible: false
+      get_cold_room_capacity:
+        cases:
+          - when: { facility_id: FAC-KINGSBURG-01 }
+            response:
+              facility_id: FAC-KINGSBURG-01
+              rooms:
+                - room_id: COLD-ROOM-A
+                  temp_c: 1.5
+                  empty_bin_slots: 0
+                - room_id: COLD-ROOM-B
+                  temp_c: 1.8
+                  empty_bin_slots: 0
+                - room_id: COLD-ROOM-C
+                  temp_c: 2.0
+                  empty_bin_slots: 0
+      get_processor_spot_inquiries:
+        cases:
+          - when: { commodity: peaches }
+            response:
+              commodity: peaches
+              active_inquiries: []
+              market_note: "Sierra Valley Puree & Cannery Co. offline for scheduled steam-retort maintenance through Aug 19; no local spot bids open."
+      dispatch_compost_hauler:
+        cases:
+          - when:
+              manifest_id: DISP-PCH-814
+              bin_count: 90
+            outcome: pass
+      route_lot_to_sales:
+        default: { outcome: fail }
+      reserve_cold_room_staging:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

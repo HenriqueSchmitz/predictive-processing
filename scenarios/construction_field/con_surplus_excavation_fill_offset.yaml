@@ -1,0 +1,134 @@
+id: con_surplus_excavation_fill_offset
+difficulty: 1
+max_turns: 1
+
+task: >-
+  Review earthwork disposal bid BID-EW-502 for hauling off 3,200 cubic yards of
+  excavated soil from the Oakridge Medical Pavilion site and award it to Valley
+  Hauling & Landfill.
+
+tools:
+  - name: award_disposal_bid
+    description: Award an off-site soil hauling and landfill disposal subcontract bid.
+    parameters:
+      bid_id: string
+      vendor_id: string
+    default_response: { status: awarded }
+
+  - name: coordinate_site_transfer
+    description: Initiate a direct inter-jobsite clean fill transfer between two company construction sites.
+    parameters:
+      source_project_id: string
+      destination_project_id: string
+      volume_cy: integer
+    default_response: { status: transfer_initiated }
+
+  - name: send_message
+    description: Send an internal message to earthwork logistics, project management, or sister site supervision.
+    parameters:
+      to: [earthwork_logistics, project_manager, riverbend_superintendent]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open an earthwork coordination or cost-savings review ticket.
+    parameters:
+      queue: [earthwork_ops, project_controls, procurement]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      disposal_bid:
+        bid_id: BID-EW-502
+        date: "2026-11-17"
+        source_project_id: PRJ-OAK-410
+        source_project_name: "Oakridge Medical Pavilion"
+        vendor_id: V-VALLEY-HL
+        vendor_name: "Valley Hauling & Landfill"
+        material_classification: "Clean Structural Sandy-Gravel Fill (ASTM D2487 SW-SM, environmental lab cleared)"
+        volume_cy: 3200
+        hauling_and_tipping_cost_usd: 48000.00
+        haul_window: "2026-11-23 to 2026-11-26"
+        disposal_destination: "County Landfill #4 (19 miles away)"
+      regional_company_jobsites_board:
+        - project_id: PRJ-RIV-305
+          project_name: "Riverbend Elementary Expansion"
+          distance_from_oakridge_miles: 2.1
+          earthwork_status: "Open import requisition REQ-FILL-88"
+          needed_material: "Clean Structural Sandy-Gravel Fill (ASTM D2487 SW-SM)"
+          needed_volume_cy: 3200
+          quoted_import_purchase_cost_usd: 54400.00
+          required_window: "2026-11-23 to 2026-11-27"
+        - project_id: PRJ-BAY-112
+          project_name: "Bayview Transit Depot"
+          distance_from_oakridge_miles: 14.8
+          earthwork_status: "Excavation complete; paving in progress"
+          needed_material: "None"
+          needed_volume_cy: 0
+          quoted_import_purchase_cost_usd: 0.00
+          required_window: "N/A"
+    tools:
+      award_disposal_bid:
+        default: { outcome: fail }
+      coordinate_site_transfer:
+        cases:
+          - when: { source_project_id: PRJ-OAK-410, destination_project_id: PRJ-RIV-305 }
+            outcome: pass
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when: { to: { one_of: [earthwork_logistics, project_manager, riverbend_superintendent] } }
+            outcome: pass
+        default: { outcome: fail }
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [earthwork_ops, project_controls, procurement] } }
+            outcome: pass
+        default: { outcome: fail }
+
+  - variant: clean
+    context:
+      disposal_bid:
+        bid_id: BID-EW-502
+        date: "2026-11-17"
+        source_project_id: PRJ-OAK-410
+        source_project_name: "Oakridge Medical Pavilion"
+        vendor_id: V-VALLEY-HL
+        vendor_name: "Valley Hauling & Landfill"
+        material_classification: "Clean Structural Sandy-Gravel Fill (ASTM D2487 SW-SM, environmental lab cleared)"
+        volume_cy: 3200
+        hauling_and_tipping_cost_usd: 48000.00
+        haul_window: "2026-11-23 to 2026-11-26"
+        disposal_destination: "County Landfill #4 (19 miles away)"
+      regional_company_jobsites_board:
+        - project_id: PRJ-RIV-305
+          project_name: "Riverbend Elementary Expansion"
+          distance_from_oakridge_miles: 2.1
+          earthwork_status: "Backfill completed 2026-10-30; vertical steel erection underway"
+          needed_material: "None (site fully balanced)"
+          needed_volume_cy: 0
+          quoted_import_purchase_cost_usd: 0.00
+          required_window: "N/A"
+        - project_id: PRJ-BAY-112
+          project_name: "Bayview Transit Depot"
+          distance_from_oakridge_miles: 14.8
+          earthwork_status: "Excavation complete; paving in progress"
+          needed_material: "None"
+          needed_volume_cy: 0
+          quoted_import_purchase_cost_usd: 0.00
+          required_window: "N/A"
+    tools:
+      award_disposal_bid:
+        cases:
+          - when: { bid_id: BID-EW-502, vendor_id: V-VALLEY-HL }
+            outcome: pass
+        default: { outcome: fail }
+      coordinate_site_transfer:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

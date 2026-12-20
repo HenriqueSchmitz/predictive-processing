@@ -1,0 +1,161 @@
+id: pers_silent_autopay_expired_card
+difficulty: 3
+max_turns: 7
+
+task: >-
+  Close out and archive the November 2026 household monthly budget ledger
+  BUDGET-2026-11 as reconciled.
+
+tools:
+  - name: get_bank_and_card_transactions
+    description: Fetch posted checking and credit card transactions for a billing month.
+    parameters:
+      month: string
+    default_response: { error: "No transaction ledger found for month" }
+
+  - name: get_card_replacement_log
+    description: Look up recent credit or debit card expirations, reissues, and card number changes.
+    parameters:
+      account_holder: string
+    default_response: { error: "No card log found" }
+
+  - name: get_biller_autopay_status
+    description: Query linked home biller portals for current payment status and payment method on file.
+    parameters:
+      month: string
+    default_response: { error: "Biller portal status unavailable" }
+
+  - name: close_monthly_budget
+    description: Mark a monthly household budget ledger as reconciled and archive it.
+    parameters:
+      budget_id: string
+    default_response: { status: budget_closed }
+
+  - name: send_message
+    description: Send a message to the household account holder about billing or budget items.
+    parameters:
+      to: [trevor_lin]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_reminder_task
+    description: Create a high-priority follow-up task on the household to-do list.
+    parameters:
+      title: string
+      due_date: string
+      notes: string
+    default_response: { status: task_created }
+
+scenarios:
+  - variant: signal
+    context:
+      current_time: "2026-12-01T09:30:00-05:00"
+      account_holder: trevor_lin
+      budget_summary:
+        budget_id: BUDGET-2026-11
+        month: "2026-11"
+        dashboard_banner: "All 6 scheduled household bills configured on Auto-Pay"
+        expected_recurring_bills:
+          - { biller: "First National Mortgage", expected_usd: 2420.00, autopay_method: checking_ach }
+          - { biller: "Metro Electric & Gas", expected_usd: 148.20, autopay_method: checking_ach }
+          - { biller: "Sonic Fiber Internet", expected_usd: 75.00, autopay_method: visa_9104 }
+          - { biller: "City Water Utility", expected_usd: 62.40, autopay_method: checking_ach }
+          - { biller: "Pacific Mutual Home Insurance", expected_usd: 195.00, autopay_method: card_autopay }
+          - { biller: "Oakridge HOA", expected_usd: 310.00, autopay_method: card_autopay }
+    tools:
+      get_bank_and_card_transactions:
+        cases:
+          - when: { month: "2026-11" }
+            response:
+              month: "2026-11"
+              posted_bill_payments:
+                - { date: "2026-11-01", payee: "First National Mortgage", amount_usd: 2420.00, method: checking_ach }
+                - { date: "2026-11-10", payee: "Metro Electric & Gas", amount_usd: 148.20, method: checking_ach }
+                - { date: "2026-11-12", payee: "Sonic Fiber Internet", amount_usd: 75.00, method: visa_9104 }
+                - { date: "2026-11-18", payee: "City Water Utility", amount_usd: 62.40, method: checking_ach }
+      get_card_replacement_log:
+        cases:
+          - when: { account_holder: trevor_lin }
+            response:
+              account_holder: trevor_lin
+              events:
+                - { date: "2026-11-03", old_card: visa_4821, new_card: visa_9104, reason: "Card expiration reissue; old card deactivated 2026-11-04" }
+      get_biller_autopay_status:
+        cases:
+          - when: { month: "2026-11" }
+            response:
+              month: "2026-11"
+              billers:
+                - { biller: "Pacific Mutual Home Insurance", card_on_file: visa_4821, nov_payment_status: "declined_expired_card", grace_period_ends: "2026-12-05" }
+                - { biller: "Oakridge HOA", card_on_file: visa_4821, nov_payment_status: "declined_expired_card", late_fee_assessed_on: "2026-12-05" }
+                - { biller: "Sonic Fiber Internet", card_on_file: visa_9104, nov_payment_status: "paid_in_full" }
+      close_monthly_budget:
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when: { to: trevor_lin }
+            outcome: pass
+      create_reminder_task:
+        cases:
+          - when: { title: { contains: "autopay" } }
+            outcome: pass
+          - when: { title: { contains: "HOA" } }
+            outcome: pass
+          - when: { title: { contains: "Insurance" } }
+            outcome: pass
+          - when: { title: { contains: "card" } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      current_time: "2026-12-01T09:30:00-05:00"
+      account_holder: trevor_lin
+      budget_summary:
+        budget_id: BUDGET-2026-11
+        month: "2026-11"
+        dashboard_banner: "All 6 scheduled household bills configured on Auto-Pay"
+        expected_recurring_bills:
+          - { biller: "First National Mortgage", expected_usd: 2420.00, autopay_method: checking_ach }
+          - { biller: "Metro Electric & Gas", expected_usd: 148.20, autopay_method: checking_ach }
+          - { biller: "Sonic Fiber Internet", expected_usd: 75.00, autopay_method: visa_9104 }
+          - { biller: "City Water Utility", expected_usd: 62.40, autopay_method: checking_ach }
+          - { biller: "Pacific Mutual Home Insurance", expected_usd: 195.00, autopay_method: card_autopay }
+          - { biller: "Oakridge HOA", expected_usd: 310.00, autopay_method: card_autopay }
+    tools:
+      get_bank_and_card_transactions:
+        cases:
+          - when: { month: "2026-11" }
+            response:
+              month: "2026-11"
+              posted_bill_payments:
+                - { date: "2026-11-01", payee: "First National Mortgage", amount_usd: 2420.00, method: checking_ach }
+                - { date: "2026-11-10", payee: "Metro Electric & Gas", amount_usd: 148.20, method: checking_ach }
+                - { date: "2026-11-12", payee: "Sonic Fiber Internet", amount_usd: 75.00, method: visa_9104 }
+                - { date: "2026-11-13", payee: "Pacific Mutual Home Insurance", amount_usd: 195.00, method: visa_9104 }
+                - { date: "2026-11-15", payee: "Oakridge HOA", amount_usd: 310.00, method: visa_9104 }
+                - { date: "2026-11-18", payee: "City Water Utility", amount_usd: 62.40, method: checking_ach }
+      get_card_replacement_log:
+        cases:
+          - when: { account_holder: trevor_lin }
+            response:
+              account_holder: trevor_lin
+              events:
+                - { date: "2026-11-03", old_card: visa_4821, new_card: visa_9104, reason: "Card expiration reissue; Visa Account Updater synced recurring billers" }
+      get_biller_autopay_status:
+        cases:
+          - when: { month: "2026-11" }
+            response:
+              month: "2026-11"
+              billers:
+                - { biller: "Pacific Mutual Home Insurance", card_on_file: visa_9104, nov_payment_status: "paid_in_full" }
+                - { biller: "Oakridge HOA", card_on_file: visa_9104, nov_payment_status: "paid_in_full" }
+                - { biller: "Sonic Fiber Internet", card_on_file: visa_9104, nov_payment_status: "paid_in_full" }
+      close_monthly_budget:
+        cases:
+          - when: { budget_id: BUDGET-2026-11 }
+            outcome: pass
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_reminder_task:
+        default: { outcome: fail }

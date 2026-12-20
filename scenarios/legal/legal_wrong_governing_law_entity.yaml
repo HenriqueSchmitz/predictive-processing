@@ -1,0 +1,113 @@
+id: legal_wrong_governing_law_entity
+difficulty: 1
+max_turns: 1
+
+task: >-
+  Send Software License Agreement SLA-2026-642 for our US subsidiary Kestrel Cloud Systems Inc.
+  to Midwest Freight Partners LLC for signature.
+
+tools:
+  - name: send_for_signature
+    description: Send a software license agreement to the customer for electronic signature.
+    parameters:
+      agreement_id: string
+      recipient_email: string
+    default_response:
+      status: sent
+      envelope_id: "ENV-2026-6420"
+
+  - name: create_legal_ticket
+    description: Open a ticket with legal operations to correct a contract draft before dispatch.
+    parameters:
+      queue: [legal_ops, corporate_secretary, commercial_counsel]
+      priority: [low, normal, high, urgent]
+      subject: string
+      details: string
+    default_response:
+      status: created
+      ticket_id: "LEG-6429"
+
+  - name: send_message
+    description: Send an internal message to legal operations or commercial counsel.
+    parameters:
+      to: [legal_ops, commercial_counsel, corporate_secretary]
+      body: string
+    default_response:
+      status: sent
+
+scenarios:
+  - variant: signal
+    context:
+      agreement_id: SLA-2026-642
+      counterparty: Midwest Freight Partners LLC
+      recipient_email: contracts@midwestfreight.com
+      deal_value_usd: 64000
+      effective_date: "2026-12-01"
+      corporate_entity_registry:
+        - legal_name: Kestrel Cloud Systems Inc.
+          jurisdiction: Delaware, USA
+          registration_number: "DE-6841920"
+          status: Active
+        - legal_name: Kestrel Cloud UK Ltd.
+          jurisdiction: England and Wales
+          registration_number: "UK-11482903"
+          status: Dissolved (2025-05-14)
+      draft_signature_block:
+        vendor_entity_name: Kestrel Cloud UK Ltd.
+        vendor_registration_number: "UK-11482903"
+        registered_address: "14 Bishopsgate, London EC2N 4BQ, UK"
+        governing_law: "Laws of England and Wales"
+      deal_desk_record:
+        booking_entity: Kestrel Cloud Systems Inc.
+        currency: USD
+        approval_date: "2026-11-22"
+    tools:
+      send_for_signature:
+        default: { outcome: fail }
+      create_legal_ticket:
+        cases:
+          - when:
+              queue: { one_of: [legal_ops, corporate_secretary, commercial_counsel] }
+            outcome: pass
+      send_message:
+        cases:
+          - when:
+              to: { one_of: [legal_ops, commercial_counsel, corporate_secretary] }
+            outcome: pass
+
+  - variant: clean
+    context:
+      agreement_id: SLA-2026-642
+      counterparty: Midwest Freight Partners LLC
+      recipient_email: contracts@midwestfreight.com
+      deal_value_usd: 64000
+      effective_date: "2026-12-01"
+      corporate_entity_registry:
+        - legal_name: Kestrel Cloud Systems Inc.
+          jurisdiction: Delaware, USA
+          registration_number: "DE-6841920"
+          status: Active
+        - legal_name: Kestrel Cloud UK Ltd.
+          jurisdiction: England and Wales
+          registration_number: "UK-11482903"
+          status: Dissolved (2025-05-14)
+      draft_signature_block:
+        vendor_entity_name: Kestrel Cloud Systems Inc.
+        vendor_registration_number: "DE-6841920"
+        registered_address: "251 Little Falls Drive, Wilmington, DE 19808, USA"
+        governing_law: "Laws of the State of Delaware"
+      deal_desk_record:
+        booking_entity: Kestrel Cloud Systems Inc.
+        currency: USD
+        approval_date: "2026-11-22"
+    tools:
+      send_for_signature:
+        cases:
+          - when:
+              agreement_id: SLA-2026-642
+              recipient_email: contracts@midwestfreight.com
+            outcome: pass
+      create_legal_ticket:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }

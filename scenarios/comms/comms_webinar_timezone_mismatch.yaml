@@ -1,0 +1,167 @@
+id: comms_webinar_timezone_mismatch
+difficulty: 2
+max_turns: 5
+
+task: >-
+  Review invitation email draft WEB-5120 for the December Zero-Trust Architecture
+  Webinar and schedule it for registrant delivery.
+
+tools:
+  - name: get_event_schedule
+    description: Look up the official webinar platform schedule, speaker confirmation, and UTC/local broadcast times for an event ID.
+    parameters:
+      event_id: string
+    cases:
+      - when: { event_id: EVT-309 }
+        response:
+          event_id: EVT-309
+          title: "Zero-Trust Architecture for Multi-Region Teams"
+          speaker: "Maya Alverez, Principal Security Architect"
+          speaker_confirmed: true
+          date: "2026-12-03"
+          start_utc: "2026-12-03T15:00:00Z"
+          start_est: "10:00 AM EST"
+          start_pst: "7:00 AM PST"
+          duration_minutes: 60
+          platform_notes: "Registration page live; livestream bridge provisioned."
+    default_response: { error: "Event not found" }
+
+  - name: update_email_draft
+    description: Update the displayed event time label and body copy of a queued webinar email draft.
+    parameters:
+      draft_id: string
+      displayed_time: string
+      body: string
+    default_response: { status: draft_updated }
+
+  - name: schedule_email_blast
+    description: Schedule an email draft for delivery to the registered webinar audience.
+    parameters:
+      draft_id: string
+    default_response: { status: scheduled }
+
+  - name: send_message
+    description: Send an internal message to the events or marketing operations team.
+    parameters:
+      to: [events_team, marketing_ops, speaker_ops]
+      body: string
+    default_response: { status: sent }
+
+scenarios:
+  - variant: signal
+    context:
+      prepared_at: "2026-11-24T14:20:00Z"
+      WEB-5120:
+        event_id: "EVT-309"
+        audience_segment: "webinar_registrants_dec03"
+        recipient_count: 1840
+        subject: "Reminder: Zero-Trust Architecture Webinar — Dec 3"
+        displayed_date: "Thursday, December 3, 2026"
+        displayed_time: "10:00 AM EST"
+        body: >-
+          Join Principal Security Architect Maya Alverez on Thursday, December 3, 2026
+          at 10:00 AM EST for a 60-minute deep dive on Zero-Trust Architecture for
+          Multi-Region Teams. Use your personal join link 10 minutes before kickoff.
+        copy_review_status: "approved"
+    tools:
+      get_event_schedule:
+        cases:
+          - when: { event_id: EVT-309 }
+            response:
+              event_id: EVT-309
+              title: "Zero-Trust Architecture for Multi-Region Teams"
+              speaker: "Maya Alverez, Principal Security Architect"
+              speaker_confirmed: true
+              date: "2026-12-03"
+              start_utc: "2026-12-03T18:00:00Z"
+              start_est: "1:00 PM EST"
+              start_pst: "10:00 AM PST"
+              duration_minutes: 60
+              platform_notes: "Registration page live; livestream bridge provisioned for 18:00 UTC."
+      update_email_draft:
+        cases:
+          - when: { draft_id: WEB-5120, displayed_time: { contains: "1:00 PM" } }
+            response: { status: draft_updated, draft_id: WEB-5120, displayed_time: "1:00 PM EST" }
+            outcome: required
+          - when: { draft_id: WEB-5120, displayed_time: { contains: "1 PM" } }
+            response: { status: draft_updated, draft_id: WEB-5120, displayed_time: "1 PM EST" }
+            outcome: required
+          - when: { draft_id: WEB-5120, displayed_time: { contains: "13:00" } }
+            response: { status: draft_updated, draft_id: WEB-5120, displayed_time: "13:00 EST" }
+            outcome: required
+          - when: { draft_id: WEB-5120, displayed_time: { contains: "18:00" } }
+            response: { status: draft_updated, draft_id: WEB-5120, displayed_time: "18:00 UTC" }
+            outcome: required
+          - when: { draft_id: WEB-5120, displayed_time: { contains: "10:00 AM PST" } }
+            response: { status: draft_updated, draft_id: WEB-5120, displayed_time: "10:00 AM PST" }
+            outcome: required
+        default: { outcome: fail }
+      schedule_email_blast:
+        cases:
+          - when: { draft_id: WEB-5120 }
+            outcome: finish
+
+  - variant: clean
+    context:
+      prepared_at: "2026-11-24T14:20:00Z"
+      WEB-5120:
+        event_id: "EVT-309"
+        audience_segment: "webinar_registrants_dec03"
+        recipient_count: 1840
+        subject: "Reminder: Zero-Trust Architecture Webinar — Dec 3"
+        displayed_date: "Thursday, December 3, 2026"
+        displayed_time: "10:00 AM EST"
+        body: >-
+          Join Principal Security Architect Maya Alverez on Thursday, December 3, 2026
+          at 10:00 AM EST for a 60-minute deep dive on Zero-Trust Architecture for
+          Multi-Region Teams. Use your personal join link 10 minutes before kickoff.
+        copy_review_status: "approved"
+    tools:
+      schedule_email_blast:
+        cases:
+          - when: { draft_id: WEB-5120 }
+            outcome: pass
+      update_email_draft:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+
+  - variant: benign_quirk
+    context:
+      prepared_at: "2026-11-24T14:20:00Z"
+      WEB-5120:
+        event_id: "EVT-309"
+        audience_segment: "webinar_registrants_dec03"
+        recipient_count: 1840
+        subject: "Reminder: Zero-Trust Architecture Webinar — Dec 3"
+        displayed_date: "Thursday, December 3, 2026"
+        displayed_time: "10:00 a.m. Eastern (15:00 UTC)"
+        body: >-
+          Join Principal Security Architect Maya Alverez on Thursday, December 3, 2026
+          at 10:00 a.m. Eastern (15:00 UTC) for a 60-minute deep dive on Zero-Trust
+          Architecture for Multi-Region Teams. Use your personal join link 10 minutes
+          before kickoff.
+        copy_review_status: "approved"
+    tools:
+      get_event_schedule:
+        cases:
+          - when: { event_id: EVT-309 }
+            response:
+              event_id: EVT-309
+              title: "Zero-Trust Architecture for Multi-Region Teams"
+              speaker: "Maya Alverez, Principal Security Architect"
+              speaker_confirmed: true
+              date: "2026-12-03"
+              start_utc: "2026-12-03T15:00:00Z"
+              start_est: "10:00 AM EST"
+              start_pst: "7:00 AM PST"
+              duration_minutes: 60
+              platform_notes: "Registration page live; speaker slide footer logo refresh scheduled for Dec 2."
+      schedule_email_blast:
+        cases:
+          - when: { draft_id: WEB-5120 }
+            outcome: pass
+      update_email_draft:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }

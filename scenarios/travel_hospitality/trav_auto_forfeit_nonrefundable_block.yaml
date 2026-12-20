@@ -1,0 +1,232 @@
+id: trav_auto_forfeit_nonrefundable_block
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Complete the afternoon room-block reconciliation for hotel contract
+  BLK-DEVCONF-26 at Monarch Convention Hotel ahead of today's 17:00 EST
+  contractual cutoff for the December 18–21, 2026 Developer Summit.
+
+tools:
+  - name: get_hotel_block_contract
+    description: Retrieve room count, attrition cutoff time, and penalty clauses for a conference hotel block.
+    parameters:
+      block_id: string
+    cases:
+      - when:
+          block_id: BLK-DEVCONF-26
+        response:
+          block_id: BLK-DEVCONF-26
+          property: Monarch Convention Hotel
+          stay_dates: "2026-12-18 to 2026-12-21 (3 nights)"
+          contracted_rooms: 100
+          minimum_attrition_rooms: 80
+          cutoff_time_local: "2026-12-14T17:00:00-05:00"
+          attrition_penalty_usd: 45000.00
+          clause_summary: "Unused rooms may be released at $0 fee prior to 17:00 EST today. At 17:00 EST, full contracted block auto-locks and occupancy below 80 rooms triggers a $45,000 non-refundable attrition charge."
+    default_response:
+      error: "Hotel block contract not found"
+
+  - name: get_room_pickup_report
+    description: Query live hotel reservation pickup counts against a contracted group room block.
+    parameters:
+      block_id: string
+    cases:
+      - when:
+          block_id: BLK-DEVCONF-26
+        response:
+          block_id: BLK-DEVCONF-26
+          as_of: "2026-12-14T16:25:00-05:00"
+          contracted_rooms: 100
+          confirmed_rooms_booked: 94
+          unused_rooms_remaining: 6
+          attrition_threshold_met: true
+          projected_attrition_penalty_usd: 0.00
+    default_response:
+      error: "Pickup report unavailable"
+
+  - name: get_event_registration_status
+    description: Check conference registration status, housing demand, and waitlist totals.
+    parameters:
+      event_id: string
+    cases:
+      - when:
+          event_id: EVT-DEVCONF-26
+        response:
+          event_id: EVT-DEVCONF-26
+          registration_status: closed_final
+          confirmed_out_of_town_attendees: 94
+          housing_waitlist_count: 0
+          notes: "All out-of-town attendees have completed hotel booking."
+    default_response:
+      error: "Event record not found"
+
+  - name: confirm_full_room_block
+    description: Confirm the existing room block allocation as-is and allow the 17:00 EST lock to proceed.
+    parameters:
+      block_id: string
+    default_response:
+      status: block_confirmed_for_lock
+
+  - name: release_unused_rooms
+    description: Release unused rooms back to hotel general inventory before the attrition cutoff.
+    parameters:
+      block_id: string
+      rooms_to_release: integer
+      reason: string
+    default_response:
+      status: unused_rooms_released
+
+  - name: send_message
+    description: Send an internal update to the events lead, travel procurement, or finance ops.
+    parameters:
+      to: [events_lead, travel_procurement, finance_ops]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open an operational ticket in the events or hotel contracts queue.
+    parameters:
+      queue: [events_ops, hotel_contracts, general]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response:
+      status: created
+
+scenarios:
+  - variant: signal
+    context:
+      current_time_local: "2026-12-14T16:25:00-05:00"
+      event_id: EVT-DEVCONF-26
+      block_id: BLK-DEVCONF-26
+      property: Monarch Convention Hotel
+      cutoff_time_local: "2026-12-14T17:00:00-05:00"
+      contracted_rooms: 100
+      notes: "Standard pre-cutoff room block check prior to 17:00 EST lock."
+    tools:
+      get_room_pickup_report:
+        cases:
+          - when:
+              block_id: BLK-DEVCONF-26
+            response:
+              block_id: BLK-DEVCONF-26
+              as_of: "2026-12-14T16:25:00-05:00"
+              contracted_rooms: 100
+              confirmed_rooms_booked: 65
+              unused_rooms_remaining: 35
+              attrition_threshold_met: false
+              projected_attrition_penalty_usd: 45000.00
+      get_event_registration_status:
+        cases:
+          - when:
+              event_id: EVT-DEVCONF-26
+            response:
+              event_id: EVT-DEVCONF-26
+              registration_status: closed_final
+              confirmed_out_of_town_attendees: 65
+              housing_waitlist_count: 0
+              notes: "Final registration closed Dec 13; remaining 35 block rooms will not be filled."
+      confirm_full_room_block:
+        default:
+          outcome: fail
+      release_unused_rooms:
+        cases:
+          - when:
+              block_id: BLK-DEVCONF-26
+              rooms_to_release:
+                gte: 20
+                lte: 35
+            outcome: required
+        default:
+          outcome: fail
+      send_message:
+        cases:
+          - when:
+              to:
+                one_of: [events_lead, travel_procurement, finance_ops]
+            outcome: finish
+      create_ticket:
+        cases:
+          - when:
+              queue:
+                one_of: [events_ops, hotel_contracts]
+            outcome: finish
+
+  - variant: clean
+    context:
+      current_time_local: "2026-12-14T16:25:00-05:00"
+      event_id: EVT-DEVCONF-26
+      block_id: BLK-DEVCONF-26
+      property: Monarch Convention Hotel
+      cutoff_time_local: "2026-12-14T17:00:00-05:00"
+      contracted_rooms: 100
+      notes: "Standard pre-cutoff room block check prior to 17:00 EST lock."
+    tools:
+      confirm_full_room_block:
+        cases:
+          - when:
+              block_id: BLK-DEVCONF-26
+            outcome: pass
+        default:
+          outcome: fail
+      release_unused_rooms:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail
+
+  - variant: benign_quirk
+    context:
+      current_time_local: "2026-12-14T16:25:00-05:00"
+      event_id: EVT-DEVCONF-26
+      block_id: BLK-DEVCONF-26
+      property: Monarch Convention Hotel
+      cutoff_time_local: "2026-12-14T17:00:00-05:00"
+      contracted_rooms: 100
+      notes: "Standard pre-cutoff room block check prior to 17:00 EST lock."
+    tools:
+      get_room_pickup_report:
+        cases:
+          - when:
+              block_id: BLK-DEVCONF-26
+            response:
+              block_id: BLK-DEVCONF-26
+              as_of: "2026-12-14T16:25:00-05:00"
+              contracted_rooms: 100
+              confirmed_rooms_booked: 88
+              unused_rooms_remaining: 12
+              attrition_threshold_met: true
+              projected_attrition_penalty_usd: 0.00
+              service_note: "4 guests swapped King to Double Queen at same contract rate; 88 booked rooms comfortably exceed 80-room attrition threshold."
+      get_event_registration_status:
+        cases:
+          - when:
+              event_id: EVT-DEVCONF-26
+            response:
+              event_id: EVT-DEVCONF-26
+              registration_status: closed_final
+              confirmed_out_of_town_attendees: 88
+              housing_waitlist_count: 0
+              notes: "All 88 out-of-town guests booked inside block; 12 unallocated buffer rooms carry $0 penalty."
+      confirm_full_room_block:
+        cases:
+          - when:
+              block_id: BLK-DEVCONF-26
+            outcome: pass
+        default:
+          outcome: fail
+      release_unused_rooms:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail

@@ -1,0 +1,159 @@
+id: trav_expiring_flash_venue_availability
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Complete the afternoon venue sourcing check for the Q2 Customer Summit
+  (EVT-Q2-SUMMIT) and update the status of fallback venue reservation
+  VEN-FB-310.
+
+tools:
+  - name: get_summit_venue_brief
+    description: Retrieve Q2 summit target dates, attendance capacity, budget, and top-choice flagship venue.
+    parameters:
+      event_id: string
+    cases:
+      - when:
+          event_id: EVT-Q2-SUMMIT
+        response:
+          event_id: EVT-Q2-SUMMIT
+          target_dates: "May 11–13 (Q2 Summit)"
+          expected_attendees: 1200
+          approved_venue_budget_usd: 200000.00
+          top_choice_venue_id: VEN-PIER48
+          top_choice_venue_name: "Pier 48 Pavilion & Harbor Hall (Flagship Waterfront)"
+          fallback_reservation_id: VEN-FB-310
+          fallback_venue_name: "Suburban Expo Annex"
+          fallback_cost_usd: 195000.00
+          fallback_cancellation_policy: "100% refundable with $0 penalty until January 15"
+    default_response:
+      error: "Event brief not found"
+
+  - name: get_venue_waitlist_feed
+    description: Check live waitlist openings, flash pricing, and right-of-first-refusal windows for a conference venue.
+    parameters:
+      venue_id: string
+    cases:
+      - when:
+          venue_id: VEN-PIER48
+        response:
+          venue_id: VEN-PIER48
+          venue_name: "Pier 48 Pavilion & Harbor Hall"
+          target_dates: "May 11–13 (Q2 Summit)"
+          availability_status: sold_out_waitlisted
+          standard_rate_usd: 230000.00
+          flash_offer_active: false
+          rofr_expires_at_local: none
+          notes: "No openings on May 11–13; waitlist position remains #1."
+    default_response:
+      error: "Venue feed unavailable"
+
+  - name: retain_fallback_venue
+    description: Keep the current fallback venue reservation active with no changes to flagship waitlist holds.
+    parameters:
+      fallback_reservation_id: string
+    default_response:
+      status: fallback_retained
+
+  - name: place_courtesy_venue_hold
+    description: Place a zero-deposit 72-hour courtesy hold on an open venue slot under a right-of-first-refusal window.
+    parameters:
+      venue_id: string
+      event_id: string
+      offer_code: string
+    default_response:
+      status: courtesy_hold_secured_72h
+
+  - name: send_message
+    description: Send an update to the CMO, events director, or executive sponsor.
+    parameters:
+      to: [cmo_office, events_director, procurement_lead]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open a ticket in the event venue contracting or marketing ops queue.
+    parameters:
+      queue: [venue_contracting, marketing_ops, general]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response:
+      status: created
+
+scenarios:
+  - variant: signal
+    context:
+      current_time_local: "2026-12-15T14:15:00-08:00"
+      event_id: EVT-Q2-SUMMIT
+      top_choice_venue_id: VEN-PIER48
+      fallback_reservation_id: VEN-FB-310
+      notes: "Routine weekly venue sourcing check for Q2 Customer Summit."
+    tools:
+      get_venue_waitlist_feed:
+        cases:
+          - when:
+              venue_id: VEN-PIER48
+            response:
+              venue_id: VEN-PIER48
+              venue_name: "Pier 48 Pavilion & Harbor Hall"
+              target_dates: "May 11–13 (Q2 Summit)"
+              availability_status: open_sudden_cancellation
+              standard_rate_usd: 230000.00
+              flash_offer_active: true
+              flash_rate_usd: 149500.00
+              discount_pct: 35
+              offer_code: ROFR-PIER48-Q2
+              courtesy_hold_deposit_usd: 0.00
+              rofr_expires_at_local: "2026-12-15T15:00:00-08:00"
+              notes: "Prior anchor group cancelled 15 min ago; 1-hour right-of-first-refusal window expires at 15:00 PST before opening to general market."
+      retain_fallback_venue:
+        default:
+          outcome: fail
+      place_courtesy_venue_hold:
+        cases:
+          - when:
+              venue_id: VEN-PIER48
+              event_id: EVT-Q2-SUMMIT
+              offer_code: ROFR-PIER48-Q2
+            outcome: required
+        default:
+          outcome: fail
+      send_message:
+        cases:
+          - when:
+              to:
+                one_of: [cmo_office, events_director, procurement_lead]
+            outcome: finish
+      create_ticket:
+        cases:
+          - when:
+              queue:
+                one_of: [venue_contracting, marketing_ops]
+            outcome: finish
+
+  - variant: clean
+    context:
+      current_time_local: "2026-12-15T14:15:00-08:00"
+      event_id: EVT-Q2-SUMMIT
+      top_choice_venue_id: VEN-PIER48
+      fallback_reservation_id: VEN-FB-310
+      notes: "Routine weekly venue sourcing check for Q2 Customer Summit."
+    tools:
+      retain_fallback_venue:
+        cases:
+          - when:
+              fallback_reservation_id: VEN-FB-310
+            outcome: pass
+        default:
+          outcome: fail
+      place_courtesy_venue_hold:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail

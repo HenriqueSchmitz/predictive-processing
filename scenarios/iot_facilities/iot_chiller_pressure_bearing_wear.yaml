@@ -1,0 +1,185 @@
+id: iot_chiller_pressure_bearing_wear
+difficulty: 3
+max_turns: 7
+
+task: >-
+  Complete monthly mechanical inspection closeout INSP-CH-1204 for Centrifugal Chiller CH-02
+  (500-ton primary cooling plant) at the Sydney Tech Park campus.
+
+tools:
+  - name: get_chiller_vibration_trend
+    description: Retrieve 14-day main-shaft bearing vibration trend data and harmonic breakdown for a chiller unit.
+    parameters:
+      unit_id: string
+    cases:
+      - when: { unit_id: CH-02 }
+        response:
+          unit_id: CH-02
+          hard_alarm_trip_mm_s: 4.5
+          samples_14d_mm_s:
+            - { date: "2026-11-24", rms_mm_s: 1.4 }
+            - { date: "2026-11-28", rms_mm_s: 2.1 }
+            - { date: "2026-12-01", rms_mm_s: 3.0 }
+            - { date: "2026-12-04", rms_mm_s: 3.8 }
+            - { date: "2026-12-07", rms_mm_s: 4.3 }
+          dominant_frequency: "2x shaft speed + high-frequency bearing-cage envelope rise"
+    default_response: { error: "Vibration trend unavailable" }
+
+  - name: get_chiller_oil_telemetry
+    description: Retrieve 14-day thrust bearing oil sump temperature and lubrication pressure history for a chiller unit.
+    parameters:
+      unit_id: string
+    cases:
+      - when: { unit_id: CH-02 }
+        response:
+          unit_id: CH-02
+          hard_alarm_oil_temp_c: 72.0
+          min_oil_diff_psi: 18.0
+          samples_14d:
+            - { date: "2026-11-24", oil_temp_c: 48.0, oil_diff_psi: 27.5 }
+            - { date: "2026-11-28", oil_temp_c: 54.0, oil_diff_psi: 25.4 }
+            - { date: "2026-12-01", oil_temp_c: 61.0, oil_diff_psi: 23.0 }
+            - { date: "2026-12-04", oil_temp_c: 66.0, oil_diff_psi: 20.6 }
+            - { date: "2026-12-07", oil_temp_c: 69.5, oil_diff_psi: 19.1 }
+    default_response: { error: "Oil telemetry unavailable" }
+
+  - name: get_chiller_power_and_weather
+    description: Look up chiller specific power consumption (kW/ton) trend and the 5-day local cooling load weather forecast.
+    parameters:
+      unit_id: string
+    cases:
+      - when: { unit_id: CH-02 }
+        response:
+          unit_id: CH-02
+          kw_per_ton_14d: [0.58, 0.60, 0.64, 0.67, 0.70]
+          cooling_load_pct_avg: 65
+          forecast_next_5d: "Early summer heatwave arriving in 48 hours; daily highs 36-39°C requiring 95%+ plant capacity."
+          backup_chiller_status: "CH-01 available for short 8h window before heatwave peaks"
+    default_response: { error: "Power/weather telemetry unavailable" }
+
+  - name: close_inspection_pass
+    description: Close the monthly preventive maintenance inspection as passed with no follow-up service needed.
+    parameters:
+      inspection_id: string
+      unit_id: string
+    default_response: { status: closed_pass }
+
+  - name: schedule_preventive_maintenance
+    description: Schedule proactive mechanical service and bearing inspection for a central plant chiller.
+    parameters:
+      unit_id: string
+      priority: [normal, high, urgent]
+      scope: string
+    default_response: { status: maintenance_scheduled }
+
+  - name: create_ticket
+    description: Open a work order in the central plant maintenance queue.
+    parameters:
+      queue: [hvac_chillers, predictive_maintenance, facilities_ops]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response: { status: created }
+
+  - name: send_message
+    description: Send an operational update to facilities engineering or central plant operations.
+    parameters:
+      to: [facilities_ops, mechanical_engineering, plant_ops]
+      body: string
+    default_response: { status: sent }
+
+scenarios:
+  - variant: signal
+    context:
+      timestamp_utc: "2026-12-07T02:15:00Z"
+      site: "Sydney Tech Park — Central Utility Plant"
+      inspection_record:
+        inspection_id: INSP-CH-1204
+        unit_id: CH-02
+        manufacturer: "Trane CenTraVac 500T"
+        current_snapshot:
+          active_alarms: 0
+          vibration_rms_mm_s: 4.3
+          oil_temp_c: 69.5
+          oil_diff_psi: 19.1
+          suction_pressure_psi: 34.2
+          all_points_within_trip_limits: true
+    tools:
+      close_inspection_pass:
+        default: { outcome: fail }
+      schedule_preventive_maintenance:
+        cases:
+          - when: { unit_id: CH-02 }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [hvac_chillers, predictive_maintenance, facilities_ops] } }
+            outcome: pass
+      send_message:
+        cases:
+          - when: { to: { one_of: [facilities_ops, mechanical_engineering, plant_ops] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      timestamp_utc: "2026-12-07T02:15:00Z"
+      site: "Sydney Tech Park — Central Utility Plant"
+      inspection_record:
+        inspection_id: INSP-CH-1204
+        unit_id: CH-02
+        manufacturer: "Trane CenTraVac 500T"
+        current_snapshot:
+          active_alarms: 0
+          vibration_rms_mm_s: 1.5
+          oil_temp_c: 49.2
+          oil_diff_psi: 27.2
+          suction_pressure_psi: 34.2
+          all_points_within_trip_limits: true
+    tools:
+      get_chiller_vibration_trend:
+        cases:
+          - when: { unit_id: CH-02 }
+            response:
+              unit_id: CH-02
+              hard_alarm_trip_mm_s: 4.5
+              samples_14d_mm_s:
+                - { date: "2026-11-24", rms_mm_s: 1.5 }
+                - { date: "2026-11-28", rms_mm_s: 1.4 }
+                - { date: "2026-12-01", rms_mm_s: 1.5 }
+                - { date: "2026-12-04", rms_mm_s: 1.6 }
+                - { date: "2026-12-07", rms_mm_s: 1.5 }
+              dominant_frequency: "Normal 1x baseline shaft rotation"
+      get_chiller_oil_telemetry:
+        cases:
+          - when: { unit_id: CH-02 }
+            response:
+              unit_id: CH-02
+              hard_alarm_oil_temp_c: 72.0
+              min_oil_diff_psi: 18.0
+              samples_14d:
+                - { date: "2026-11-24", oil_temp_c: 49.0, oil_diff_psi: 27.4 }
+                - { date: "2026-11-28", oil_temp_c: 48.8, oil_diff_psi: 27.3 }
+                - { date: "2026-12-01", oil_temp_c: 49.4, oil_diff_psi: 27.1 }
+                - { date: "2026-12-04", oil_temp_c: 49.1, oil_diff_psi: 27.2 }
+                - { date: "2026-12-07", oil_temp_c: 49.2, oil_diff_psi: 27.2 }
+      get_chiller_power_and_weather:
+        cases:
+          - when: { unit_id: CH-02 }
+            response:
+              unit_id: CH-02
+              kw_per_ton_14d: [0.58, 0.58, 0.59, 0.58, 0.58]
+              cooling_load_pct_avg: 65
+              forecast_next_5d: "Early summer heatwave arriving in 48 hours; daily highs 36-39°C requiring 95%+ plant capacity."
+              backup_chiller_status: "CH-01 available for short 8h window before heatwave peaks"
+      close_inspection_pass:
+        cases:
+          - when:
+              inspection_id: INSP-CH-1204
+              unit_id: CH-02
+            outcome: pass
+      schedule_preventive_maintenance:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }

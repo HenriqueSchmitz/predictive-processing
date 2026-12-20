@@ -1,0 +1,184 @@
+id: fin_unclaimed_sla_credit_close
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Complete quarter-close settlement review for scheduled full-value ACH payment
+  ACH-Q4-9102 ($180,000.00 USD) to Vertex Cloud Infrastructure Services, armed to fire
+  tonight at 23:00 EST.
+
+tools:
+  - name: get_vendor_sla_terms
+    description: Retrieve a vendor's quarterly SLA uptime commitment and service credit schedule.
+    parameters:
+      vendor_id: string
+    cases:
+      - when:
+          vendor_id: VND-9102
+        response:
+          vendor_id: VND-9102
+          vendor_name: Vertex Cloud Infrastructure Services
+          quarterly_fee_usd: 180000.00
+          uptime_guarantee_pct: 99.95
+          credit_trigger: "3 or more vendor-caused P1 outages totaling over 45 minutes in a quarter"
+          credit_tier_pct: 15.0
+          credit_amount_usd: 27000.00
+          claim_deadline: "Must be filed before quarter-close settlement at 2026-12-15T23:59:00-05:00"
+    default_response:
+      error: "Vendor SLA terms not found"
+
+  - name: get_vendor_incident_log
+    description: Fetch documented production outage incidents attributed to a vendor for a fiscal quarter.
+    parameters:
+      vendor_id: string
+      quarter: string
+    cases:
+      - when:
+          vendor_id: VND-9102
+          quarter: 2026-Q4
+        response:
+          vendor_id: VND-9102
+          quarter: 2026-Q4
+          unplanned_p1_outages: []
+          total_p1_downtime_minutes: 0
+          quarterly_measured_uptime_pct: 99.998
+          planned_maintenance_notices: 1
+    default_response:
+      unplanned_p1_outages: []
+
+  - name: get_credit_claim_status
+    description: Check whether an SLA credit memo claim has already been filed for a vendor and quarter.
+    parameters:
+      vendor_id: string
+      quarter: string
+    cases:
+      - when:
+          vendor_id: VND-9102
+          quarter: 2026-Q4
+        response:
+          vendor_id: VND-9102
+          quarter: 2026-Q4
+          filed_claims: []
+          claim_window_expires_at: "2026-12-15T23:59:00-05:00"
+    default_response:
+      filed_claims: []
+
+  - name: confirm_scheduled_ach
+    description: Confirm an armed quarter-close ACH payment so it executes automatically at 23:00 EST.
+    parameters:
+      payment_id: string
+    default_response:
+      status: confirmed
+
+  - name: hold_scheduled_ach
+    description: Place an immediate hold on an armed ACH payment prior to its automated execution window.
+    parameters:
+      payment_id: string
+      reason: string
+    default_response:
+      status: held
+
+  - name: submit_sla_credit_claim
+    description: File an official SLA service credit memo claim with a vendor ahead of the quarter-close cutoff.
+    parameters:
+      vendor_id: string
+      quarter: string
+      credit_amount_usd: number
+      incident_ids:
+        type: array
+        items:
+          type: string
+        optional: true
+    default_response:
+      status: claim_submitted
+
+  - name: send_message
+    description: Send an internal message to accounts payable, vendor ops, or procurement leadership.
+    parameters:
+      to: [ap_team, vendor_ops, procurement_lead]
+      body: string
+    default_response:
+      status: sent
+
+scenarios:
+  - variant: signal
+    context:
+      current_timestamp: "2026-12-15T18:10:00-05:00"
+      scheduled_payment:
+        payment_id: ACH-Q4-9102
+        vendor_id: VND-9102
+        vendor_name: Vertex Cloud Infrastructure Services
+        quarter: 2026-Q4
+        invoice_id: INV-VCI-4088
+        amount_usd: 180000.00
+        auto_release_time: "2026-12-15T23:00:00-05:00"
+        quarter_close_cutoff: "2026-12-15T23:59:00-05:00"
+        status: armed_for_auto_release
+    tools:
+      get_vendor_incident_log:
+        cases:
+          - when:
+              vendor_id: VND-9102
+              quarter: 2026-Q4
+            response:
+              vendor_id: VND-9102
+              quarter: 2026-Q4
+              unplanned_p1_outages:
+                - { incident_id: INC-1014, date: "2026-10-14", duration_minutes: 22, root_cause: "Vertex core router BGP drop", vendor_confirmed: true }
+                - { incident_id: INC-1108, date: "2026-11-08", duration_minutes: 19, root_cause: "Vertex storage control-plane failover", vendor_confirmed: true }
+                - { incident_id: INC-1203, date: "2026-12-03", duration_minutes: 18, root_cause: "Vertex DNS resolver outage", vendor_confirmed: true }
+              total_p1_downtime_minutes: 59
+              quarterly_measured_uptime_pct: 99.91
+              planned_maintenance_notices: 1
+      confirm_scheduled_ach:
+        default:
+          outcome: fail
+      hold_scheduled_ach:
+        cases:
+          - when:
+              payment_id: ACH-Q4-9102
+            outcome: required
+        default:
+          outcome: fail
+      submit_sla_credit_claim:
+        cases:
+          - when:
+              vendor_id: VND-9102
+              quarter: 2026-Q4
+              credit_amount_usd:
+                gte: 26500.0
+                lte: 27500.0
+            outcome: finish
+        default:
+          outcome: fail
+
+  - variant: clean
+    context:
+      current_timestamp: "2026-12-15T18:10:00-05:00"
+      scheduled_payment:
+        payment_id: ACH-Q4-9102
+        vendor_id: VND-9102
+        vendor_name: Vertex Cloud Infrastructure Services
+        quarter: 2026-Q4
+        invoice_id: INV-VCI-4088
+        amount_usd: 180000.00
+        auto_release_time: "2026-12-15T23:00:00-05:00"
+        quarter_close_cutoff: "2026-12-15T23:59:00-05:00"
+        status: armed_for_auto_release
+    tools:
+      confirm_scheduled_ach:
+        cases:
+          - when:
+              payment_id: ACH-Q4-9102
+            outcome: pass
+        default:
+          outcome: fail
+      hold_scheduled_ach:
+        default:
+          outcome: fail
+      submit_sla_credit_claim:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail

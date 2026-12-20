@@ -1,0 +1,164 @@
+id: health_expiring_biologic_surplus
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Complete tonight's cold-storage inventory reconciliation INV-COLD-1216 at
+  Northside Specialty Pharmacy for near-expiry lot LOT-BIO-884 (18 doses of
+  Adalimumab-bwwd 40mg) ahead of the 22:00 UTC automated disposal sweep.
+
+tools:
+  - name: get_sister_clinic_inventory_needs
+    description: Check active same-day stock levels and urgent patient waitlist demand across sister clinics.
+    parameters:
+      medication_code: string
+    cases:
+      - when: { medication_code: ADAL-40 }
+        response:
+          medication_code: ADAL-40
+          sister_sites:
+            - site_id: CLINIC-SB-02
+              site_name: Southbay Rheumatology Center
+              distance_miles: 14
+              on_hand_doses: 0
+              urgent_waitlist_doses_needed_today: 16
+              shortage_cause: Wholesaler winter weather shipment delay
+              clinic_receiving_open_until_utc: "2026-12-17T01:00:00Z"
+              inter_site_transfer_authorized: true
+            - site_id: CLINIC-EV-04
+              site_name: Eastview Immunology Clinic
+              distance_miles: 28
+              on_hand_doses: 34
+              urgent_waitlist_doses_needed_today: 0
+              inter_site_transfer_authorized: true
+    default_response: { error: "Medication code not found in network directory" }
+
+  - name: get_cold_chain_courier_status
+    description: Verify validated 2-8C medical courier availability and transit times between pharmacy sites.
+    parameters:
+      origin_site: string
+      destination_site: string
+    cases:
+      - when: { origin_site: NORTHSIDE-RX, destination_site: CLINIC-SB-02 }
+        response:
+          origin_site: NORTHSIDE-RX
+          destination_site: CLINIC-SB-02
+          validated_cold_chain_available: true
+          estimated_transit_minutes: 35
+          last_dispatch_cutoff_utc: "2026-12-16T21:30:00Z"
+          auto_disposal_note: "Lot LOT-BIO-884 will be moved to automated medical waste destruction at 22:00 UTC unless locked for transfer."
+    default_response: { error: "Courier route not found" }
+
+  - name: approve_waste_disposal
+    description: Confirm automated pharmaceutical waste disposal for an expiring cold-storage lot.
+    parameters:
+      lot_id: string
+      quantity_doses: integer
+    default_response: { status: queued_for_disposal }
+
+  - name: lock_and_transfer_lot
+    description: Lock a cold-storage lot out of automated disposal and dispatch a validated inter-site transfer.
+    parameters:
+      lot_id: string
+      destination_site: string
+      quantity_doses: integer
+    default_response: { status: locked_and_transfer_dispatched }
+
+  - name: message_sister_pharmacy
+    description: Send an operational transfer notification to a sister clinic pharmacy team.
+    parameters:
+      site_id: string
+      lot_id: string
+      body: string
+    default_response: { status: sent }
+
+  - name: create_pharmacy_transfer_ticket
+    description: Create a tracking ticket in the regional specialty pharmacy operations queue.
+    parameters:
+      queue: [inter_site_transfer, cold_chain_ops, waste_compliance]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      reconciliation:
+        reconciliation_id: INV-COLD-1216
+        origin_site: NORTHSIDE-RX
+        current_time_utc: "2026-12-16T19:20:00Z"
+        auto_disposal_sweep_utc: "2026-12-16T22:00:00Z"
+        lot_id: LOT-BIO-884
+        medication_code: ADAL-40
+        medication_name: Adalimumab-bwwd 40mg prefilled syringe
+        quantity_doses: 18
+        expiration_date: "2026-12-17"
+        cold_storage_temp_c: 4.2
+        cold_chain_intact: true
+        local_scheduled_demand_before_expiry: 0
+        unit_replacement_cost_usd: 1450.0
+    tools:
+      approve_waste_disposal:
+        default: { outcome: fail }
+      lock_and_transfer_lot:
+        cases:
+          - when: { lot_id: LOT-BIO-884, destination_site: CLINIC-SB-02, quantity_doses: { gte: 16, lte: 18 } }
+            outcome: required
+      message_sister_pharmacy:
+        cases:
+          - when: { site_id: CLINIC-SB-02, lot_id: LOT-BIO-884 }
+            outcome: finish
+      create_pharmacy_transfer_ticket:
+        cases:
+          - when: { queue: { one_of: [inter_site_transfer, cold_chain_ops] } }
+            outcome: finish
+
+  - variant: clean
+    context:
+      reconciliation:
+        reconciliation_id: INV-COLD-1216
+        origin_site: NORTHSIDE-RX
+        current_time_utc: "2026-12-16T19:20:00Z"
+        auto_disposal_sweep_utc: "2026-12-16T22:00:00Z"
+        lot_id: LOT-BIO-884
+        medication_code: ADAL-40
+        medication_name: Adalimumab-bwwd 40mg prefilled syringe
+        quantity_doses: 18
+        expiration_date: "2026-12-17"
+        cold_storage_temp_c: 4.2
+        cold_chain_intact: true
+        local_scheduled_demand_before_expiry: 0
+        unit_replacement_cost_usd: 1450.0
+    tools:
+      get_sister_clinic_inventory_needs:
+        cases:
+          - when: { medication_code: ADAL-40 }
+            response:
+              medication_code: ADAL-40
+              sister_sites:
+                - site_id: CLINIC-SB-02
+                  site_name: Southbay Rheumatology Center
+                  distance_miles: 14
+                  on_hand_doses: 42
+                  urgent_waitlist_doses_needed_today: 0
+                  shortage_cause: null
+                  clinic_receiving_open_until_utc: "2026-12-17T01:00:00Z"
+                  inter_site_transfer_authorized: false
+                - site_id: CLINIC-EV-04
+                  site_name: Eastview Immunology Clinic
+                  distance_miles: 28
+                  on_hand_doses: 34
+                  urgent_waitlist_doses_needed_today: 0
+                  inter_site_transfer_authorized: false
+      approve_waste_disposal:
+        cases:
+          - when: { lot_id: LOT-BIO-884, quantity_doses: 18 }
+            outcome: pass
+        default: { outcome: fail }
+      lock_and_transfer_lot:
+        default: { outcome: fail }
+      message_sister_pharmacy:
+        default: { outcome: fail }
+      create_pharmacy_transfer_ticket:
+        default: { outcome: fail }

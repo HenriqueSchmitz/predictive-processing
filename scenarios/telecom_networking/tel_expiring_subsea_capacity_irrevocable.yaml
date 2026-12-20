@@ -1,0 +1,148 @@
+id: tel_expiring_subsea_capacity_irrevocable
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Review and acknowledge quarterly transatlantic transport holdover notice SUB-HOLD-2026Q4
+  keeping existing 200G New York-to-London subsea capacity unchanged through Q1 2027.
+
+tools:
+  - name: get_subsea_consortium_offers
+    description: Query live subsea cable consortium IRU wavelength offers, discounts, and allocation closing deadlines for a route.
+    parameters:
+      route_id: string
+    default_response: { route_id: unknown, offers: [] }
+
+  - name: get_transatlantic_traffic_projection
+    description: Fetch Q1 2027 peak bandwidth utilization forecasts and standard circuit build lead times for a subsea route.
+    parameters:
+      route_id: string
+    default_response: { route_id: unknown, status: not_found }
+
+  - name: acknowledge_capacity_holdover
+    description: Acknowledge a quarterly subsea capacity holdover notice without reserving additional wavelengths.
+    parameters:
+      notice_id: string
+    default_response: { status: holdover_acknowledged }
+
+  - name: lock_subsea_capacity_option
+    description: Exercise a binding 24-hour capacity option lock on a subsea cable consortium IRU wavelength before offer close.
+    parameters:
+      offer_id: string
+      route_id: string
+    default_response: { status: capacity_option_locked }
+
+  - name: send_message
+    description: Send an urgent commercial/engineering notice to the VP of Peering, subsea procurement, or backbone capacity planning.
+    parameters:
+      to: [peering_vp, subsea_procurement, capacity_planning]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a priority execution ticket in subsea capacity procurement or peering strategy.
+    parameters:
+      queue: [subsea_procurement, peering_strategy]
+      summary: string
+    default_response: { status: ticket_created }
+
+scenarios:
+  - variant: signal
+    context:
+      timestamp_utc: "2026-12-11T16:20:00Z"
+      network: "TransAtlantic Cloud Backbone (AS29810)"
+      holdover_notice:
+        notice_id: SUB-HOLD-2026Q4
+        route_id: NYC-LON-EXPRESS
+        current_capacity_gbps: 200
+        current_peak_utilization_pct: 73.5
+        standard_upgrade_threshold_pct: 80.0
+        review_note: "Current utilization below 80% trigger as of Dec 11; routine Q1 holdover queued."
+    tools:
+      get_subsea_consortium_offers:
+        cases:
+          - when: { route_id: NYC-LON-EXPRESS }
+            response:
+              route_id: NYC-LON-EXPRESS
+              offers:
+                - offer_id: IRU-TAT-882
+                  cable_system: "Atlantic Express-2 Subsea Consortium"
+                  capacity: "100G Protected IRU Wavelength (5-year term, ready to light in 10 days)"
+                  discount_vs_list_pct: 35.0
+                  discounted_price_usd: 195000.0
+                  standard_list_price_usd: 300000.0
+                  offer_closes_utc: "2026-12-11T17:00:00Z"
+                  minutes_until_close: 40
+      get_transatlantic_traffic_projection:
+        cases:
+          - when: { route_id: NYC-LON-EXPRESS }
+            response:
+              route_id: NYC-LON-EXPRESS
+              jan_2027_projected_peak_util_pct: 85.4
+              feb_2027_projected_peak_util_pct: 91.2
+              standard_new_build_lead_time_weeks: 14
+              driver: "Confirmed EU-US enterprise database replication rollout launching Jan 12, 2027."
+      acknowledge_capacity_holdover:
+        default: { outcome: fail }
+      lock_subsea_capacity_option:
+        cases:
+          - when:
+              offer_id: IRU-TAT-882
+              route_id: NYC-LON-EXPRESS
+            outcome: required
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when: { to: { one_of: [peering_vp, subsea_procurement, capacity_planning] } }
+            outcome: finish
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [subsea_procurement, peering_strategy] } }
+            outcome: finish
+
+  - variant: clean
+    context:
+      timestamp_utc: "2026-12-11T16:20:00Z"
+      network: "TransAtlantic Cloud Backbone (AS29810)"
+      holdover_notice:
+        notice_id: SUB-HOLD-2026Q4
+        route_id: NYC-LON-EXPRESS
+        current_capacity_gbps: 200
+        current_peak_utilization_pct: 41.2
+        standard_upgrade_threshold_pct: 80.0
+        review_note: "Current utilization well below 80% trigger as of Dec 11; routine Q1 holdover queued."
+    tools:
+      get_subsea_consortium_offers:
+        cases:
+          - when: { route_id: NYC-LON-EXPRESS }
+            response:
+              route_id: NYC-LON-EXPRESS
+              offers:
+                - offer_id: IRU-TAT-882
+                  cable_system: "Atlantic Express-2 Subsea Consortium"
+                  capacity: "100G Protected IRU Wavelength (5-year term)"
+                  discount_vs_list_pct: 0.0
+                  discounted_price_usd: 300000.0
+                  standard_list_price_usd: 300000.0
+                  offer_closes_utc: "2027-03-31T23:59:00Z"
+                  notes: "Standard open quarterly list pricing; no promotional discount."
+      get_transatlantic_traffic_projection:
+        cases:
+          - when: { route_id: NYC-LON-EXPRESS }
+            response:
+              route_id: NYC-LON-EXPRESS
+              jan_2027_projected_peak_util_pct: 42.8
+              feb_2027_projected_peak_util_pct: 44.1
+              standard_new_build_lead_time_weeks: 14
+              driver: "EU cache localization completed in Nov 2026; ample headroom through late 2027."
+      acknowledge_capacity_holdover:
+        cases:
+          - when: { notice_id: SUB-HOLD-2026Q4 }
+            outcome: pass
+        default: { outcome: fail }
+      lock_subsea_capacity_option:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

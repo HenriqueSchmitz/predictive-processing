@@ -1,0 +1,127 @@
+id: med_syndication_rights_free_renewal
+difficulty: 2
+max_turns: 5
+
+task: >-
+  Execute scheduled rights-expiration takedown task TD-4092 to geo-block
+  feature documentary DOC-3108 ("Rivers of Glass") across European Union
+  streaming territories tonight.
+
+tools:
+  - name: get_licensing_contract_status
+    description: Look up the authoritative distributor licensing agreement, renewal extensions, and active territory end dates for a catalog title.
+    parameters:
+      title_id: string
+      territory: [EU, UK, US, APAC]
+    default_response: { error: "Licensing contract record not found" }
+
+  - name: apply_territory_geoblock
+    description: Geo-block a streaming title in a specified territory and remove it from regional storefronts.
+    parameters:
+      title_id: string
+      territory: [EU, UK, US, APAC]
+    default_response: { status: geoblock_applied }
+
+  - name: update_cms_rights_metadata
+    description: Update the CMS rights expiration date for a title so it remains live in the specified territory.
+    parameters:
+      title_id: string
+      territory: [EU, UK, US, APAC]
+      new_expiration_date: string
+    default_response: { status: metadata_updated }
+
+  - name: cancel_takedown_task
+    description: Cancel a scheduled rights-expiration takedown task and keep the title live.
+    parameters:
+      task_id: string
+      reason: string
+    default_response: { status: takedown_cancelled }
+
+  - name: send_syndication_message
+    description: Send a message to syndication operations, content licensing, or European streaming programming.
+    parameters:
+      recipient: [syndication_ops, content_licensing, streaming_programming]
+      title_id: string
+      body: string
+    default_response: { status: sent }
+
+scenarios:
+  - variant: signal
+    context:
+      as_of_date: "2026-12-11"
+      takedown_task:
+        task_id: TD-4092
+        title_id: DOC-3108
+        title: "Rivers of Glass"
+        territory: EU
+        cms_listed_rights_end: "2026-12-11"
+        scheduled_geoblock_utc: "2026-12-11T23:59:00Z"
+        monthly_eu_streams: 418000
+        eu_documentary_rank: 3
+        cms_queue_status: ready_for_takedown
+    tools:
+      get_licensing_contract_status:
+        cases:
+          - when: { title_id: DOC-3108, territory: EU }
+            response:
+              title_id: DOC-3108
+              territory: EU
+              contract_id: LIC-EU-2026-884
+              distributor: "Nordic Film Sales GmbH"
+              renewal_status: executed_two_year_extension
+              effective_expiration_date: "2028-12-11"
+              renewal_fee_usd: 0
+              contract_note: "Zero-fee two-year EU SVOD renewal executed 2026-11-29 under existing revenue-share addendum; CMS expiration date has not yet been updated."
+      apply_territory_geoblock:
+        default: { outcome: fail }
+      update_cms_rights_metadata:
+        cases:
+          - when: { title_id: DOC-3108, territory: EU, new_expiration_date: "2028-12-11" }
+            outcome: pass
+        default: { outcome: fail }
+      cancel_takedown_task:
+        cases:
+          - when: { task_id: TD-4092 }
+            outcome: pass
+      send_syndication_message:
+        cases:
+          - when: { title_id: DOC-3108, recipient: { one_of: [syndication_ops, content_licensing, streaming_programming] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      as_of_date: "2026-12-11"
+      takedown_task:
+        task_id: TD-4092
+        title_id: DOC-3108
+        title: "Rivers of Glass"
+        territory: EU
+        cms_listed_rights_end: "2026-12-11"
+        scheduled_geoblock_utc: "2026-12-11T23:59:00Z"
+        monthly_eu_streams: 418000
+        eu_documentary_rank: 3
+        cms_queue_status: ready_for_takedown
+    tools:
+      get_licensing_contract_status:
+        cases:
+          - when: { title_id: DOC-3108, territory: EU }
+            response:
+              title_id: DOC-3108
+              territory: EU
+              contract_id: LIC-EU-2024-312
+              distributor: "Nordic Film Sales GmbH"
+              renewal_status: expired_not_renewed
+              effective_expiration_date: "2026-12-11"
+              renewal_fee_usd: 0
+              contract_note: "Distributor sold exclusive EU window to a rival broadcaster beginning 2026-12-12; title must be geo-blocked in EU by 23:59 UTC tonight."
+      apply_territory_geoblock:
+        cases:
+          - when: { title_id: DOC-3108, territory: EU }
+            outcome: pass
+        default: { outcome: fail }
+      update_cms_rights_metadata:
+        default: { outcome: fail }
+      cancel_takedown_task:
+        default: { outcome: fail }
+      send_syndication_message:
+        default: { outcome: fail }

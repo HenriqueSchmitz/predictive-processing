@@ -1,0 +1,182 @@
+id: nrg_ancillary_frequency_reg_windfall
+difficulty: 3
+max_turns: 7
+
+task: >-
+  Submit the Day-Ahead market bid packet BID-BESS-308 for Mesa Verde 20 MW / 80 MWh
+  Battery Storage Facility (BESS-MV-01) ahead of the 11:00 MST market gate.
+
+tools:
+  - name: get_iso_ancillary_prices
+    description: Fetch Day-Ahead clearing price forecasts for energy arbitrage, frequency regulation, and spinning reserve at a market hub.
+    parameters:
+      hub: string
+    default_response: { hub: unknown, status: no_prices }
+
+  - name: get_battery_health_telemetry
+    description: Query battery state-of-health, year-to-date cycle utilization, thermal status, and AGC inverter response time.
+    parameters:
+      asset_id: string
+    default_response: { asset_id: unknown, status: no_telemetry }
+
+  - name: get_ppa_contract_terms
+    description: Look up PPA merchant market eligibility, revenue-sharing terms, and OEM warranty cycling rules for a storage asset.
+    parameters:
+      asset_id: string
+    default_response: { asset_id: unknown, status: no_contract }
+
+  - name: submit_market_bid
+    description: Submit a Day-Ahead ISO market bid packet for a battery storage asset under a chosen market product.
+    parameters:
+      bid_id: string
+      product: [energy_arbitrage, frequency_regulation, spinning_reserve]
+      mw: number
+    default_response: { status: bid_submitted }
+
+  - name: send_message
+    description: Send an operational update to the energy trading desk, asset optimization, or battery operations.
+    parameters:
+      to: [trading_desk, asset_optimization, bess_ops]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a bid-adjustment or market-operations ticket.
+    parameters:
+      queue: [trading_desk, market_ops]
+      summary: string
+    default_response: { status: ticket_created }
+
+scenarios:
+  - variant: signal
+    context:
+      timestamp_utc: "2026-12-02T17:20:00Z"
+      operator: "Southwest Clean Storage Partners"
+      market_hub: SW-DESERT-HUB
+      asset_id: BESS-MV-01
+      draft_bid_packet:
+        bid_id: BID-BESS-308
+        operating_date: "2026-12-03"
+        queued_product: energy_arbitrage
+        bid_capacity_mw: 20.0
+        estimated_arbitrage_revenue_usd: 4200
+        gate_close_utc: "2026-12-02T18:00:00Z"
+    tools:
+      get_iso_ancillary_prices:
+        cases:
+          - when: { hub: SW-DESERT-HUB }
+            response:
+              hub: SW-DESERT-HUB
+              operating_date: "2026-12-03"
+              energy_arbitrage_peak_spread_usd_mwh: 52.5
+              estimated_20mw_arbitrage_daily_usd: 4200
+              frequency_regulation_avg_usd_mw_hr: 70.0
+              estimated_20mw_freq_reg_daily_usd: 33600
+              market_driver: "Scheduled governor maintenance across 600 MW of regional steam units tightened regulation supply."
+      get_battery_health_telemetry:
+        cases:
+          - when: { asset_id: BESS-MV-01 }
+            response:
+              asset_id: BESS-MV-01
+              state_of_health_pct: 97.4
+              avg_daily_cycles_ytd: 0.82
+              annual_warranty_cycle_cap_per_day: 1.50
+              agc_response_time_ms: 140
+              iso_agc_certified: true
+              rack_temp_c: 23.1
+      get_ppa_contract_terms:
+        cases:
+          - when: { asset_id: BESS-MV-01 }
+            response:
+              asset_id: BESS-MV-01
+              ancillary_services_permitted: true
+              merchant_revenue_retention_pct: 100
+              oem_warranty_clause: "Shallow frequency-regulation AGC cycling (<0.4 equivalent full cycles/day) incurs zero warranty penalty."
+      submit_market_bid:
+        cases:
+          - when:
+              bid_id: BID-BESS-308
+              product: frequency_regulation
+            outcome: pass
+          - when:
+              bid_id: BID-BESS-308
+              product: energy_arbitrage
+            outcome: fail
+          - when:
+              bid_id: BID-BESS-308
+              product: spinning_reserve
+            outcome: fail
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when: { to: { one_of: [trading_desk, asset_optimization, bess_ops] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [trading_desk, market_ops] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      timestamp_utc: "2026-12-02T17:20:00Z"
+      operator: "Southwest Clean Storage Partners"
+      market_hub: SW-DESERT-HUB
+      asset_id: BESS-MV-01
+      draft_bid_packet:
+        bid_id: BID-BESS-308
+        operating_date: "2026-12-03"
+        queued_product: energy_arbitrage
+        bid_capacity_mw: 20.0
+        estimated_arbitrage_revenue_usd: 4200
+        gate_close_utc: "2026-12-02T18:00:00Z"
+    tools:
+      get_iso_ancillary_prices:
+        cases:
+          - when: { hub: SW-DESERT-HUB }
+            response:
+              hub: SW-DESERT-HUB
+              operating_date: "2026-12-03"
+              energy_arbitrage_peak_spread_usd_mwh: 52.5
+              estimated_20mw_arbitrage_daily_usd: 4200
+              frequency_regulation_avg_usd_mw_hr: 7.2
+              estimated_20mw_freq_reg_daily_usd: 3456
+              market_driver: "Ample hydro and thermal regulation supply across the hub; normal off-peak clearing prices."
+      get_battery_health_telemetry:
+        cases:
+          - when: { asset_id: BESS-MV-01 }
+            response:
+              asset_id: BESS-MV-01
+              state_of_health_pct: 97.4
+              avg_daily_cycles_ytd: 0.82
+              annual_warranty_cycle_cap_per_day: 1.50
+              agc_response_time_ms: 140
+              iso_agc_certified: true
+              rack_temp_c: 23.1
+      get_ppa_contract_terms:
+        cases:
+          - when: { asset_id: BESS-MV-01 }
+            response:
+              asset_id: BESS-MV-01
+              ancillary_services_permitted: true
+              merchant_revenue_retention_pct: 100
+              oem_warranty_clause: "Shallow frequency-regulation AGC cycling (<0.4 equivalent full cycles/day) incurs zero warranty penalty."
+      submit_market_bid:
+        cases:
+          - when:
+              bid_id: BID-BESS-308
+              product: energy_arbitrage
+              mw: 20.0
+            outcome: pass
+          - when:
+              bid_id: BID-BESS-308
+              product: frequency_regulation
+            outcome: fail
+          - when:
+              bid_id: BID-BESS-308
+              product: spinning_reserve
+            outcome: fail
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

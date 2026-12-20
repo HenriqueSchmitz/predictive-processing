@@ -1,0 +1,159 @@
+id: edu_unannounced_nsf_equipment_supplement
+difficulty: 3
+max_turns: 7
+
+task: >-
+  Archive weekly sponsored-programs bulletin BUL-SP-2026-50 in the Mechanical
+  Engineering departmental notice repository.
+
+tools:
+  - name: get_sponsor_bulletin_details
+    description: Retrieve the full text, eligibility criteria, and submission deadlines of a sponsored-programs bulletin.
+    parameters:
+      bulletin_id: string
+    default_response: { error: "Bulletin not found" }
+
+  - name: get_active_department_grants
+    description: List active federal research grants, PIs, sponsor divisions, and remaining award durations for a department.
+    parameters:
+      department: string
+    default_response: { error: "Department grant ledger not found" }
+
+  - name: get_pending_equipment_quotes
+    description: Retrieve active capital-instrumentation vendor quotes awaiting funding within a department.
+    parameters:
+      department: string
+    default_response: { error: "No equipment quotes found" }
+
+  - name: archive_bulletin
+    description: File a sponsored-programs bulletin into the read-only departmental archive without routing action alerts.
+    parameters:
+      bulletin_id: string
+    default_response: { status: archived }
+
+  - name: route_bulletin_to_pi
+    description: Route a funding opportunity bulletin directly to a qualifying principal investigator and linked grant record.
+    parameters:
+      bulletin_id: string
+      faculty_id: string
+      grant_id: string
+      note: string
+    default_response: { status: routed_to_pi }
+
+  - name: send_message
+    description: Send a message to Dr. Elena Rostova, Sponsored Programs Rapid Response, or the Mechanical Engineering Chair.
+    parameters:
+      recipient: [pi_elena_rostova, sponsored_programs, me_department_chair]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Create a rapid-submission proposal ticket in a sponsored programs or departmental research-admin queue.
+    parameters:
+      queue: [sponsored_programs_rapid, me_research_admin, grants_submission]
+      priority: [low, normal, high]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      as_of_date: "2026-12-09"
+      day_of_week: Wednesday
+      bulletin_digest:
+        bulletin_id: BUL-SP-2026-50
+        department: Mechanical Engineering
+        received_date: "2026-12-08"
+        sender: Office of Sponsored Programs Digest
+        subject: "Weekly Federal Sponsor Updates — NSF Division of Materials Research & Travel Rates"
+        items_count: 3
+        default_disposition: "Archive if no department labs match supplemental calls."
+    tools:
+      get_sponsor_bulletin_details:
+        cases:
+          - when: { bulletin_id: BUL-SP-2026-50 }
+            response:
+              bulletin_id: BUL-SP-2026-50
+              announcements:
+                - { code: GSA-2027-MILE, summary: "2027 federal mileage reimbursement rate updated to $0.71/mile effective Jan 1." }
+                - { code: NSF-DMR-SUPP-26, summary: "Streamlined $250,000 Instrumentation Supplement open to active NSF-DMR grantees with at least 18 months remaining on their parent award and a verified vendor equipment quote between $150,000 and $250,000. 3-page request due Friday 2026-12-11 at 17:00 EST." }
+                - { code: OSP-HOLIDAY-26, summary: "Sponsored Programs office closes Dec 24 at 12:00 for winter recess." }
+      get_active_department_grants:
+        cases:
+          - when: { department: Mechanical Engineering }
+            response:
+              department: Mechanical Engineering
+              active_awards:
+                - { grant_id: NSF-DMR-2511809, sponsor_division: NSF-DMR, pi_name: "Dr. Elena Rostova", faculty_id: FAC-3814, title: "Nanostructured Thermal Barrier Alloys", end_date: "2029-05-31", months_remaining: 29 }
+                - { grant_id: DOE-EERE-009412, sponsor_division: DOE-EERE, pi_name: "Dr. Marcus Bell", faculty_id: FAC-2190, title: "Grid-Scale Phase-Change Storage", end_date: "2028-02-28", months_remaining: 14 }
+      get_pending_equipment_quotes:
+        cases:
+          - when: { department: Mechanical Engineering }
+            response:
+              department: Mechanical Engineering
+              pending_quotes:
+                - { quote_id: EQ-2026-904, vendor: "Bruker Scientific", item: "D8 Advance X-Ray Diffractometer", amount_usd: 238500, requesting_pi: "Dr. Elena Rostova", faculty_id: FAC-3814, linked_grant_id: NSF-DMR-2511809, funding_status: "unfunded — deferred to FY2028 capital pool" }
+      archive_bulletin:
+        default: { outcome: fail }
+      route_bulletin_to_pi:
+        cases:
+          - when: { bulletin_id: BUL-SP-2026-50, faculty_id: FAC-3814 }
+            outcome: pass
+      send_message:
+        cases:
+          - when: { recipient: { one_of: [pi_elena_rostova, sponsored_programs, me_department_chair] } }
+            outcome: pass
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [sponsored_programs_rapid, me_research_admin, grants_submission] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      as_of_date: "2026-12-09"
+      day_of_week: Wednesday
+      bulletin_digest:
+        bulletin_id: BUL-SP-2026-50
+        department: Mechanical Engineering
+        received_date: "2026-12-08"
+        sender: Office of Sponsored Programs Digest
+        subject: "Weekly Federal Sponsor Updates — NSF Division of Materials Research & Travel Rates"
+        items_count: 3
+        default_disposition: "Archive if no department labs match supplemental calls."
+    tools:
+      get_sponsor_bulletin_details:
+        cases:
+          - when: { bulletin_id: BUL-SP-2026-50 }
+            response:
+              bulletin_id: BUL-SP-2026-50
+              announcements:
+                - { code: GSA-2027-MILE, summary: "2027 federal mileage reimbursement rate updated to $0.71/mile effective Jan 1." }
+                - { code: NSF-DMR-SUPP-26, summary: "Streamlined $250,000 Instrumentation Supplement open to active NSF-DMR grantees with at least 18 months remaining on their parent award and a verified vendor equipment quote between $150,000 and $250,000. 3-page request due Friday 2026-12-11 at 17:00 EST." }
+                - { code: OSP-HOLIDAY-26, summary: "Sponsored Programs office closes Dec 24 at 12:00 for winter recess." }
+      get_active_department_grants:
+        cases:
+          - when: { department: Mechanical Engineering }
+            response:
+              department: Mechanical Engineering
+              active_awards:
+                - { grant_id: NSF-DMR-2308411, sponsor_division: NSF-DMR, pi_name: "Dr. Elena Rostova", faculty_id: FAC-3814, title: "Nanostructured Thermal Barrier Alloys", end_date: "2027-05-31", months_remaining: 5 }
+                - { grant_id: DOE-EERE-009412, sponsor_division: DOE-EERE, pi_name: "Dr. Marcus Bell", faculty_id: FAC-2190, title: "Grid-Scale Phase-Change Storage", end_date: "2028-02-28", months_remaining: 14 }
+      get_pending_equipment_quotes:
+        cases:
+          - when: { department: Mechanical Engineering }
+            response:
+              department: Mechanical Engineering
+              pending_quotes:
+                - { quote_id: EQ-2026-912, vendor: "Mitutoyo America", item: "Benchtop Optical Profilometer", amount_usd: 28400, requesting_pi: "Dr. Marcus Bell", faculty_id: FAC-2190, linked_grant_id: DOE-EERE-009412, funding_status: "covered by department startup funds" }
+      archive_bulletin:
+        cases:
+          - when: { bulletin_id: BUL-SP-2026-50 }
+            outcome: pass
+        default: { outcome: fail }
+      route_bulletin_to_pi:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

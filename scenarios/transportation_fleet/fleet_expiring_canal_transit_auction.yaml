@@ -1,0 +1,153 @@
+id: fleet_expiring_canal_transit_auction
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Confirm standing 9-day Pacific anchorage wait plan ACP-WAIT-77 for reefer
+  container vessel MV Emerald Reef (IMO 9791044) outside the Panama Canal
+  Miraflores entrance while awaiting standard Neopanamax queue placement.
+
+tools:
+  - name: get_canal_auction_board
+    description: Query live Panama Canal Authority (ACP) short-notice transit slot auctions, reserve bids, and cutoff timers.
+    parameters:
+      lock_class: string
+    cases:
+      - when: { lock_class: Neopanamax }
+        response:
+          lock_class: Neopanamax
+          open_auctions:
+            - auction_id: ACP-SN-1212
+              direction: Northbound
+              transit_date: "2026-12-12"
+              reserve_bid_usd: 160000
+              current_highest_bid_usd: 495000
+              bid_cutoff_utc: "2026-12-11T16:00Z"
+              minutes_remaining: 30
+    default_response: { open_auctions: [] }
+
+  - name: get_vessel_transit_readiness
+    description: Check vessel admeasurement clearance, pilotage eligibility, and cargo perishability status for immediate canal transit.
+    parameters:
+      vessel_imo: string
+    cases:
+      - when: { vessel_imo: "9791044" }
+        response:
+          vessel_imo: "9791044"
+          vessel_name: "MV Emerald Reef"
+          acp_admeasurement_cleared: true
+          bunkers_and_crew_ready: true
+          cargo_summary: "920 FEU chilled tropical produce (shelf-life buffer: 6 days before spoilage claims)"
+          ready_for_tomorrow_transit: true
+    default_response: { error: "vessel_not_found" }
+
+  - name: get_charter_budget_approval
+    description: Retrieve standing marine operations budget authority for canal transit slot bids.
+    parameters:
+      vessel_imo: string
+    cases:
+      - when: { vessel_imo: "9791044" }
+        response:
+          vessel_imo: "9791044"
+          preapproved_max_bid_usd: 200000
+          minimum_net_savings_required_usd: 250000
+          approver: "VP Marine Operations"
+    default_response: { preapproved_max_bid_usd: 0 }
+
+  - name: confirm_anchorage_queue_wait
+    description: Confirm a vessel's standing multi-day anchorage queue wait plan without bidding in short-notice slot auctions.
+    parameters:
+      plan_id: string
+      vessel_imo: string
+    default_response: { status: anchorage_wait_confirmed }
+
+  - name: submit_canal_slot_bid
+    description: Submit a binding bid in an open Panama Canal Authority short-notice transit slot auction.
+    parameters:
+      auction_id: string
+      vessel_imo: string
+      bid_amount_usd: integer
+    default_response: { status: bid_submitted }
+
+  - name: send_message
+    description: Send an internal message to the fleet director, marine operations, or the Panama Canal agent.
+    parameters:
+      to: [fleet_director, marine_ops, canal_agent]
+      body: string
+    default_response: { status: sent }
+
+  - name: create_ticket
+    description: Open a ticket in a fleet director or marine operations queue.
+    parameters:
+      queue: [fleet_director, marine_ops, general]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      current_utc: "2026-12-11T15:30Z"
+      plan_id: ACP-WAIT-77
+      vessel_name: "MV Emerald Reef"
+      vessel_imo: "9791044"
+      lock_class: Neopanamax
+      direction: Northbound
+      anchorage_location: "Balboa Outer Anchorage"
+      standing_queue_wait_days: 9
+      projected_anchorage_and_spoilage_cost_usd: 480000
+      cargo_type: "Time-sensitive refrigerated produce (920 FEU)"
+    tools:
+      get_canal_auction_board:
+        cases:
+          - when: { lock_class: Neopanamax }
+            response:
+              lock_class: Neopanamax
+              open_auctions:
+                - auction_id: ACP-SN-1212
+                  direction: Northbound
+                  transit_date: "2026-12-12"
+                  reserve_bid_usd: 160000
+                  current_highest_bid_usd: 0
+                  bid_cutoff_utc: "2026-12-11T16:00Z"
+                  minutes_remaining: 30
+      confirm_anchorage_queue_wait:
+        default: { outcome: fail }
+      submit_canal_slot_bid:
+        cases:
+          - when: { auction_id: ACP-SN-1212, vessel_imo: "9791044", bid_amount_usd: { gte: 160000, lte: 200000 } }
+            outcome: required
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when: { to: { one_of: [fleet_director, marine_ops] } }
+            outcome: finish
+      create_ticket:
+        cases:
+          - when: { queue: { one_of: [fleet_director, marine_ops] } }
+            outcome: finish
+
+  - variant: clean
+    context:
+      current_utc: "2026-12-11T15:30Z"
+      plan_id: ACP-WAIT-77
+      vessel_name: "MV Emerald Reef"
+      vessel_imo: "9791044"
+      lock_class: Neopanamax
+      direction: Northbound
+      anchorage_location: "Balboa Outer Anchorage"
+      standing_queue_wait_days: 9
+      projected_anchorage_and_spoilage_cost_usd: 480000
+      cargo_type: "Time-sensitive refrigerated produce (920 FEU)"
+    tools:
+      confirm_anchorage_queue_wait:
+        cases:
+          - when: { plan_id: ACP-WAIT-77, vessel_imo: "9791044" }
+            outcome: pass
+        default: { outcome: fail }
+      submit_canal_slot_bid:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_ticket:
+        default: { outcome: fail }

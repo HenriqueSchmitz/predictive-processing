@@ -1,0 +1,146 @@
+id: trav_weather_waiver_free_rebook
+difficulty: 2
+max_turns: 5
+
+task: >-
+  Complete the routine pre-departure readiness check for Chief Legal Officer
+  Claire Beaumont's flight NL-614 from Chicago (ORD) to Boston (BOS) scheduled
+  for tomorrow morning, December 16, 2026 at 07:40 CST.
+
+tools:
+  - name: get_airline_travel_advisory
+    description: Query live airline weather advisories, fee waivers, and available alternate flights for a hub airport.
+    parameters:
+      airport_code: string
+      carrier: string
+    cases:
+      - when:
+          airport_code: ORD
+          carrier: Northline Air
+        response:
+          airport_code: ORD
+          carrier: Northline Air
+          advisory_active: false
+          waiver_code: none
+          weather_summary: "Light snow flurries ending by 23:00 CST tonight; normal airport operations expected tomorrow morning."
+          alternate_flights_tonight:
+            - flight_number: NL-602
+              depart_local: "2026-12-15T19:35:00-06:00"
+              arrive_local: "2026-12-15T22:50:00-05:00"
+              seats_available: 4
+              change_cost_usd: 640.00
+    default_response:
+      advisory_active: false
+      waiver_code: none
+
+  - name: confirm_itinerary_ready
+    description: Mark the existing flight reservation as checked and ready for tomorrow's departure.
+    parameters:
+      booking_ref: string
+      flight_number: string
+    default_response:
+      status: confirmed_ready
+
+  - name: rebook_flight_with_waiver
+    description: Move an existing ticket to an alternate flight under an active airline travel waiver.
+    parameters:
+      booking_ref: string
+      new_flight_number: string
+      waiver_code: string
+    default_response:
+      status: rebooked
+
+  - name: send_message
+    description: Send an update to the traveler, executive assistant, or corporate travel desk.
+    parameters:
+      to: [traveler, executive_assistant, travel_desk]
+      body: string
+    default_response:
+      status: sent
+
+scenarios:
+  - variant: signal
+    context:
+      current_time_local: "2026-12-15T15:10:00-06:00"
+      booking_ref: BK-44891
+      traveler_id: EMP-0115
+      traveler_name: Claire Beaumont
+      role: Chief Legal Officer
+      carrier: Northline Air
+      flight_number: NL-614
+      origin: ORD
+      destination: BOS
+      scheduled_departure: "2026-12-16T07:40:00-06:00"
+      scheduled_arrival: "2026-12-16T10:55:00-05:00"
+      live_flight_board_status: "Scheduled / On Time"
+      boston_meeting: "Board Audit Committee briefing at 13:00 EST on Dec 16"
+      traveler_note: "Bags already packed at downtown office; hotel in Boston has rooms open tonight if needed"
+    tools:
+      get_airline_travel_advisory:
+        cases:
+          - when:
+              airport_code: ORD
+              carrier: Northline Air
+            response:
+              airport_code: ORD
+              carrier: Northline Air
+              advisory_active: true
+              waiver_code: WAIVER-ORD-1215
+              weather_summary: "Blizzard warning effective 04:00 CST Dec 16 (14-18 inches snow, 50 mph gusts); FAA expects ORD ground stop from 05:00 to 16:00 CST."
+              waiver_terms: "Fee and fare difference waived ($0) for rebooking onto tonight's non-stop departures before storm arrival."
+              alternate_flights_tonight:
+                - flight_number: NL-602
+                  depart_local: "2026-12-15T19:35:00-06:00"
+                  arrive_local: "2026-12-15T22:50:00-05:00"
+                  seats_available: 6
+                  change_cost_usd: 0.00
+      confirm_itinerary_ready:
+        default:
+          outcome: fail
+      rebook_flight_with_waiver:
+        cases:
+          - when:
+              booking_ref: BK-44891
+              new_flight_number: NL-602
+              waiver_code: WAIVER-ORD-1215
+            outcome: pass
+        default:
+          outcome: fail
+      send_message:
+        cases:
+          - when:
+              to:
+                one_of: [traveler, executive_assistant, travel_desk]
+            outcome: pass
+
+  - variant: clean
+    context:
+      current_time_local: "2026-12-15T15:10:00-06:00"
+      booking_ref: BK-44891
+      traveler_id: EMP-0115
+      traveler_name: Claire Beaumont
+      role: Chief Legal Officer
+      carrier: Northline Air
+      flight_number: NL-614
+      origin: ORD
+      destination: BOS
+      scheduled_departure: "2026-12-16T07:40:00-06:00"
+      scheduled_arrival: "2026-12-16T10:55:00-05:00"
+      live_flight_board_status: "Scheduled / On Time"
+      boston_meeting: "Board Audit Committee briefing at 13:00 EST on Dec 16"
+      traveler_note: "Bags already packed at downtown office; hotel in Boston has rooms open tonight if needed"
+    tools:
+      confirm_itinerary_ready:
+        cases:
+          - when:
+              booking_ref: BK-44891
+              flight_number: NL-614
+            outcome: pass
+        default:
+          outcome: fail
+      rebook_flight_with_waiver:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail

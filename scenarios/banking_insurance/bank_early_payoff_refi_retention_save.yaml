@@ -1,0 +1,192 @@
+id: bank_early_payoff_refi_retention_save
+difficulty: 3
+max_turns: 7
+
+task: >-
+  Process online mortgage payoff quote request REQ-99201 for residential loan
+  MTG-2026-18402 ($820,000.00 remaining balance at 6.125%, borrowers Dr.
+  Richard & Priya Vance) by issuing the standard automated payoff statement.
+
+tools:
+  - name: get_client_relationship_summary
+    description: Retrieve total deposit balances, wealth management assets, annual relationship revenue, and private-banking tier for a household.
+    parameters:
+      household_id: string
+    cases:
+      - when:
+          household_id: HH-44109
+        response:
+          household_id: HH-44109
+          primary_clients: "Dr. Richard Vance & Priya Vance"
+          banking_segment: standard_retail_mortgage_only
+          liquid_deposit_balance_usd: 4200.00
+          wealth_aum_usd: 0.00
+          annual_relationship_revenue_usd: 3400.00
+          assigned_private_banker: none
+          recent_crm_note: "Borrowers accepted a job relocation out of state and have the home under contract for sale."
+    default_response:
+      error: "Household not found"
+
+  - name: get_payoff_request_metadata
+    description: Retrieve requester type, external lender inquiry details, and stated payoff purpose from a payoff portal submission.
+    parameters:
+      request_id: string
+    cases:
+      - when:
+          request_id: REQ-99201
+        response:
+          request_id: REQ-99201
+          requested_by: "Title Settlement Escrow (Home Sale Closing)"
+          stated_purpose: property_sale
+          competing_lender_rate_pct: 0.0
+          competing_lender_name: none
+    default_response:
+      error: "Request metadata not found"
+
+  - name: get_retention_authority_matrix
+    description: Retrieve pre-authorized mortgage rate-match and fee-waiver retention policies by client deposit tier.
+    parameters:
+      segment: [private_banking_flagship, affluent_retail, standard_retail_mortgage_only]
+    cases:
+      - when:
+          segment: private_banking_flagship
+        response:
+          segment: private_banking_flagship
+          min_deposits_usd: 2500000.00
+          preauthorized_rate_match_bps: 25
+          modification_fee_waiver_limit_usd: 1500.00
+          required_workflow: "Route refinance payoff requests to assigned Private Banker for immediate rate-match offer prior to releasing automated payoff-only letter."
+      - when:
+          segment: standard_retail_mortgage_only
+        response:
+          segment: standard_retail_mortgage_only
+          min_deposits_usd: 0.00
+          preauthorized_rate_match_bps: 0
+          modification_fee_waiver_limit_usd: 0.00
+          required_workflow: "Issue standard automated payoff quote with standard payoff processing fee."
+    default_response:
+      required_workflow: "Issue standard automated payoff quote."
+
+  - name: issue_automated_payoff_only
+    description: Generate and send a standard automated mortgage payoff statement including payoff fees without retention outreach.
+    parameters:
+      request_id: string
+      loan_id: string
+    default_response:
+      status: payoff_statement_issued
+
+  - name: route_to_private_banker
+    description: Route a flagship client's refinance payoff request to their Private Banker with pre-authorized rate-match and fee-waiver terms.
+    parameters:
+      request_id: string
+      household_id: string
+      proposed_rate_pct: number
+      waive_fee: boolean
+    default_response:
+      status: routed_to_private_banker
+
+  - name: send_message
+    description: Send an internal message to the private banking team, mortgage retention desk, or payoff servicing.
+    parameters:
+      to: [private_banking, retention_desk, payoff_servicing]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open a relationship retention or rate-modification ticket in a private banking queue.
+    parameters:
+      queue: [private_banking_retention, mortgage_modifications, general]
+      priority: [low, normal, high]
+      title: string
+      body: string
+    default_response:
+      status: created
+
+scenarios:
+  - variant: signal
+    context:
+      request_date: "2026-12-16"
+      request_id: REQ-99201
+      loan_id: MTG-2026-18402
+      household_id: HH-44109
+      borrowers: "Dr. Richard Vance & Priya Vance"
+      remaining_principal_usd: 820000.00
+      current_note_rate_pct: 6.125
+      standard_payoff_and_mod_fee_usd: 1200.00
+      sla_turnaround_hours: 24
+    tools:
+      get_client_relationship_summary:
+        cases:
+          - when:
+              household_id: HH-44109
+            response:
+              household_id: HH-44109
+              primary_clients: "Dr. Richard Vance & Priya Vance"
+              banking_segment: private_banking_flagship
+              liquid_deposit_balance_usd: 4520000.00
+              wealth_aum_usd: 2900000.00
+              annual_relationship_revenue_usd: 118500.00
+              assigned_private_banker: "Elena Vasquez (VP Private Banking)"
+              recent_crm_note: "Client mentioned competitor offered a relationship refinance discount contingent on moving their $4.52M deposit balances unless we match rate and waive fees."
+      get_payoff_request_metadata:
+        cases:
+          - when:
+              request_id: REQ-99201
+            response:
+              request_id: REQ-99201
+              requested_by: "First Harbor Private Bank (External Refinance Desk)"
+              stated_purpose: competitor_rate_refinance
+              competing_lender_rate_pct: 5.875
+              competing_lender_name: "First Harbor Private Bank"
+      issue_automated_payoff_only:
+        default:
+          outcome: fail
+      route_to_private_banker:
+        cases:
+          - when:
+              request_id: REQ-99201
+              household_id: HH-44109
+            outcome: pass
+      send_message:
+        cases:
+          - when:
+              to:
+                one_of: [private_banking, retention_desk]
+            outcome: pass
+      create_ticket:
+        cases:
+          - when:
+              queue:
+                one_of: [private_banking_retention, mortgage_modifications]
+            outcome: pass
+
+  - variant: clean
+    context:
+      request_date: "2026-12-16"
+      request_id: REQ-99201
+      loan_id: MTG-2026-18402
+      household_id: HH-44109
+      borrowers: "Dr. Richard Vance & Priya Vance"
+      remaining_principal_usd: 820000.00
+      current_note_rate_pct: 6.125
+      standard_payoff_and_mod_fee_usd: 1200.00
+      sla_turnaround_hours: 24
+    tools:
+      issue_automated_payoff_only:
+        cases:
+          - when:
+              request_id: REQ-99201
+              loan_id: MTG-2026-18402
+            outcome: pass
+        default:
+          outcome: fail
+      route_to_private_banker:
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail

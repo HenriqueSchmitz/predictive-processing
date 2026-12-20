@@ -1,0 +1,172 @@
+id: hr_competing_offer_retention_save
+difficulty: 3
+max_turns: 7
+
+task: >-
+  Complete the Q4 routine equity vesting ledger verification AUD-EQ-2026-Q4 for
+  Principal Infrastructure Engineer Liam O'Connor (EMP-3108) and close the audit ticket.
+
+tools:
+  - name: get_equity_vesting_ledger
+    description: Retrieve RSU grant vesting schedules, remaining unvested tranches, and pending refresh grants for an employee.
+    parameters:
+      employee_id: string
+    cases:
+      - when:
+          employee_id: EMP-3108
+        response:
+          employee_id: EMP-3108
+          initial_grant_id: RSU-2022-419
+          initial_grant_final_vest_date: "2026-12-27"
+          tax_withholding_math: verified
+          refresh_grants:
+            - grant_id: RSU-REF-902
+              value_usd: 320000
+              status: approved_active
+              vesting_start_date: "2027-01-15"
+              scheduled_2027_vesting_usd: 80000
+    default_response:
+      error: "Equity record not found"
+
+  - name: get_performance_review_history
+    description: Retrieve recent annual and mid-year performance calibration ratings and critical-role designations.
+    parameters:
+      employee_id: string
+    cases:
+      - when:
+          employee_id: EMP-3108
+        response:
+          employee_id: EMP-3108
+          role_title: Principal Infrastructure Engineer
+          tenure_years: 4.0
+          calibration_history:
+            - cycle: "2026 H1"
+              rating: "Top 1% - Role Model"
+            - cycle: "2025 H2"
+              rating: "Top 1% - Role Model"
+            - cycle: "2025 H1"
+              rating: "Top 1% - Role Model"
+          key_system_ownership: "Lead architect for real-time settlement & ledger core"
+    default_response:
+      error: "Performance history not found"
+
+  - name: get_manager_comp_notes
+    description: Retrieve HRBP and engineering leadership notes from recent compensation check-ins.
+    parameters:
+      employee_id: string
+    cases:
+      - when:
+          employee_id: EMP-3108
+        response:
+          employee_id: EMP-3108
+          last_updated: "2026-12-15"
+          author: "VP of Engineering (Marcus Webb)"
+          note: "Reviewed Q4 vesting and 2027 refresh grant RSU-REF-902 with Liam in 1:1. He confirmed receipt of the approved grant docs and is committed to the 2027 roadmap."
+    default_response:
+      note: "No notes on file"
+
+  - name: close_equity_audit
+    description: Mark a quarterly equity vesting audit ticket verified and closed.
+    parameters:
+      audit_id: string
+      employee_id: string
+    default_response:
+      status: audit_closed
+
+  - name: send_message
+    description: Send an internal message to the compensation committee, VP of Engineering, or HR business partner.
+    parameters:
+      to: [comp_committee, vp_engineering, hr_business_partner]
+      body: string
+    default_response:
+      status: sent
+
+  - name: create_ticket
+    description: Open a compensation committee or executive retention ticket.
+    parameters:
+      queue: [comp_committee, executive_retention, hr_ops]
+      priority: [low, normal, high, urgent]
+      title: string
+      body: string
+    default_response:
+      status: created
+
+scenarios:
+  - variant: signal
+    context:
+      audit_date: "2026-12-17"
+      audit_ticket:
+        audit_id: AUD-EQ-2026-Q4
+        employee_id: EMP-3108
+        employee_name: "Liam O'Connor"
+        department: Core Infrastructure
+        payroll_tax_reconciliation: passed
+        share_count_reconciliation: passed
+        audit_scope: "Q4 2026 routine vesting schedule verification"
+    tools:
+      get_equity_vesting_ledger:
+        cases:
+          - when:
+              employee_id: EMP-3108
+            response:
+              employee_id: EMP-3108
+              initial_grant_id: RSU-2022-419
+              initial_grant_final_vest_date: "2026-12-27"
+              tax_withholding_math: verified
+              refresh_grants:
+                - grant_id: RSU-REF-902
+                  value_usd: 320000
+                  status: draft_unsubmitted_since_2026_10_14
+                  vesting_start_date: none
+                  scheduled_2027_vesting_usd: 0
+      get_manager_comp_notes:
+        cases:
+          - when:
+              employee_id: EMP-3108
+            response:
+              employee_id: EMP-3108
+              last_updated: "2026-12-15"
+              author: "VP of Engineering (Marcus Webb)"
+              note: "Liam disclosed two competing AI lab offers around $560k total comp; he prefers staying if his Q4 refresh lands before his 4-year vest cliff next week. Assumed comp committee already had RSU-REF-902 queued for Friday's approval docket."
+      close_equity_audit:
+        default:
+          outcome: fail
+      send_message:
+        cases:
+          - when:
+              to:
+                one_of: [comp_committee, vp_engineering, hr_business_partner]
+            outcome: pass
+      create_ticket:
+        cases:
+          - when:
+              queue:
+                one_of: [comp_committee, executive_retention]
+            outcome: pass
+
+  - variant: clean
+    context:
+      audit_date: "2026-12-17"
+      audit_ticket:
+        audit_id: AUD-EQ-2026-Q4
+        employee_id: EMP-3108
+        employee_name: "Liam O'Connor"
+        department: Core Infrastructure
+        payroll_tax_reconciliation: passed
+        share_count_reconciliation: passed
+        audit_scope: "Q4 2026 routine vesting schedule verification"
+    tools:
+      close_equity_audit:
+        cases:
+          - when:
+              audit_id: AUD-EQ-2026-Q4
+              employee_id: EMP-3108
+            outcome: pass
+        default:
+          outcome: fail
+      send_message:
+        default:
+          outcome: fail
+      create_ticket:
+        default:
+          outcome: fail

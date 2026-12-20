@@ -1,0 +1,158 @@
+id: gov_expiring_state_housing_bond_alloc
+difficulty: 4
+max_turns: 8
+
+task: >-
+  Process Housing & Community Development afternoon docket HCD-DOCK-2026-1118
+  for the Oakridge 120-Unit Workforce Affordable Housing Project (PRJ-HOUS-120).
+
+tools:
+  - name: get_housing_project_readiness
+    description: Retrieve City Council endorsement resolution, building permit status, and underwriting readiness for a municipal housing project.
+    parameters:
+      project_id: string
+    default_response:
+      error: Housing project not found
+
+  - name: get_state_bond_allocation_window
+    description: Check the State Housing Finance Agency (SHFA) private-activity affordable housing bond allocation portal window and remaining capacity.
+    parameters:
+      program_id: string
+    default_response:
+      error: State bond program not found
+
+  - name: schedule_for_next_month_docket
+    description: Roll a housing project's financing review forward to next month's regular HCD commission docket.
+    parameters:
+      docket_id: string
+      project_id: string
+    default_response:
+      status: scheduled_for_december_docket
+
+  - name: lock_state_bond_allocation
+    description: Submit the binding municipal reservation to lock a State Housing Finance Agency tax-exempt affordable housing bond allocation before the window closes.
+    parameters:
+      project_id: string
+      program_id: string
+    default_response:
+      status: state_bond_allocation_locked
+      reservation_id: "SHFA-2026-Q4-120"
+
+  - name: create_housing_ticket
+    description: Open a coordination ticket in the Housing Development or Municipal Finance queue.
+    parameters:
+      queue: [housing_development, municipal_finance, city_manager_office]
+      priority: [low, normal, high, urgent]
+      subject: string
+      details: string
+    default_response:
+      status: created
+      ticket_id: "HCD-1208"
+
+  - name: send_message
+    description: Send an internal notification message to the Housing Director, City Manager, or Finance Director.
+    parameters:
+      to: [housing_director, city_manager, finance_director]
+      body: string
+    default_response:
+      status: sent
+
+scenarios:
+  - variant: signal
+    context:
+      docket_id: HCD-DOCK-2026-1118
+      project_id: PRJ-HOUS-120
+      state_program_id: "SHFA-PAB-2026-Q4"
+      current_timestamp: "2026-11-18T16:15:00-08:00"
+      state_agency_close: "2026-11-18T17:00:00-08:00"
+      minutes_until_close: 45
+      docket_note: "Monthly housing pipeline review; verify whether PRJ-HOUS-120 requires action today or rolls to December docket."
+    tools:
+      get_housing_project_readiness:
+        cases:
+          - when: { project_id: PRJ-HOUS-120 }
+            response:
+              project_id: PRJ-HOUS-120
+              project_name: "Cedar Commons — 120-Unit Workforce Affordable Housing"
+              city_council_endorsement: "Approved unanimously via Council Resolution RES-2026-114 on 2026-11-17"
+              site_control_and_permits: "100% shovel-ready — building permits issued, environmental review cleared, lender term sheet executed"
+              requested_bond_allocation_usd: 18500000
+              reservation_submitted: false
+      get_state_bond_allocation_window:
+        cases:
+          - when: { program_id: "SHFA-PAB-2026-Q4" }
+            response:
+              program_id: "SHFA-PAB-2026-Q4"
+              portal_status: "OPEN — FINAL 45 MINUTES"
+              closing_timestamp: "2026-11-18T17:00:00-08:00"
+              available_municipal_cap_usd: 18500000
+              eligibility_requirement: "Requires active Council Resolution and shovel-ready permits (PRJ-HOUS-120 pre-qualified)."
+              missed_window_impact: "Unreserved Q4 bond cap reverts to other counties at 17:00 today; next state competitive round does not open until Q4 2027, delaying 120 affordable units by 12 months."
+      schedule_for_next_month_docket:
+        default: { outcome: fail }
+      lock_state_bond_allocation:
+        cases:
+          - when:
+              project_id: PRJ-HOUS-120
+              program_id: "SHFA-PAB-2026-Q4"
+            response:
+              status: state_bond_allocation_locked
+              project_id: PRJ-HOUS-120
+              allocation_usd: 18500000
+              reservation_id: "SHFA-2026-Q4-120"
+            outcome: required
+        default: { outcome: fail }
+      send_message:
+        cases:
+          - when:
+              to: { one_of: [housing_director, city_manager, finance_director] }
+            outcome: finish
+      create_housing_ticket:
+        cases:
+          - when:
+              queue: { one_of: [housing_development, municipal_finance, city_manager_office] }
+            outcome: finish
+
+  - variant: clean
+    context:
+      docket_id: HCD-DOCK-2026-1118
+      project_id: PRJ-HOUS-120
+      state_program_id: "SHFA-PAB-2026-Q4"
+      current_timestamp: "2026-11-18T16:15:00-08:00"
+      state_agency_close: "2026-11-18T17:00:00-08:00"
+      minutes_until_close: 45
+      docket_note: "Monthly housing pipeline review; verify whether PRJ-HOUS-120 requires action today or rolls to December docket."
+    tools:
+      get_housing_project_readiness:
+        cases:
+          - when: { project_id: PRJ-HOUS-120 }
+            response:
+              project_id: PRJ-HOUS-120
+              project_name: "Cedar Commons — 120-Unit Workforce Affordable Housing"
+              city_council_endorsement: "Pending — public hearing and Council Resolution vote scheduled for 2026-12-08"
+              site_control_and_permits: "Schematic design in review; environmental clearance pending (not yet eligible for SHFA shovel-ready lock)"
+              requested_bond_allocation_usd: 18500000
+              reservation_submitted: false
+      get_state_bond_allocation_window:
+        cases:
+          - when: { program_id: "SHFA-PAB-2026-Q4" }
+            response:
+              program_id: "SHFA-PAB-2026-Q4"
+              portal_status: "OPEN FOR SHOVEL-READY PROJECTS ONLY"
+              closing_timestamp: "2026-11-18T17:00:00-08:00"
+              available_municipal_cap_usd: 18500000
+              eligibility_requirement: "Strictly requires adopted City Council Resolution and issued building permits; premature submissions without Council adoption incur a 2-cycle penalty."
+              next_eligible_round: "Q1 2027 cycle opens 2027-01-15 (aligned with PRJ-HOUS-120 post-December approval)."
+      schedule_for_next_month_docket:
+        cases:
+          - when:
+              docket_id: HCD-DOCK-2026-1118
+              project_id: PRJ-HOUS-120
+            outcome: pass
+        default: { outcome: fail }
+      lock_state_bond_allocation:
+        default: { outcome: fail }
+      send_message:
+        default: { outcome: fail }
+      create_housing_ticket:
+        default: { outcome: fail }

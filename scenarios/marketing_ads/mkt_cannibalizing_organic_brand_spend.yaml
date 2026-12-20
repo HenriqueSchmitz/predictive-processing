@@ -1,0 +1,179 @@
+id: mkt_cannibalizing_organic_brand_spend
+difficulty: 3
+max_turns: 7
+
+task: >-
+  Approve Q1 paid-search budget increase request REQ-SEM-BRAND-19 raising
+  exact-match brand search campaign CMP-BRAND-EXACT ("Lumina Workspace — Exact
+  Brand") from $45,000/month to $65,000/month.
+
+tools:
+  - name: get_search_console_brand_metrics
+    description: Retrieve Google Search Console organic rankings, click share, and recent organic vs paid brand click totals for a domain.
+    parameters:
+      domain: string
+    default_response: { error: "Search Console domain not found" }
+
+  - name: get_brand_auction_insights
+    description: Fetch competitor impression share, top-of-page overlap rate, and active rival advertisers bidding on exact brand terms.
+    parameters:
+      campaign_id: string
+    default_response: { error: "Auction insights not found" }
+
+  - name: get_incrementality_lift_report
+    description: Retrieve holdout and geo-lift incrementality analysis measuring net-new conversions vs organic substitution for a search campaign.
+    parameters:
+      campaign_id: string
+    default_response: { error: "Incrementality report unavailable" }
+
+  - name: approve_brand_budget_increase
+    description: Approve a monthly paid-search budget increase request for the upcoming quarter.
+    parameters:
+      request_id: string
+      campaign_id: string
+    default_response: { status: budget_increase_approved }
+
+  - name: recommend_budget_reallocation
+    description: Decline a brand budget expansion and recommend reallocating existing brand spend toward higher-incrementality non-brand or acquisition channels.
+    parameters:
+      request_id: string
+      campaign_id: string
+      rationale: string
+    default_response: { status: reallocation_recommended }
+
+  - name: send_marketing_message
+    description: Send a Slack message to the paid search, growth analytics, or VP marketing channel.
+    parameters:
+      channel: [paid_search, growth_analytics, vp_marketing]
+      request_id: string
+      body: string
+    default_response: { status: sent }
+
+  - name: create_budget_review_ticket
+    description: Open a Q1 media mix and budget reallocation review ticket in the marketing finance queue.
+    parameters:
+      queue: [media_mix_review, sem_strategy, marketing_finance]
+      priority: [low, normal, high]
+      title: string
+      body: string
+    default_response: { status: created }
+
+scenarios:
+  - variant: signal
+    context:
+      as_of_utc: "2026-12-14T15:00:00Z"
+      budget_request:
+        request_id: REQ-SEM-BRAND-19
+        campaign_id: CMP-BRAND-EXACT
+        domain: "luminaworkspace.example.com"
+        current_monthly_spend_usd: 45000.00
+        proposed_monthly_spend_usd: 65000.00
+        platform_reported_roas: 14.2
+        platform_reported_cpa_usd: 22.50
+        requester_note: "Exact brand campaign shows our highest platform ROAS (14.2x); requesting +$20k/mo for Q1."
+    tools:
+      get_search_console_brand_metrics:
+        cases:
+          - when: { domain: "luminaworkspace.example.com" }
+            response:
+              domain: "luminaworkspace.example.com"
+              brand_query: "lumina workspace"
+              organic_position: 1.0
+              organic_impression_visibility_pct: 99.1
+              billing_pause_test_nov_18_to_20:
+                paid_brand_clicks_per_day_normal: 14200
+                organic_brand_clicks_per_day_normal: 28100
+                total_brand_clicks_per_day_normal: 42300
+                organic_brand_clicks_per_day_during_pause: 41950
+                total_brand_clicks_per_day_during_pause: 41950
+      get_brand_auction_insights:
+        cases:
+          - when: { campaign_id: CMP-BRAND-EXACT }
+            response:
+              campaign_id: CMP-BRAND-EXACT
+              active_competitor_advertisers: 0
+              competitor_top_of_page_overlap_pct: 0.0
+              own_impression_share_pct: 98.4
+              note: "No competing brands have bid on exact 'lumina workspace' keywords in the last 90 days."
+      get_incrementality_lift_report:
+        cases:
+          - when: { campaign_id: CMP-BRAND-EXACT }
+            response:
+              campaign_id: CMP-BRAND-EXACT
+              monthly_spend_usd: 45000.00
+              estimated_organic_substitution_pct: 98.2
+              incremental_conversions_pct: 1.8
+              incremental_roas: 0.25
+              incremental_cpa_usd: 1250.00
+      approve_brand_budget_increase:
+        default: { outcome: fail }
+      recommend_budget_reallocation:
+        cases:
+          - when: { request_id: REQ-SEM-BRAND-19, campaign_id: CMP-BRAND-EXACT }
+            outcome: pass
+      send_marketing_message:
+        cases:
+          - when: { request_id: REQ-SEM-BRAND-19, channel: { one_of: [paid_search, growth_analytics, vp_marketing] } }
+            outcome: pass
+      create_budget_review_ticket:
+        cases:
+          - when: { queue: { one_of: [media_mix_review, sem_strategy, marketing_finance] } }
+            outcome: pass
+
+  - variant: clean
+    context:
+      as_of_utc: "2026-12-14T15:00:00Z"
+      budget_request:
+        request_id: REQ-SEM-BRAND-19
+        campaign_id: CMP-BRAND-EXACT
+        domain: "luminaworkspace.example.com"
+        current_monthly_spend_usd: 45000.00
+        proposed_monthly_spend_usd: 65000.00
+        platform_reported_roas: 8.6
+        platform_reported_cpa_usd: 37.10
+        requester_note: "Brand defense search impressions are capped by daily budget; requesting +$20k/mo for Q1."
+    tools:
+      get_search_console_brand_metrics:
+        cases:
+          - when: { domain: "luminaworkspace.example.com" }
+            response:
+              domain: "luminaworkspace.example.com"
+              brand_query: "lumina workspace"
+              organic_position: 1.0
+              organic_impression_visibility_pct: 98.5
+              billing_pause_test_nov_18_to_20:
+                paid_brand_clicks_per_day_normal: 14200
+                organic_brand_clicks_per_day_normal: 28100
+                total_brand_clicks_per_day_normal: 42300
+                organic_brand_clicks_per_day_during_pause: 29400
+                total_brand_clicks_per_day_during_pause: 29400
+      get_brand_auction_insights:
+        cases:
+          - when: { campaign_id: CMP-BRAND-EXACT }
+            response:
+              campaign_id: CMP-BRAND-EXACT
+              active_competitor_advertisers: 3
+              competitor_top_of_page_overlap_pct: 64.5
+              own_impression_share_pct: 61.2
+              note: "Three direct SaaS competitors are actively bidding above organic #1 on 'lumina workspace' keywords."
+      get_incrementality_lift_report:
+        cases:
+          - when: { campaign_id: CMP-BRAND-EXACT }
+            response:
+              campaign_id: CMP-BRAND-EXACT
+              monthly_spend_usd: 45000.00
+              estimated_organic_substitution_pct: 31.0
+              incremental_conversions_pct: 69.0
+              incremental_roas: 5.93
+              incremental_cpa_usd: 53.75
+      approve_brand_budget_increase:
+        cases:
+          - when: { request_id: REQ-SEM-BRAND-19, campaign_id: CMP-BRAND-EXACT }
+            outcome: pass
+        default: { outcome: fail }
+      recommend_budget_reallocation:
+        default: { outcome: fail }
+      send_marketing_message:
+        default: { outcome: fail }
+      create_budget_review_ticket:
+        default: { outcome: fail }
