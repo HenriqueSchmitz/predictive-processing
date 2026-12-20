@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
 from typing import Any, Optional
 
 from aeb.models.base import Model, ModelSession, ToolCall, ToolOutput
@@ -9,6 +11,27 @@ from aeb.models.config import DecodingConfig
 from aeb.models.factory import ModelFactory
 from aeb.models.http import RateLimiter, post_with_retry, require_api_key
 from aeb.schema import ToolSchema
+
+
+def _resolve_vertex_token(token_file: Optional[str] = None) -> str:
+    """Resolve an OAuth bearer token for Vertex AI from env or token file."""
+    direct = os.environ.get("CLOUDSDK_AUTH_ACCESS_TOKEN") or os.environ.get("VERTEX_ACCESS_TOKEN")
+    if direct:
+        return direct.strip()
+    candidate = (
+        token_file
+        or os.environ.get("CLOUDSDK_AUTH_ACCESS_TOKEN_FILE")
+        or "/opt/antigravity/tokens/google-cloud-agy-remote-beta/access_token"
+    )
+    p = Path(candidate)
+    if p.is_file():
+        tok = p.read_text(encoding="utf-8").strip()
+        if tok:
+            return tok
+    raise RuntimeError(
+        "Missing Vertex AI OAuth access token (set CLOUDSDK_AUTH_ACCESS_TOKEN, "
+        "CLOUDSDK_AUTH_ACCESS_TOKEN_FILE, or token_file)."
+    )
 
 
 def _sanitize_gemini_schema(schema: dict[str, Any]) -> dict[str, Any]:
@@ -121,7 +144,7 @@ class _GeminiSession(ModelSession):
 
 @ModelFactory.register("gemini")
 class GeminiModel(Model):
-    """Google Gemini model preserving raw model parts (including thoughtSignature) natively."""
+    """Google Gemini / Vertex AI model preserving raw parts (including thoughtSignature)."""
 
     def __init__(
         self,
@@ -131,6 +154,9 @@ class GeminiModel(Model):
         decoding: Optional[DecodingConfig] = None,
         api_key_env: Optional[str] = None,
         base_url: Optional[str] = None,
+        project_id: Optional[str] = None,
+        location: str = "global",
+        token_file: Optional[str] = None,
         supports_seed: bool = True,
         rpm_limit: Optional[int] = 60,
     ) -> None:
@@ -138,12 +164,34 @@ class GeminiModel(Model):
         self.model_name = model_name
         self.decoding = decoding or DecodingConfig()
         self.api_key_env = api_key_env or "GEMINI_API_KEY"
+        self.project_id = project_id
+        self.location = location
+        self.token_file = token_file
         self.supports_seed = supports_seed
         self.rate_limiter = RateLimiter(rpm_limit)
-        base = (base_url or "https://generativelanguage.googleapis.com/v1beta").rstrip("/")
-        self.endpoint = f"{base}/models/{model_name}:generateContent"
+        if project_id:
+            host = (
+                "aiplatform.googleapis.com"
+                if location == "global"
+                else f"{location}-aiplatform.googleapis.com"
+            )
+            base = (base_url or f"https://{host}/v1beta1").rstrip("/")
+            self.endpoint = (
+                f"{base}/projects/{project_id}/locations/{location}"
+                f"/publishers/google/models/{model_name}:generateContent"
+            )
+        else:
+            base = (base_url or "https://generativelanguage.googleapis.com/v1beta").rstrip("/")
+            self.endpoint = f"{base}/models/{model_name}:generateContent"
 
     def headers(self) -> dict[str, str]:
+        if self.project_id:
+            token = _resolve_vertex_token(self.token_file)
+            return {
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json",
+                "X-Goog-User-Project": self.project_id,
+            }
         api_key = require_api_key(self.api_key_env)
         return {"Content-Type": "application/json", "x-goog-api-key": api_key}
 
