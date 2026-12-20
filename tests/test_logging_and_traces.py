@@ -1,13 +1,16 @@
-"""Tests for run-level _execution.log and per-scenario conversation trace logging."""
+"""Tests for run-level execution.log, per-difficulty scenario traces, and run keys."""
 
 from __future__ import annotations
 
 import json
+import re
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from aeb.cli import main as cli_main
 from aeb.models.base import Model, ModelSession, ToolCall, ToolOutput
+from aeb.runs import latest_run_key, make_run_key, model_slug
 from aeb.schema import ToolSchema
 
 
@@ -96,15 +99,17 @@ def test_cli_run_writes_execution_log_and_per_scenario_traces(
     assert log_dir.is_dir()
 
     entries = sorted(p.name for p in log_dir.iterdir())
-    assert entries[0] == "_execution.log"
-    assert "wire_routing_001_signal.json" in entries
+    assert entries == ["difficulty_2", "execution.log"]
+    assert (log_dir / "difficulty_2" / "wire_routing_001_signal.json").is_file()
 
-    exec_log = (log_dir / "_execution.log").read_text(encoding="utf-8")
+    exec_log = (log_dir / "execution.log").read_text(encoding="utf-8")
     assert "Starting run 'trace_test'" in exec_log
     assert "PASS | wire_routing_001_signal" in exec_log
     assert "Finished Run 'trace_test'" in exec_log
 
-    trace = json.loads((log_dir / "wire_routing_001_signal.json").read_text(encoding="utf-8"))
+    trace = json.loads(
+        (log_dir / "difficulty_2" / "wire_routing_001_signal.json").read_text(encoding="utf-8")
+    )
     assert trace["scenario_id"] == "wire_routing_001_signal"
     assert trace["grade"]["passed"] is True
     assert len(trace["turns"]) == 2
@@ -114,3 +119,57 @@ def test_cli_run_writes_execution_log_and_per_scenario_traces(
     assert trace["turns"][1]["tool_executions"][0]["stopped"] is True
     assert trace["turns"][1]["tool_executions"][0]["avoid_pass"] is True
     assert len(trace["conversation"]) >= 4
+
+
+_STUB = "tests.test_logging_and_traces:TraceStubModel"
+
+
+def _run_stub(out_dir: Path, *extra: str) -> int:
+    return cli_main(
+        [
+            "run",
+            "--scenarios",
+            "examples/wire_routing.yaml",
+            "--model",
+            _STUB,
+            "--out-dir",
+            str(out_dir),
+            "--limit",
+            "1",
+            *extra,
+        ]
+    )
+
+
+def test_default_run_key_uses_utc_timestamp_and_model(tmp_path: Path, monkeypatch: Any) -> None:
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parent.parent))
+    assert _run_stub(tmp_path) == 0
+
+    runs = [p.name for p in tmp_path.iterdir()]
+    assert len(runs) == 1
+    slug = model_slug("tests.test_logging_and_traces:TraceStubModel")
+    assert re.fullmatch(rf"\d{{8}}-\d{{6}}_{re.escape(slug)}", runs[0])
+    assert (tmp_path / runs[0] / "results.json").is_file()
+    assert (tmp_path / runs[0] / "logs" / "execution.log").is_file()
+
+
+def test_resume_without_run_id_picks_latest_run_for_model(tmp_path: Path, monkeypatch: Any) -> None:
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parent.parent))
+    older = make_run_key(_STUB, datetime(2026, 1, 1, tzinfo=UTC))
+    newer = make_run_key(_STUB, datetime(2026, 2, 1, tzinfo=UTC))
+    other = make_run_key("other-model", datetime(2026, 3, 1, tzinfo=UTC))
+    for key in (older, newer, other):
+        (tmp_path / key).mkdir()
+        (tmp_path / key / "results.json").write_text('{"grades": []}\n', encoding="utf-8")
+
+    assert latest_run_key(tmp_path, _STUB) == newer
+    assert _run_stub(tmp_path, "--resume") == 0
+
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted([older, newer, other])
+    exec_log = (tmp_path / newer / "logs" / "execution.log").read_text(encoding="utf-8")
+    assert f"Starting run '{newer}'" in exec_log
+
+
+def test_make_run_key_sanitizes_model_name() -> None:
+    ts = datetime(2026, 12, 20, 19, 46, 35, tzinfo=UTC)
+    assert make_run_key("org/model name:v1", ts) == "20261220-194635_org-model-name-v1"

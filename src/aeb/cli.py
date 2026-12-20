@@ -20,6 +20,7 @@ from aeb.grading import (
 from aeb.loader import load_environments, scenario_id
 from aeb.models import ModelFactory
 from aeb.runner import run_scenario_with_trace
+from aeb.runs import EXECUTION_LOG_NAME, latest_run_key, make_run_key, trace_path_for
 from aeb.schema import Environment
 from aeb.validator import validate_content, validate_path
 
@@ -58,12 +59,16 @@ def _cmd_run(args: argparse.Namespace) -> int:
     if args.limit is not None:
         items = items[: int(args.limit)]
 
-    source_tag = Path(args.scenarios).stem or "scenarios"
-    run_id = args.run_id or f"{model.name}_{source_tag}"
-    run_dir = Path(args.out_dir) / run_id
+    out_dir = Path(args.out_dir)
+    run_id = args.run_id
+    if run_id is None and args.resume:
+        run_id = latest_run_key(out_dir, model.name)
+    if run_id is None:
+        run_id = make_run_key(model.name)
+    run_dir = out_dir / run_id
     log_dir = run_dir / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
-    exec_log_path = log_dir / "_execution.log"
+    exec_log_path = log_dir / EXECUTION_LOG_NAME
     results_path = run_dir / "results.json"
 
     aeb_logger = logging.getLogger("aeb")
@@ -106,7 +111,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
         def _execute_and_trace(item: tuple[Environment, Any]) -> tuple[ScenarioGrade, float]:
             env_item, sc_item = item
             grade, trace = run_scenario_with_trace(env_item, sc_item, model)
-            trace_path = log_dir / f"{grade.scenario_id}.json"
+            trace_path = trace_path_for(log_dir, grade)
+            trace_path.parent.mkdir(parents=True, exist_ok=True)
             trace_path.write_text(
                 json.dumps(trace, indent=2, ensure_ascii=False, default=str) + "\n",
                 encoding="utf-8",
@@ -237,13 +243,21 @@ def build_parser() -> argparse.ArgumentParser:
         help="Config ID in configs/models.yaml or 'module:ClassOrFactory' path",
     )
     p_run.add_argument("--models-config", default="configs/models.yaml")
-    p_run.add_argument("--run-id", default=None)
+    p_run.add_argument(
+        "--run-id",
+        default=None,
+        help="Run folder name under --out-dir (default: '<YYYYMMDD-HHMMSS>_<model>', UTC start time)",
+    )
     p_run.add_argument("--out-dir", default="runs")
     p_run.add_argument("--seed", type=int, default=None)
     p_run.add_argument("--limit", type=int, default=None)
     p_run.add_argument("--workers", type=int, default=1)
     p_run.add_argument("--rpm", type=int, default=None)
-    p_run.add_argument("--resume", action="store_true")
+    p_run.add_argument(
+        "--resume",
+        action="store_true",
+        help="Skip scenarios already graded in the run; without --run-id, resumes the latest run for this model",
+    )
     p_run.set_defaults(func=_cmd_run)
 
     p_schema = sub.add_parser("schema", help="Print generated JSON Schema for Environment")

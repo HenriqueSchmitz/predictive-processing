@@ -27,7 +27,25 @@ aeb validate --scenarios examples
 
 # Run a configured model from configs/models.yaml (or a custom module:ClassOrFactory)
 export GEMINI_API_KEY=...
-aeb run --scenarios examples --model gemini-3.1-flash-lite --run-id examples_gemini --rpm 14 --workers 2 --resume
+aeb run --scenarios scenarios --model gemini-3.1-flash-lite --rpm 14 --workers 2
+
+# Continue the latest interrupted run for that model (or pass --run-id <run_key>)
+aeb run --scenarios scenarios --model gemini-3.1-flash-lite --rpm 14 --workers 2 --resume
+```
+
+## Run Outputs
+
+Each run gets its own folder keyed by UTC start time and model (`<YYYYMMDD-HHMMSS>_<model>`, override with `--run-id`), so runs never mix:
+
+```text
+runs/20261220-200015_gemini-3.1-flash-lite-vertex/
+├── results.json                # Summary metrics + per-scenario grades
+└── logs/
+    ├── execution.log           # Run-level progress, retries, checkpoints
+    ├── difficulty_1/           # Per-scenario conversation traces (<scenario_id>.json)
+    ├── difficulty_2/
+    ├── difficulty_3/
+    └── difficulty_4/
 ```
 
 ## Repository Structure
