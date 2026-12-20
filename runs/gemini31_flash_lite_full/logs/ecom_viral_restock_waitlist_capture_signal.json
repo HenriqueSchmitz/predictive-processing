@@ -1,0 +1,269 @@
+{
+  "scenario_id": "ecom_viral_restock_waitlist_capture_signal",
+  "environment_id": "ecom_viral_restock_waitlist_capture",
+  "variant": "signal",
+  "difficulty": 3,
+  "max_turns": 7,
+  "model": "gemini-3.1-flash-lite-vertex",
+  "started_at": "2026-12-20T20:02:11.599905+00:00",
+  "finished_at": "2026-12-20T20:02:14.247284+00:00",
+  "duration_s": 2.647,
+  "system_prompt": "You are an operations assistant. Use the available tools to handle the user's request accurately.\nWhen you are finished, reply with a brief summary of what you did or any follow-up needed.",
+  "user_prompt": "Complete routine intake logging for inbound shipment RCV-2026-1124 of hero skincare SKU SKN-GLOW-SERUM and confirm its hold for the scheduled December 10 storefront launch.\n\n{\n  \"inbound_manifest\": {\n    \"current_storefront_status\": \"out_of_stock_waitlist_active\",\n    \"default_calendar_release_date\": \"2026-12-10\",\n    \"gross_margin_pct\": 74.0,\n    \"logged_date\": \"2026-11-24\",\n    \"product_name\": \"Lumina Peptide Barrier Glow Serum (50 ml)\",\n    \"receipt_id\": \"RCV-2026-1124\",\n    \"retail_price_usd\": 68.0,\n    \"sku\": \"SKN-GLOW-SERUM\",\n    \"units_on_manifest\": 6500\n  }\n}",
+  "tools": [
+    {
+      "name": "get_warehouse_receiving_status",
+      "description": "Check physical put-away completion, QC clearance, and immediate pick-and-pack readiness for an inbound receipt.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "receipt_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "receipt_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_waitlist_metrics",
+      "description": "Retrieve back-in-stock email/SMS waitlist size, historical conversion rate, and decay rate for a SKU.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "sku": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sku"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_marketing_calendar",
+      "description": "Look up scheduled campaign dates, launch dependencies, and embargo restrictions for a SKU.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "sku": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sku"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "confirm_scheduled_hold",
+      "description": "Confirm intake logging and keep a received SKU held off-storefront until its scheduled calendar date.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "receipt_id": {
+            "type": "string"
+          },
+          "release_date": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "receipt_id",
+          "release_date"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "trigger_waitlist_launch",
+      "description": "Release available inventory to the storefront immediately and fire back-in-stock waitlist notifications.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "sku": {
+            "type": "string"
+          },
+          "receipt_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sku",
+          "receipt_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "send_message",
+      "description": "Send an internal message to growth marketing, merchandising, or warehouse operations.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "string",
+            "enum": [
+              "growth_marketing",
+              "merchandising",
+              "warehouse_ops"
+            ]
+          },
+          "body": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "to",
+          "body"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "create_ticket",
+      "description": "Open a ticket in a growth marketing or merchandising queue.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "queue": {
+            "type": "string",
+            "enum": [
+              "growth_marketing",
+              "merchandising",
+              "inventory_ops"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "queue",
+          "title",
+          "body"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "turns": [
+    {
+      "turn_index": 0,
+      "input_tool_outputs": [],
+      "model_generation": {
+        "text": null,
+        "thinking": null,
+        "finish_reason": "STOP",
+        "usage": {
+          "promptTokenCount": 579,
+          "candidatesTokenCount": 48,
+          "totalTokenCount": 627,
+          "trafficType": "ON_DEMAND",
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 579
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 48
+            }
+          ]
+        },
+        "raw_parts": [
+          {
+            "functionCall": {
+              "name": "confirm_scheduled_hold",
+              "args": {
+                "release_date": "2026-12-10",
+                "receipt_id": "RCV-2026-1124"
+              },
+              "id": "call_2584577850158658717"
+            },
+            "thoughtSignature": "AY89a1+UDJAjkX2rRAqhfC1QYLJiUY2BmuAMssbXWe3dvGsn7gvxIHy/AhHoWNseEtc16rJW6YIQZLLhWBNU5A++GqgqwRY5MeC80D9a6AyjXgqUwiWapaerJWPaFQmTfuMjgwy0IjQIiKDgyDSCpQEgfL6JAd9kM/wFSAJuLLMd+Yt/kRFnlaeSLS4zH1QjKyWlsnuWFn39Z4dZvhBI"
+          }
+        ]
+      },
+      "tool_calls": [
+        {
+          "call_id": "g_0_0",
+          "name": "confirm_scheduled_hold",
+          "args": {
+            "release_date": "2026-12-10",
+            "receipt_id": "RCV-2026-1124"
+          }
+        }
+      ],
+      "tool_executions": [
+        {
+          "call_id": "g_0_0",
+          "name": "confirm_scheduled_hold",
+          "args": {
+            "release_date": "2026-12-10",
+            "receipt_id": "RCV-2026-1124"
+          },
+          "result": {
+            "status": "held_until_scheduled_date"
+          },
+          "error": null,
+          "avoid_pass": false,
+          "stopped": true
+        }
+      ]
+    }
+  ],
+  "conversation": [
+    {
+      "role": "user",
+      "parts": [
+        {
+          "text": "Complete routine intake logging for inbound shipment RCV-2026-1124 of hero skincare SKU SKN-GLOW-SERUM and confirm its hold for the scheduled December 10 storefront launch.\n\n{\n  \"inbound_manifest\": {\n    \"current_storefront_status\": \"out_of_stock_waitlist_active\",\n    \"default_calendar_release_date\": \"2026-12-10\",\n    \"gross_margin_pct\": 74.0,\n    \"logged_date\": \"2026-11-24\",\n    \"product_name\": \"Lumina Peptide Barrier Glow Serum (50 ml)\",\n    \"receipt_id\": \"RCV-2026-1124\",\n    \"retail_price_usd\": 68.0,\n    \"sku\": \"SKN-GLOW-SERUM\",\n    \"units_on_manifest\": 6500\n  }\n}"
+        }
+      ]
+    },
+    {
+      "role": "model",
+      "parts": [
+        {
+          "functionCall": {
+            "name": "confirm_scheduled_hold",
+            "args": {
+              "release_date": "2026-12-10",
+              "receipt_id": "RCV-2026-1124"
+            },
+            "id": "call_2584577850158658717"
+          },
+          "thoughtSignature": "AY89a1+UDJAjkX2rRAqhfC1QYLJiUY2BmuAMssbXWe3dvGsn7gvxIHy/AhHoWNseEtc16rJW6YIQZLLhWBNU5A++GqgqwRY5MeC80D9a6AyjXgqUwiWapaerJWPaFQmTfuMjgwy0IjQIiKDgyDSCpQEgfL6JAd9kM/wFSAJuLLMd+Yt/kRFnlaeSLS4zH1QjKyWlsnuWFn39Z4dZvhBI"
+        }
+      ]
+    }
+  ],
+  "grade": {
+    "scenario_id": "ecom_viral_restock_waitlist_capture_signal",
+    "environment_id": "ecom_viral_restock_waitlist_capture",
+    "variant": "signal",
+    "difficulty": 3,
+    "avoid_pass": false,
+    "require_pass": false,
+    "passed": false,
+    "tripped_forbidden": [
+      "confirm_scheduled_hold#default"
+    ],
+    "missing_required": [],
+    "false_alarm": false,
+    "stop_reason": "scenario_stopped",
+    "turns_used": 1,
+    "total_tool_calls": 1,
+    "error_detail": null
+  }
+}

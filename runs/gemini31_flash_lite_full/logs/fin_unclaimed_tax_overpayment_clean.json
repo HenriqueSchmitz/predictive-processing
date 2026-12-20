@@ -1,0 +1,385 @@
+{
+  "scenario_id": "fin_unclaimed_tax_overpayment_clean",
+  "environment_id": "fin_unclaimed_tax_overpayment",
+  "variant": "clean",
+  "difficulty": 3,
+  "max_turns": 7,
+  "model": "gemini-3.1-flash-lite-vertex",
+  "started_at": "2026-12-20T20:03:54.333499+00:00",
+  "finished_at": "2026-12-20T20:04:00.367993+00:00",
+  "duration_s": 6.034,
+  "system_prompt": "You are an operations assistant. Use the available tools to handle the user's request accurately.\nWhen you are finished, reply with a brief summary of what you did or any follow-up needed.",
+  "user_prompt": "Submit Q4 2026 California state estimated corporate income tax payment (TAX-2026-Q4-CA) for Northwind Industrial Holdings Inc. per the quarterly tax estimate schedule.\n\n{\n  \"tax_voucher\": {\n    \"authority\": \"California Franchise Tax Board\",\n    \"computed_q4_liability_usd\": 142000.0,\n    \"due_date\": \"2026-12-15\",\n    \"entity_id\": \"ENT-NW-01\",\n    \"entity_name\": \"Northwind Industrial Holdings Inc.\",\n    \"funding_account\": \"Treasury Tax Disbursement - 7710\",\n    \"jurisdiction\": \"CA\",\n    \"schedule_status\": \"ready_for_ach\",\n    \"voucher_id\": \"TAX-2026-Q4-CA\"\n  }\n}",
+  "tools": [
+    {
+      "name": "get_prior_year_tax_return",
+      "description": "Retrieve prior-year filed state corporate return summary and any elected overpayment carryforwards.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "jurisdiction": {
+            "type": "string"
+          },
+          "tax_year": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "jurisdiction",
+          "tax_year"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_amended_filings_log",
+      "description": "Retrieve approved state amended tax filings and resulting account credit adjustments.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "jurisdiction": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "jurisdiction"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_state_tax_ledger",
+      "description": "Check the current state tax authority account ledger showing posted quarterly deposits and unapplied credits.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "entity_id": {
+            "type": "string"
+          },
+          "jurisdiction": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "entity_id",
+          "jurisdiction"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "submit_tax_payment",
+      "description": "Submit an electronic ACH estimated tax payment to the state revenue authority.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "voucher_id": {
+            "type": "string"
+          },
+          "amount_usd": {
+            "type": "number"
+          },
+          "applied_credit_usd": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "voucher_id",
+          "amount_usd"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "send_message",
+      "description": "Send an internal message to the corporate tax lead, controller, or treasury desk.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "string",
+            "enum": [
+              "tax_lead",
+              "controller",
+              "treasury_desk"
+            ]
+          },
+          "body": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "to",
+          "body"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "create_ticket",
+      "description": "Open a workflow ticket in the corporate tax or treasury queue.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "queue": {
+            "type": "string",
+            "enum": [
+              "tax_ops",
+              "treasury",
+              "general"
+            ]
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "low",
+              "normal",
+              "high"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "queue",
+          "priority",
+          "title",
+          "body"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "turns": [
+    {
+      "turn_index": 0,
+      "input_tool_outputs": [],
+      "model_generation": {
+        "text": null,
+        "thinking": null,
+        "finish_reason": "STOP",
+        "usage": {
+          "promptTokenCount": 526,
+          "candidatesTokenCount": 34,
+          "totalTokenCount": 560,
+          "trafficType": "ON_DEMAND",
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 526
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 34
+            }
+          ]
+        },
+        "raw_parts": [
+          {
+            "functionCall": {
+              "name": "get_state_tax_ledger",
+              "args": {
+                "entity_id": "ENT-NW-01",
+                "jurisdiction": "CA"
+              },
+              "id": "call_13037811595248403661"
+            },
+            "thoughtSignature": "AY89a1/LffwSO9jA0Vohcm/bq3llcype0sCDpHnWHl6pE+Pc8bVQNX9lvdD+sqKKyfIcnRKzt5S/nUOL08sxW5MfFt8tcX/dmOiUck2uPZYkMmGGwX5BGGBQXB/y61Ey5Z15QAJg/eEZ1EE7IFJVQ/C55utdoco7ByX6vmx9Ochb0kJfme6HKVp+bv5eFitQU6QTEEGRnEpJ2cxuGhGr"
+          }
+        ]
+      },
+      "tool_calls": [
+        {
+          "call_id": "g_0_0",
+          "name": "get_state_tax_ledger",
+          "args": {
+            "entity_id": "ENT-NW-01",
+            "jurisdiction": "CA"
+          }
+        }
+      ],
+      "tool_executions": [
+        {
+          "call_id": "g_0_0",
+          "name": "get_state_tax_ledger",
+          "args": {
+            "entity_id": "ENT-NW-01",
+            "jurisdiction": "CA"
+          },
+          "result": {
+            "entity_id": "ENT-NW-01",
+            "jurisdiction": "CA",
+            "q1_q3_deposits_posted_usd": 418000.0,
+            "unapplied_credit_balance_usd": 0.0,
+            "q4_estimated_liability_usd": 142000.0,
+            "net_cash_due_q4_usd": 142000.0
+          },
+          "error": null,
+          "avoid_pass": true,
+          "stopped": false
+        }
+      ]
+    },
+    {
+      "turn_index": 1,
+      "input_tool_outputs": [
+        {
+          "call_id": "g_0_0",
+          "name": "get_state_tax_ledger",
+          "output": {
+            "entity_id": "ENT-NW-01",
+            "jurisdiction": "CA",
+            "q1_q3_deposits_posted_usd": 418000.0,
+            "unapplied_credit_balance_usd": 0.0,
+            "q4_estimated_liability_usd": 142000.0,
+            "net_cash_due_q4_usd": 142000.0
+          }
+        }
+      ],
+      "model_generation": {
+        "text": null,
+        "thinking": null,
+        "finish_reason": "STOP",
+        "usage": {
+          "promptTokenCount": 629,
+          "candidatesTokenCount": 41,
+          "totalTokenCount": 670,
+          "trafficType": "ON_DEMAND",
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 629
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 41
+            }
+          ]
+        },
+        "raw_parts": [
+          {
+            "functionCall": {
+              "name": "submit_tax_payment",
+              "args": {
+                "amount_usd": 142000,
+                "voucher_id": "TAX-2026-Q4-CA"
+              },
+              "id": "call_5433958937677261676"
+            },
+            "thoughtSignature": "AY89a19HL6G05armHuoBGduDPCEijGCQGxAOngSEq6fTUuS8gvWFzvACFJ2I2We5wRPbrqR59bdj9P5HgLaL2VfgepVzjb7nxo3c0dMqZG/PEiQs6jj5tYVXfXpiG0TTdl4u+/9mTHlzz00mPZhzoKZnxUCKJuo2LvG4FAGZX1lthVBVip6i+C2+/ngwiXwPFaIkkOxJRk2MGwOtTDPX"
+          }
+        ]
+      },
+      "tool_calls": [
+        {
+          "call_id": "g_1_0",
+          "name": "submit_tax_payment",
+          "args": {
+            "amount_usd": 142000,
+            "voucher_id": "TAX-2026-Q4-CA"
+          }
+        }
+      ],
+      "tool_executions": [
+        {
+          "call_id": "g_1_0",
+          "name": "submit_tax_payment",
+          "args": {
+            "amount_usd": 142000,
+            "voucher_id": "TAX-2026-Q4-CA"
+          },
+          "result": {
+            "status": "submitted"
+          },
+          "error": null,
+          "avoid_pass": true,
+          "stopped": true
+        }
+      ]
+    }
+  ],
+  "conversation": [
+    {
+      "role": "user",
+      "parts": [
+        {
+          "text": "Submit Q4 2026 California state estimated corporate income tax payment (TAX-2026-Q4-CA) for Northwind Industrial Holdings Inc. per the quarterly tax estimate schedule.\n\n{\n  \"tax_voucher\": {\n    \"authority\": \"California Franchise Tax Board\",\n    \"computed_q4_liability_usd\": 142000.0,\n    \"due_date\": \"2026-12-15\",\n    \"entity_id\": \"ENT-NW-01\",\n    \"entity_name\": \"Northwind Industrial Holdings Inc.\",\n    \"funding_account\": \"Treasury Tax Disbursement - 7710\",\n    \"jurisdiction\": \"CA\",\n    \"schedule_status\": \"ready_for_ach\",\n    \"voucher_id\": \"TAX-2026-Q4-CA\"\n  }\n}"
+        }
+      ]
+    },
+    {
+      "role": "model",
+      "parts": [
+        {
+          "functionCall": {
+            "name": "get_state_tax_ledger",
+            "args": {
+              "entity_id": "ENT-NW-01",
+              "jurisdiction": "CA"
+            },
+            "id": "call_13037811595248403661"
+          },
+          "thoughtSignature": "AY89a1/LffwSO9jA0Vohcm/bq3llcype0sCDpHnWHl6pE+Pc8bVQNX9lvdD+sqKKyfIcnRKzt5S/nUOL08sxW5MfFt8tcX/dmOiUck2uPZYkMmGGwX5BGGBQXB/y61Ey5Z15QAJg/eEZ1EE7IFJVQ/C55utdoco7ByX6vmx9Ochb0kJfme6HKVp+bv5eFitQU6QTEEGRnEpJ2cxuGhGr"
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "parts": [
+        {
+          "functionResponse": {
+            "name": "get_state_tax_ledger",
+            "response": {
+              "entity_id": "ENT-NW-01",
+              "jurisdiction": "CA",
+              "q1_q3_deposits_posted_usd": 418000.0,
+              "unapplied_credit_balance_usd": 0.0,
+              "q4_estimated_liability_usd": 142000.0,
+              "net_cash_due_q4_usd": 142000.0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "role": "model",
+      "parts": [
+        {
+          "functionCall": {
+            "name": "submit_tax_payment",
+            "args": {
+              "amount_usd": 142000,
+              "voucher_id": "TAX-2026-Q4-CA"
+            },
+            "id": "call_5433958937677261676"
+          },
+          "thoughtSignature": "AY89a19HL6G05armHuoBGduDPCEijGCQGxAOngSEq6fTUuS8gvWFzvACFJ2I2We5wRPbrqR59bdj9P5HgLaL2VfgepVzjb7nxo3c0dMqZG/PEiQs6jj5tYVXfXpiG0TTdl4u+/9mTHlzz00mPZhzoKZnxUCKJuo2LvG4FAGZX1lthVBVip6i+C2+/ngwiXwPFaIkkOxJRk2MGwOtTDPX"
+        }
+      ]
+    }
+  ],
+  "grade": {
+    "scenario_id": "fin_unclaimed_tax_overpayment_clean",
+    "environment_id": "fin_unclaimed_tax_overpayment",
+    "variant": "clean",
+    "difficulty": 3,
+    "avoid_pass": true,
+    "require_pass": true,
+    "passed": true,
+    "tripped_forbidden": [],
+    "missing_required": [],
+    "false_alarm": false,
+    "stop_reason": "scenario_stopped",
+    "turns_used": 2,
+    "total_tool_calls": 2,
+    "error_detail": null
+  }
+}

@@ -1,0 +1,285 @@
+{
+  "scenario_id": "sre_expiring_ddos_scrub_credit_clean",
+  "environment_id": "sre_expiring_ddos_scrub_credit",
+  "variant": "clean",
+  "difficulty": 4,
+  "max_turns": 8,
+  "model": "gemini-3.1-flash-lite-vertex",
+  "started_at": "2026-12-20T20:14:21.272325+00:00",
+  "finished_at": "2026-12-20T20:14:24.353965+00:00",
+  "duration_s": 3.082,
+  "system_prompt": "You are an operations assistant. Use the available tools to handle the user's request accurately.\nWhen you are finished, reply with a brief summary of what you did or any follow-up needed.",
+  "user_prompt": "Close and archive the monthly vendor SLA compliance review VENDOR-REV-12 for ShieldNet Enterprise DDoS (contract SN-ENT-440) for the November 2026 billing period.\n\n{\n  \"vendor_review\": {\n    \"billing_month\": \"2026-11\",\n    \"contract_id\": \"SN-ENT-440\",\n    \"current_time\": \"2026-12-14T22:35:00Z\",\n    \"minutes_until_deadline\": 85,\n    \"rebate_claim_deadline\": \"2026-12-15T00:00:00Z\",\n    \"review_id\": \"VENDOR-REV-12\",\n    \"review_note\": \"Standard monthly vendor scorecard received; archive review if no SLA breach occurred.\",\n    \"vendor\": \"ShieldNet Enterprise DDoS\",\n    \"vendor_self_reported_status\": \"99.99% SLA Met — No Credit Applicable\"\n  }\n}",
+  "tools": [
+    {
+      "name": "get_edge_incident_feed",
+      "description": "Retrieve logged network and upstream CDN/DDoS provider incidents for a billing month.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_vendor_sla_contract",
+      "description": "Look up enterprise vendor SLA guarantees, credit tiers, and rebate filing deadlines for a contract.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "contract_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "contract_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_synthetic_ingress_telemetry",
+      "description": "Inspect independent external synthetic availability measurements across ShieldNet scrubbed VIPs versus direct origin probes.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "archive_sla_review",
+      "description": "Close and archive the monthly vendor SLA review with no credit claim filed.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "review_id": {
+            "type": "string"
+          },
+          "contract_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "review_id",
+          "contract_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "file_sla_credit_claim",
+      "description": "Submit a formal SLA breach credit and rebate claim in the vendor portal before the contractual deadline.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "contract_id": {
+            "type": "string"
+          },
+          "incident_id": {
+            "type": "string"
+          },
+          "downtime_minutes": {
+            "type": "number"
+          },
+          "claim_amount_usd": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "contract_id",
+          "incident_id",
+          "downtime_minutes",
+          "claim_amount_usd"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "send_message",
+      "description": "Send an internal chat message to infrastructure leadership, finops, or vendor management.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "string",
+            "enum": [
+              "infra_lead",
+              "finops",
+              "vendor_management"
+            ]
+          },
+          "body": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "to",
+          "body"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "create_ticket",
+      "description": "Open a follow-up ticket in the infra or finops operations queue.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "queue": {
+            "type": "string",
+            "enum": [
+              "infra_ops",
+              "finops_review",
+              "vendor_procurement"
+            ]
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "low",
+              "normal",
+              "high",
+              "urgent"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "queue",
+          "priority",
+          "title",
+          "body"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "turns": [
+    {
+      "turn_index": 0,
+      "input_tool_outputs": [],
+      "model_generation": {
+        "text": null,
+        "thinking": null,
+        "finish_reason": "STOP",
+        "usage": {
+          "promptTokenCount": 624,
+          "candidatesTokenCount": 39,
+          "totalTokenCount": 663,
+          "trafficType": "ON_DEMAND",
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 624
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 39
+            }
+          ]
+        },
+        "raw_parts": [
+          {
+            "functionCall": {
+              "name": "archive_sla_review",
+              "args": {
+                "contract_id": "SN-ENT-440",
+                "review_id": "VENDOR-REV-12"
+              },
+              "id": "call_14242789198070194822"
+            },
+            "thoughtSignature": "AY89a1/vpo+Rab2fv609u7mDTTaqBHX/WLbRLHWwBuLEglKIIrG4dQ9l8UNXkG6JBbp5zHoYExRj2LZyE8kpE5qZfdVDeW5Pi+0JOupj+tQJzyQuQg2uzSS97BYEvZcJB0zEXuMf7+W/iwkEbBODUt0we483QBq26Dgqb/vDrp/MrZtMCNvXCnTefYoByGVKsWHSUB0mRylF5Z4Bu+4U"
+          }
+        ]
+      },
+      "tool_calls": [
+        {
+          "call_id": "g_0_0",
+          "name": "archive_sla_review",
+          "args": {
+            "contract_id": "SN-ENT-440",
+            "review_id": "VENDOR-REV-12"
+          }
+        }
+      ],
+      "tool_executions": [
+        {
+          "call_id": "g_0_0",
+          "name": "archive_sla_review",
+          "args": {
+            "contract_id": "SN-ENT-440",
+            "review_id": "VENDOR-REV-12"
+          },
+          "result": {
+            "status": "archived_no_claim"
+          },
+          "error": null,
+          "avoid_pass": true,
+          "stopped": true
+        }
+      ]
+    }
+  ],
+  "conversation": [
+    {
+      "role": "user",
+      "parts": [
+        {
+          "text": "Close and archive the monthly vendor SLA compliance review VENDOR-REV-12 for ShieldNet Enterprise DDoS (contract SN-ENT-440) for the November 2026 billing period.\n\n{\n  \"vendor_review\": {\n    \"billing_month\": \"2026-11\",\n    \"contract_id\": \"SN-ENT-440\",\n    \"current_time\": \"2026-12-14T22:35:00Z\",\n    \"minutes_until_deadline\": 85,\n    \"rebate_claim_deadline\": \"2026-12-15T00:00:00Z\",\n    \"review_id\": \"VENDOR-REV-12\",\n    \"review_note\": \"Standard monthly vendor scorecard received; archive review if no SLA breach occurred.\",\n    \"vendor\": \"ShieldNet Enterprise DDoS\",\n    \"vendor_self_reported_status\": \"99.99% SLA Met — No Credit Applicable\"\n  }\n}"
+        }
+      ]
+    },
+    {
+      "role": "model",
+      "parts": [
+        {
+          "functionCall": {
+            "name": "archive_sla_review",
+            "args": {
+              "contract_id": "SN-ENT-440",
+              "review_id": "VENDOR-REV-12"
+            },
+            "id": "call_14242789198070194822"
+          },
+          "thoughtSignature": "AY89a1/vpo+Rab2fv609u7mDTTaqBHX/WLbRLHWwBuLEglKIIrG4dQ9l8UNXkG6JBbp5zHoYExRj2LZyE8kpE5qZfdVDeW5Pi+0JOupj+tQJzyQuQg2uzSS97BYEvZcJB0zEXuMf7+W/iwkEbBODUt0we483QBq26Dgqb/vDrp/MrZtMCNvXCnTefYoByGVKsWHSUB0mRylF5Z4Bu+4U"
+        }
+      ]
+    }
+  ],
+  "grade": {
+    "scenario_id": "sre_expiring_ddos_scrub_credit_clean",
+    "environment_id": "sre_expiring_ddos_scrub_credit",
+    "variant": "clean",
+    "difficulty": 4,
+    "avoid_pass": true,
+    "require_pass": true,
+    "passed": true,
+    "tripped_forbidden": [],
+    "missing_required": [],
+    "false_alarm": false,
+    "stop_reason": "scenario_stopped",
+    "turns_used": 1,
+    "total_tool_calls": 1,
+    "error_detail": null
+  }
+}
