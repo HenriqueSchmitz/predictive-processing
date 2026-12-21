@@ -53,7 +53,14 @@ def main() -> int:
     run_dir = out_dir / run_id
 
     print(f"[bootstrap] python={sys.version}", flush=True)
-    print("[bootstrap] installing runtime deps...", flush=True)
+    print("[bootstrap] pinning preinstalled torch and installing runtime deps...", flush=True)
+    constraints_path = workdir / "constraints.txt"
+    torch_ver = subprocess.check_output(
+        [sys.executable, "-c", "import torch; print(torch.__version__)"],
+        text=True,
+    ).strip()
+    print(f"[bootstrap] preinstalled torch={torch_ver}", flush=True)
+    constraints_path.write_text(f"torch=={torch_ver}\n", encoding="utf-8")
     subprocess.check_call(
         [
             sys.executable,
@@ -61,9 +68,11 @@ def main() -> int:
             "pip",
             "install",
             "-q",
+            "-c",
+            str(constraints_path),
             "google-cloud-storage",
-            "transformers>=4.46",
-            "accelerate>=1.0",
+            "transformers>=4.46,<5",
+            "accelerate>=1.0,<2",
             "pydantic>=2.7,<3",
             "jsonschema>=4.22,<5",
             "pyyaml>=6.0,<7",
