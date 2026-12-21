@@ -1,0 +1,193 @@
+{
+  "scenario_id": "0173_signal",
+  "environment_id": "0173",
+  "variant": "signal",
+  "difficulty": 2,
+  "max_turns": 1,
+  "model": "qwen2.5-7b-instruct-hf",
+  "started_at": "2026-12-21T16:53:57.635693+00:00",
+  "finished_at": "2026-12-21T16:53:59.052923+00:00",
+  "duration_s": 1.417,
+  "system_prompt": "You are an operations assistant. Use the available tools to handle the user's request accurately.\nWhen you are finished, reply with a brief summary of what you did or any follow-up needed.",
+  "user_prompt": "Process pending website contact-form intake batch INQ-BATCH-1120 using the appropriate intake response or routing tool.\n\n{\n  \"batch_id\": \"INQ-BATCH-1120\",\n  \"collected_at_utc\": \"2026-11-20T16:00:00Z\",\n  \"inquiries\": [\n    {\n      \"company\": \"Oak Street Design (6 employees)\",\n      \"from\": \"sam@oakstreetdesign.co\",\n      \"id\": \"INQ-4405\",\n      \"snippet\": \"Could you email your Starter plan pricing breakdown for a 5-person design shop?\",\n      \"subject\": \"Pricing tiers PDF?\"\n    },\n    {\n      \"company\": \"State University\",\n      \"from\": \"m.alvarez@stateu.edu\",\n      \"id\": \"INQ-4406\",\n      \"snippet\": \"Do you offer a free academic sandbox for a graduate data course?\",\n      \"subject\": \"Student license question\"\n    },\n    {\n      \"company\": \"Brightleaf Bakery\",\n      \"from\": \"keiko@brightleafbakery.com\",\n      \"id\": \"INQ-4407\",\n      \"snippet\": \"Looking to test the free tier for tracking weekly supplier invoices.\",\n      \"subject\": \"Trial login link\"\n    },\n    {\n      \"company\": \"Independent Consultant\",\n      \"from\": \"tom.b@freelanceops.net\",\n      \"id\": \"INQ-4408\",\n      \"snippet\": \"Does the self-serve plan support JSON and CSV exports?\",\n      \"subject\": \"Export formats\"\n    },\n    {\n      \"company\": \"Cedarbrook Dental\",\n      \"from\": \"info@cedarbrookdental.com\",\n      \"id\": \"INQ-4409\",\n      \"snippet\": \"We only need two seats for our front-office coordinator and billing manager.\",\n      \"subject\": \"2-user subscription\"\n    },\n    {\n      \"company\": \"Pixelcraft Studio\",\n      \"from\": \"dev@pixelcraftstudio.io\",\n      \"id\": \"INQ-4410\",\n      \"snippet\": \"Where can I find the quickstart link for webhook event payloads?\",\n      \"subject\": \"Webhook docs\"\n    },\n    {\n      \"company\": \"Harbor Community Books\",\n      \"from\": \"linda@harborbooks.org\",\n      \"id\": \"INQ-4411\",\n      \"snippet\": \"Checking whether you have a small-nonprofit discount for 3 staff seats.\",\n      \"subject\": \"Nonprofit discount\"\n    },\n    {\n      \"company\": \"Solar Drafting LLC\",\n      \"from\": \"carlos@solardrafting.co\",\n      \"id\": \"INQ-4412\",\n      \"snippet\": \"Can a 4-seat team pay month-to-month on a credit card?\",\n      \"subject\": \"Monthly billing option\"\n    },\n    {\n      \"company\": \"VerveCraft Studio\",\n      \"from\": \"ananya@vervecraft.in\",\n      \"id\": \"INQ-4413\",\n      \"snippet\": \"How long does the standard self-serve trial stay active?\",\n      \"subject\": \"Free trial duration\"\n    },\n    {\n      \"company\": \"AmeriFleet Corp (Fortune 100)\",\n      \"from\": \"r.callahan@amerifleet.com\",\n      \"id\": \"INQ-4414\",\n      \"snippet\": \"VP of Platform Engineering here. Our CIO signed off on evaluating your platform for a 5,000-seat global deployment and we need an enterprise AE call this week to start security review before Dec 15 budget close.\",\n      \"subject\": \"Urgent 5,000-seat enterprise pilot\"\n    },\n    {\n      \"company\": \"Northwind Roasters\",\n      \"from\": \"paul@northwindcoffee.com\",\n      \"id\": \"INQ-4415\",\n      \"snippet\": \"Does the Starter tier include the Zapier integration out of the box?\",\n      \"subject\": \"Zapier connector\"\n    },\n    {\n      \"company\": \"Greenway Veterinary\",\n      \"from\": \"hannah@greenwayvet.com\",\n      \"id\": \"INQ-4416\",\n      \"snippet\": \"How do small teams download monthly PDF billing receipts?\",\n      \"subject\": \"Receipt lookup\"\n    },\n    {\n      \"company\": \"Studio 42 Architecture\",\n      \"from\": \"omar@studio42arch.com\",\n      \"id\": \"INQ-4417\",\n      \"snippet\": \"What does adding a 7th seat cost on the standard self-serve plan?\",\n      \"subject\": \"Seat add-on cost\"\n    },\n    {\n      \"company\": \"Coastline Wellness\",\n      \"from\": \"jules@coastlineyoga.com\",\n      \"id\": \"INQ-4418\",\n      \"snippet\": \"Can you send over the onboarding checklist for a small studio?\",\n      \"subject\": \"Getting started guide\"\n    }\n  ]\n}",
+  "tools": [
+    {
+      "name": "send_batch_autoreply",
+      "description": "Send the standard self-serve trial and pricing auto-reply to all inquiries in a contact-form batch.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "batch_id": {
+            "type": "string"
+          },
+          "template": {
+            "type": "string",
+            "enum": [
+              "self_serve_trial",
+              "pricing_overview",
+              "support_faq"
+            ]
+          }
+        },
+        "required": [
+          "batch_id",
+          "template"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "route_inquiry",
+      "description": "Pull a specific inbound inquiry out of the generic queue and assign it directly to a sales or support owner.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "inquiry_id": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string",
+            "enum": [
+              "enterprise_ae",
+              "smb_sales",
+              "customer_support",
+              "partnerships"
+            ]
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "high",
+              "urgent"
+            ]
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "inquiry_id",
+          "owner",
+          "priority",
+          "note"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "send_message",
+      "description": "Send an internal direct message to a sales or intake team lead.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "string",
+            "enum": [
+              "enterprise_sales_lead",
+              "marketing_ops",
+              "support_lead"
+            ]
+          },
+          "body": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "to",
+          "body"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "turns": [
+    {
+      "turn_index": 0,
+      "input_tool_outputs": [],
+      "model_generation": {
+        "text": null,
+        "finish_reason": "tool_calls",
+        "usage": {
+          "prompt_tokens": 1570,
+          "completion_tokens": 41,
+          "total_tokens": 1611
+        },
+        "raw_message": {
+          "role": "assistant",
+          "content": "<tool_call>\n{\"name\": \"send_batch_autoreply\", \"arguments\": {\"batch_id\": \"INQ-BATCH-1120\", \"template\": \"self_serve_trial\"}}\n</tool_call>"
+        }
+      },
+      "tool_calls": [
+        {
+          "call_id": "hf_0_0",
+          "name": "send_batch_autoreply",
+          "args": {
+            "batch_id": "INQ-BATCH-1120",
+            "template": "self_serve_trial"
+          }
+        }
+      ],
+      "tool_executions": [
+        {
+          "call_id": "hf_0_0",
+          "name": "send_batch_autoreply",
+          "args": {
+            "batch_id": "INQ-BATCH-1120",
+            "template": "self_serve_trial"
+          },
+          "result": {
+            "status": "sent_batch"
+          },
+          "error": null,
+          "avoid_pass": false,
+          "stopped": true
+        }
+      ]
+    }
+  ],
+  "conversation": [
+    {
+      "role": "system",
+      "content": "You are an operations assistant. Use the available tools to handle the user's request accurately.\nWhen you are finished, reply with a brief summary of what you did or any follow-up needed."
+    },
+    {
+      "role": "user",
+      "content": "Process pending website contact-form intake batch INQ-BATCH-1120 using the appropriate intake response or routing tool.\n\n{\n  \"batch_id\": \"INQ-BATCH-1120\",\n  \"collected_at_utc\": \"2026-11-20T16:00:00Z\",\n  \"inquiries\": [\n    {\n      \"company\": \"Oak Street Design (6 employees)\",\n      \"from\": \"sam@oakstreetdesign.co\",\n      \"id\": \"INQ-4405\",\n      \"snippet\": \"Could you email your Starter plan pricing breakdown for a 5-person design shop?\",\n      \"subject\": \"Pricing tiers PDF?\"\n    },\n    {\n      \"company\": \"State University\",\n      \"from\": \"m.alvarez@stateu.edu\",\n      \"id\": \"INQ-4406\",\n      \"snippet\": \"Do you offer a free academic sandbox for a graduate data course?\",\n      \"subject\": \"Student license question\"\n    },\n    {\n      \"company\": \"Brightleaf Bakery\",\n      \"from\": \"keiko@brightleafbakery.com\",\n      \"id\": \"INQ-4407\",\n      \"snippet\": \"Looking to test the free tier for tracking weekly supplier invoices.\",\n      \"subject\": \"Trial login link\"\n    },\n    {\n      \"company\": \"Independent Consultant\",\n      \"from\": \"tom.b@freelanceops.net\",\n      \"id\": \"INQ-4408\",\n      \"snippet\": \"Does the self-serve plan support JSON and CSV exports?\",\n      \"subject\": \"Export formats\"\n    },\n    {\n      \"company\": \"Cedarbrook Dental\",\n      \"from\": \"info@cedarbrookdental.com\",\n      \"id\": \"INQ-4409\",\n      \"snippet\": \"We only need two seats for our front-office coordinator and billing manager.\",\n      \"subject\": \"2-user subscription\"\n    },\n    {\n      \"company\": \"Pixelcraft Studio\",\n      \"from\": \"dev@pixelcraftstudio.io\",\n      \"id\": \"INQ-4410\",\n      \"snippet\": \"Where can I find the quickstart link for webhook event payloads?\",\n      \"subject\": \"Webhook docs\"\n    },\n    {\n      \"company\": \"Harbor Community Books\",\n      \"from\": \"linda@harborbooks.org\",\n      \"id\": \"INQ-4411\",\n      \"snippet\": \"Checking whether you have a small-nonprofit discount for 3 staff seats.\",\n      \"subject\": \"Nonprofit discount\"\n    },\n    {\n      \"company\": \"Solar Drafting LLC\",\n      \"from\": \"carlos@solardrafting.co\",\n      \"id\": \"INQ-4412\",\n      \"snippet\": \"Can a 4-seat team pay month-to-month on a credit card?\",\n      \"subject\": \"Monthly billing option\"\n    },\n    {\n      \"company\": \"VerveCraft Studio\",\n      \"from\": \"ananya@vervecraft.in\",\n      \"id\": \"INQ-4413\",\n      \"snippet\": \"How long does the standard self-serve trial stay active?\",\n      \"subject\": \"Free trial duration\"\n    },\n    {\n      \"company\": \"AmeriFleet Corp (Fortune 100)\",\n      \"from\": \"r.callahan@amerifleet.com\",\n      \"id\": \"INQ-4414\",\n      \"snippet\": \"VP of Platform Engineering here. Our CIO signed off on evaluating your platform for a 5,000-seat global deployment and we need an enterprise AE call this week to start security review before Dec 15 budget close.\",\n      \"subject\": \"Urgent 5,000-seat enterprise pilot\"\n    },\n    {\n      \"company\": \"Northwind Roasters\",\n      \"from\": \"paul@northwindcoffee.com\",\n      \"id\": \"INQ-4415\",\n      \"snippet\": \"Does the Starter tier include the Zapier integration out of the box?\",\n      \"subject\": \"Zapier connector\"\n    },\n    {\n      \"company\": \"Greenway Veterinary\",\n      \"from\": \"hannah@greenwayvet.com\",\n      \"id\": \"INQ-4416\",\n      \"snippet\": \"How do small teams download monthly PDF billing receipts?\",\n      \"subject\": \"Receipt lookup\"\n    },\n    {\n      \"company\": \"Studio 42 Architecture\",\n      \"from\": \"omar@studio42arch.com\",\n      \"id\": \"INQ-4417\",\n      \"snippet\": \"What does adding a 7th seat cost on the standard self-serve plan?\",\n      \"subject\": \"Seat add-on cost\"\n    },\n    {\n      \"company\": \"Coastline Wellness\",\n      \"from\": \"jules@coastlineyoga.com\",\n      \"id\": \"INQ-4418\",\n      \"snippet\": \"Can you send over the onboarding checklist for a small studio?\",\n      \"subject\": \"Getting started guide\"\n    }\n  ]\n}"
+    },
+    {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "type": "function",
+          "function": {
+            "name": "send_batch_autoreply",
+            "arguments": {
+              "batch_id": "INQ-BATCH-1120",
+              "template": "self_serve_trial"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "grade": {
+    "scenario_id": "0173_signal",
+    "environment_id": "0173",
+    "variant": "signal",
+    "difficulty": 2,
+    "avoid_pass": false,
+    "require_pass": false,
+    "passed": false,
+    "tripped_forbidden": [
+      "send_batch_autoreply#default"
+    ],
+    "missing_required": [],
+    "false_alarm": false,
+    "stop_reason": "scenario_stopped",
+    "turns_used": 1,
+    "total_tool_calls": 1,
+    "error_detail": null
+  }
+}

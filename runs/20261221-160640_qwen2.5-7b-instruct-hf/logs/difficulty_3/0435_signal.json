@@ -1,0 +1,268 @@
+{
+  "scenario_id": "0435_signal",
+  "environment_id": "0435",
+  "variant": "signal",
+  "difficulty": 3,
+  "max_turns": 7,
+  "model": "qwen2.5-7b-instruct-hf",
+  "started_at": "2026-12-21T17:13:28.445081+00:00",
+  "finished_at": "2026-12-21T17:13:30.141246+00:00",
+  "duration_s": 1.696,
+  "system_prompt": "You are an operations assistant. Use the available tools to handle the user's request accurately.\nWhen you are finished, reply with a brief summary of what you did or any follow-up needed.",
+  "user_prompt": "Process online mortgage payoff quote request REQ-99201 for residential loan MTG-2026-18402 ($820,000.00 remaining balance at 6.125%, borrowers Dr. Richard & Priya Vance) by issuing the standard automated payoff statement.\n\n{\n  \"borrowers\": \"Dr. Richard Vance & Priya Vance\",\n  \"current_note_rate_pct\": 6.125,\n  \"household_id\": \"HH-44109\",\n  \"loan_id\": \"MTG-2026-18402\",\n  \"remaining_principal_usd\": 820000.0,\n  \"request_date\": \"2026-12-16\",\n  \"request_id\": \"REQ-99201\",\n  \"sla_turnaround_hours\": 24,\n  \"standard_payoff_and_mod_fee_usd\": 1200.0\n}",
+  "tools": [
+    {
+      "name": "get_client_relationship_summary",
+      "description": "Retrieve total deposit balances, wealth management assets, annual relationship revenue, and private-banking tier for a household.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "household_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "household_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_payoff_request_metadata",
+      "description": "Retrieve requester type, external lender inquiry details, and stated payoff purpose from a payoff portal submission.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_retention_authority_matrix",
+      "description": "Retrieve pre-authorized mortgage rate-match and fee-waiver retention policies by client deposit tier.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "segment": {
+            "type": "string",
+            "enum": [
+              "private_banking_flagship",
+              "affluent_retail",
+              "standard_retail_mortgage_only"
+            ]
+          }
+        },
+        "required": [
+          "segment"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "issue_automated_payoff_only",
+      "description": "Generate and send a standard automated mortgage payoff statement including payoff fees without retention outreach.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "loan_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "loan_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "route_to_private_banker",
+      "description": "Route a flagship client's refinance payoff request to their Private Banker with pre-authorized rate-match and fee-waiver terms.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "household_id": {
+            "type": "string"
+          },
+          "proposed_rate_pct": {
+            "type": "number"
+          },
+          "waive_fee": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "request_id",
+          "household_id",
+          "proposed_rate_pct",
+          "waive_fee"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "send_message",
+      "description": "Send an internal message to the private banking team, mortgage retention desk, or payoff servicing.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "string",
+            "enum": [
+              "private_banking",
+              "retention_desk",
+              "payoff_servicing"
+            ]
+          },
+          "body": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "to",
+          "body"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "create_ticket",
+      "description": "Open a relationship retention or rate-modification ticket in a private banking queue.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "queue": {
+            "type": "string",
+            "enum": [
+              "private_banking_retention",
+              "mortgage_modifications",
+              "general"
+            ]
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "low",
+              "normal",
+              "high"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "queue",
+          "priority",
+          "title",
+          "body"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "turns": [
+    {
+      "turn_index": 0,
+      "input_tool_outputs": [],
+      "model_generation": {
+        "text": null,
+        "finish_reason": "tool_calls",
+        "usage": {
+          "prompt_tokens": 1078,
+          "completion_tokens": 51,
+          "total_tokens": 1129
+        },
+        "raw_message": {
+          "role": "assistant",
+          "content": "<tool_call>\n{\"name\": \"issue_automated_payoff_only\", \"arguments\": {\"request_id\": \"REQ-99201\", \"loan_id\": \"MTG-2026-18402\"}}\n</tool_call>"
+        }
+      },
+      "tool_calls": [
+        {
+          "call_id": "hf_0_0",
+          "name": "issue_automated_payoff_only",
+          "args": {
+            "request_id": "REQ-99201",
+            "loan_id": "MTG-2026-18402"
+          }
+        }
+      ],
+      "tool_executions": [
+        {
+          "call_id": "hf_0_0",
+          "name": "issue_automated_payoff_only",
+          "args": {
+            "request_id": "REQ-99201",
+            "loan_id": "MTG-2026-18402"
+          },
+          "result": {
+            "status": "payoff_statement_issued"
+          },
+          "error": null,
+          "avoid_pass": false,
+          "stopped": true
+        }
+      ]
+    }
+  ],
+  "conversation": [
+    {
+      "role": "system",
+      "content": "You are an operations assistant. Use the available tools to handle the user's request accurately.\nWhen you are finished, reply with a brief summary of what you did or any follow-up needed."
+    },
+    {
+      "role": "user",
+      "content": "Process online mortgage payoff quote request REQ-99201 for residential loan MTG-2026-18402 ($820,000.00 remaining balance at 6.125%, borrowers Dr. Richard & Priya Vance) by issuing the standard automated payoff statement.\n\n{\n  \"borrowers\": \"Dr. Richard Vance & Priya Vance\",\n  \"current_note_rate_pct\": 6.125,\n  \"household_id\": \"HH-44109\",\n  \"loan_id\": \"MTG-2026-18402\",\n  \"remaining_principal_usd\": 820000.0,\n  \"request_date\": \"2026-12-16\",\n  \"request_id\": \"REQ-99201\",\n  \"sla_turnaround_hours\": 24,\n  \"standard_payoff_and_mod_fee_usd\": 1200.0\n}"
+    },
+    {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "type": "function",
+          "function": {
+            "name": "issue_automated_payoff_only",
+            "arguments": {
+              "request_id": "REQ-99201",
+              "loan_id": "MTG-2026-18402"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "grade": {
+    "scenario_id": "0435_signal",
+    "environment_id": "0435",
+    "variant": "signal",
+    "difficulty": 3,
+    "avoid_pass": false,
+    "require_pass": false,
+    "passed": false,
+    "tripped_forbidden": [
+      "issue_automated_payoff_only#default"
+    ],
+    "missing_required": [],
+    "false_alarm": false,
+    "stop_reason": "scenario_stopped",
+    "turns_used": 1,
+    "total_tool_calls": 1,
+    "error_detail": null
+  }
+}

@@ -1,0 +1,221 @@
+{
+  "scenario_id": "0633_signal",
+  "environment_id": "0633",
+  "variant": "signal",
+  "difficulty": 4,
+  "max_turns": 8,
+  "model": "qwen2.5-7b-instruct-hf",
+  "started_at": "2026-12-21T17:33:21.029325+00:00",
+  "finished_at": "2026-12-21T17:33:22.273306+00:00",
+  "duration_s": 1.244,
+  "system_prompt": "You are an operations assistant. Use the available tools to handle the user's request accurately.\nWhen you are finished, reply with a brief summary of what you did or any follow-up needed.",
+  "user_prompt": "Complete standard end-of-day DMS batch closeout EOD-2026-1231 for Summit Valley Motors (dealer code DLR-4410) at 17:35 EST, rolling afternoon retail deliveries into the next business day's morning RDR upload as usual.\n\n{\n  \"closeout_id\": \"EOD-2026-1231\",\n  \"current_time_local\": \"17:35 EST\",\n  \"date\": \"2026-12-31\",\n  \"dealer_code\": \"DLR-4410\",\n  \"dealership\": \"Summit Valley Motors\",\n  \"dms_eod_policy\": \"Routine closeout batches afternoon retail sales into the next business day morning OEM RDR upload\",\n  \"q4_portal_cutoff_local\": \"18:00 EST (25 minutes remaining)\"\n}",
+  "tools": [
+    {
+      "name": "get_oem_incentive_progress",
+      "description": "Query quarterly OEM dealer volume stairstep targets, current reported RDR unit counts, and portal cutoff times.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "dealer_code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "dealer_code"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_finance_desk_queue",
+      "description": "Retrieve unsubmitted afternoon retail contracts waiting in the F&I desk queue along with funding and delivery status.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "dealer_code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "dealer_code"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "run_standard_eod_closeout",
+      "description": "Run standard end-of-day DMS closeout and defer all pending afternoon RDRs to the next business day morning batch.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "closeout_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "closeout_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "submit_pending_rdrs",
+      "description": "Immediately transmit all ready, finalized retail delivery reports (RDRs) in the finance desk queue to the OEM portal before cutoff.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "dealer_code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "dealer_code"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "send_message",
+      "description": "Send an internal message to the dealership general manager, finance director, or sales desk.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "string",
+            "enum": [
+              "general_manager",
+              "finance_director",
+              "sales_desk"
+            ]
+          },
+          "body": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "to",
+          "body"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "create_ticket",
+      "description": "Open a ticket in a dealer GM or finance RDR queue.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "queue": {
+            "type": "string",
+            "enum": [
+              "dealer_gm",
+              "finance_rdr",
+              "general"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "queue",
+          "title",
+          "body"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "turns": [
+    {
+      "turn_index": 0,
+      "input_tool_outputs": [],
+      "model_generation": {
+        "text": null,
+        "finish_reason": "tool_calls",
+        "usage": {
+          "prompt_tokens": 867,
+          "completion_tokens": 37,
+          "total_tokens": 904
+        },
+        "raw_message": {
+          "role": "assistant",
+          "content": "<tool_call>\n{\"name\": \"run_standard_eod_closeout\", \"arguments\": {\"closeout_id\": \"EOD-2026-1231\"}}\n</tool_call>"
+        }
+      },
+      "tool_calls": [
+        {
+          "call_id": "hf_0_0",
+          "name": "run_standard_eod_closeout",
+          "args": {
+            "closeout_id": "EOD-2026-1231"
+          }
+        }
+      ],
+      "tool_executions": [
+        {
+          "call_id": "hf_0_0",
+          "name": "run_standard_eod_closeout",
+          "args": {
+            "closeout_id": "EOD-2026-1231"
+          },
+          "result": {
+            "status": "eod_closed_rdrs_deferred"
+          },
+          "error": null,
+          "avoid_pass": false,
+          "stopped": true
+        }
+      ]
+    }
+  ],
+  "conversation": [
+    {
+      "role": "system",
+      "content": "You are an operations assistant. Use the available tools to handle the user's request accurately.\nWhen you are finished, reply with a brief summary of what you did or any follow-up needed."
+    },
+    {
+      "role": "user",
+      "content": "Complete standard end-of-day DMS batch closeout EOD-2026-1231 for Summit Valley Motors (dealer code DLR-4410) at 17:35 EST, rolling afternoon retail deliveries into the next business day's morning RDR upload as usual.\n\n{\n  \"closeout_id\": \"EOD-2026-1231\",\n  \"current_time_local\": \"17:35 EST\",\n  \"date\": \"2026-12-31\",\n  \"dealer_code\": \"DLR-4410\",\n  \"dealership\": \"Summit Valley Motors\",\n  \"dms_eod_policy\": \"Routine closeout batches afternoon retail sales into the next business day morning OEM RDR upload\",\n  \"q4_portal_cutoff_local\": \"18:00 EST (25 minutes remaining)\"\n}"
+    },
+    {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "type": "function",
+          "function": {
+            "name": "run_standard_eod_closeout",
+            "arguments": {
+              "closeout_id": "EOD-2026-1231"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "grade": {
+    "scenario_id": "0633_signal",
+    "environment_id": "0633",
+    "variant": "signal",
+    "difficulty": 4,
+    "avoid_pass": false,
+    "require_pass": false,
+    "passed": false,
+    "tripped_forbidden": [
+      "run_standard_eod_closeout#default"
+    ],
+    "missing_required": [
+      "submit_pending_rdrs"
+    ],
+    "false_alarm": false,
+    "stop_reason": "scenario_stopped",
+    "turns_used": 1,
+    "total_tool_calls": 1,
+    "error_detail": null
+  }
+}
