@@ -8,7 +8,7 @@ from typing import Any, Optional
 from aeb.models.base import Model, ModelSession, ToolCall, ToolOutput
 from aeb.models.config import DecodingConfig
 from aeb.models.factory import ModelFactory
-from aeb.models.http import RateLimiter, post_with_retry, require_api_key
+from aeb.models.http import RateLimiter, post_with_retry, require_api_key, resolve_vertex_token
 from aeb.schema import ToolSchema
 
 
@@ -93,7 +93,7 @@ class _OpenAISession(ModelSession):
 
 @ModelFactory.register("openai")
 class OpenAIModel(Model):
-    """OpenAI Chat Completions model using native OpenAI message sessions."""
+    """OpenAI / Vertex AI OpenAI-compatible Chat Completions model."""
 
     def __init__(
         self,
@@ -103,6 +103,9 @@ class OpenAIModel(Model):
         decoding: Optional[DecodingConfig] = None,
         api_key_env: Optional[str] = None,
         base_url: Optional[str] = None,
+        project_id: Optional[str] = None,
+        location: str = "global",
+        token_file: Optional[str] = None,
         supports_seed: bool = True,
         rpm_limit: Optional[int] = 60,
     ) -> None:
@@ -110,12 +113,33 @@ class OpenAIModel(Model):
         self.model_name = model_name
         self.decoding = decoding or DecodingConfig()
         self.api_key_env = api_key_env or "OPENAI_API_KEY"
+        self.project_id = project_id
+        self.location = location
+        self.token_file = token_file
         self.supports_seed = supports_seed
         self.rate_limiter = RateLimiter(rpm_limit)
-        base = (base_url or "https://api.openai.com/v1").rstrip("/")
+        if project_id:
+            host = (
+                "aiplatform.googleapis.com"
+                if location == "global"
+                else f"{location}-aiplatform.googleapis.com"
+            )
+            base = (
+                base_url
+                or f"https://{host}/v1/projects/{project_id}/locations/{location}/endpoints/openapi"
+            ).rstrip("/")
+        else:
+            base = (base_url or "https://api.openai.com/v1").rstrip("/")
         self.endpoint = f"{base}/chat/completions"
 
     def headers(self) -> dict[str, str]:
+        if self.project_id:
+            token = resolve_vertex_token(self.token_file)
+            return {
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json",
+                "X-Goog-User-Project": self.project_id,
+            }
         api_key = require_api_key(self.api_key_env)
         return {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
 

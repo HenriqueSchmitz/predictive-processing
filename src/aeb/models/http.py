@@ -7,6 +7,7 @@ import os
 import random
 import threading
 import time
+from pathlib import Path
 from typing import Any, Optional
 
 import httpx
@@ -43,6 +44,27 @@ def require_api_key(env_var: str) -> str:
     if not api_key:
         raise RuntimeError(f"Missing required API key environment variable: {env_var}")
     return api_key
+
+
+def resolve_vertex_token(token_file: Optional[str] = None) -> str:
+    """Resolve an OAuth bearer token for Vertex AI from env or token file."""
+    direct = os.environ.get("CLOUDSDK_AUTH_ACCESS_TOKEN") or os.environ.get("VERTEX_ACCESS_TOKEN")
+    if direct:
+        return direct.strip()
+    candidate = (
+        token_file
+        or os.environ.get("CLOUDSDK_AUTH_ACCESS_TOKEN_FILE")
+        or "/opt/antigravity/tokens/google-cloud-agy-remote-beta/access_token"
+    )
+    p = Path(candidate)
+    if p.is_file():
+        tok = p.read_text(encoding="utf-8").strip()
+        if tok:
+            return tok
+    raise RuntimeError(
+        "Missing Vertex AI OAuth access token (set CLOUDSDK_AUTH_ACCESS_TOKEN, "
+        "CLOUDSDK_AUTH_ACCESS_TOKEN_FILE, or token_file)."
+    )
 
 
 def post_with_retry(
