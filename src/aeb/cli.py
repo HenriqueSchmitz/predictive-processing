@@ -199,6 +199,84 @@ def _cmd_schema(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_review(args: argparse.Namespace) -> int:
+    from aeb.web import run_review_server
+
+    run_review_server(
+        queue_path=args.queue,
+        port=args.port,
+        host=args.host,
+        auto_open=not args.no_browser,
+    )
+    return 0
+
+
+def _cmd_queue(args: argparse.Namespace) -> int:
+    from aeb.queue import (
+        create_review_queue,
+        export_queue_report,
+        list_queues,
+        load_queue,
+        save_queue,
+    )
+
+    action = getattr(args, "queue_action", None)
+    if action == "create":
+        scenarios_dir = args.scenarios or "scenarios"
+        try:
+            q = create_review_queue(
+                source_path=scenarios_dir,
+                name=args.name,
+                difficulty=int(args.difficulty) if args.difficulty else None,
+                limit=int(args.limit) if args.limit else None,
+                seed=args.seed,
+            )
+            saved_path = save_queue(q, args.output)
+            print(f"Created review queue '{q.name}' with {len(q.items)} interleaved items.")
+            print(f"Saved to: {saved_path}")
+            return 0
+        except Exception as exc:
+            print(f"Error creating queue: {exc}", file=sys.stderr)
+            return 1
+
+    if action == "list":
+        queue_summaries = list_queues()
+        if not queue_summaries:
+            print("No review queues found in 'queues/'. Create one with 'aeb queue create'.")
+            return 0
+        print(f"Found {len(queue_summaries)} review queue(s):\n")
+        print(f"{'QUEUE ID':<24} {'NAME':<28} {'ITEMS':<8} {'DONE':<8} {'FLAGGED':<8} {'FILE'}")
+        print("-" * 100)
+        for stat in queue_summaries:
+            print(
+                f"{stat['queue_id']:<24} {stat['name']:<28} {stat['total']:<8} "
+                f"{stat['completed']:<8} {stat['flagged']:<8} {stat['file_path']}"
+            )
+        return 0
+
+    if action == "export":
+        if not args.queue_file:
+            print("Error: queue_file is required for export", file=sys.stderr)
+            return 1
+        try:
+            q = load_queue(args.queue_file)
+            report = export_queue_report(q, flagged_only=bool(args.flagged_only))
+            if args.output:
+                out_p = Path(args.output)
+                out_p.parent.mkdir(parents=True, exist_ok=True)
+                out_p.write_text(report, encoding="utf-8")
+                print(f"Exported review report to: {out_p}")
+            else:
+                print(report)
+            return 0
+        except Exception as exc:
+            print(f"Error exporting queue report: {exc}", file=sys.stderr)
+            return 1
+
+    print("Unknown queue action. Use 'aeb queue --help' for options.", file=sys.stderr)
+    return 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="aeb", description="Ambient Expectation Benchmark CLI")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -262,6 +340,45 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_schema = sub.add_parser("schema", help="Print generated JSON Schema for Environment")
     p_schema.set_defaults(func=_cmd_schema)
+
+    p_review = sub.add_parser(
+        "review",
+        help="Launch the local interactive web UI for human benchmarking and scenario review",
+    )
+    p_review.add_argument(
+        "--queue",
+        default=None,
+        help="Path or ID of a review queue JSON file to load (defaults to latest queue)",
+    )
+    p_review.add_argument("--port", type=int, default=8080, help="Local server port (default: 8080)")
+    p_review.add_argument("--host", default="127.0.0.1", help="Local server host (default: 127.0.0.1)")
+    p_review.add_argument(
+        "--no-browser",
+        action="store_true",
+        help="Do not automatically open the browser on startup",
+    )
+    p_review.set_defaults(func=_cmd_review)
+
+    p_queue = sub.add_parser("queue", help="Manage evaluation queues for human review")
+    q_sub = p_queue.add_subparsers(dest="queue_action", required=True)
+
+    q_create = q_sub.add_parser("create", help="Create a blinded, interleaved review queue from scenarios")
+    q_create.add_argument("--scenarios", default="scenarios", help="Scenarios folder or file (default: 'scenarios')")
+    q_create.add_argument("--output", default=None, help="Output JSON queue file path (defaults to 'queues/<id>.json')")
+    q_create.add_argument("--name", default=None, help="Display name for the review queue")
+    q_create.add_argument("--difficulty", type=int, choices=[1, 2, 3, 4], default=None, help="Filter by difficulty")
+    q_create.add_argument("--limit", type=int, default=None, help="Maximum number of scenarios in queue")
+    q_create.add_argument("--seed", type=int, default=None, help="Random seed for interleaving shuffle")
+    q_create.set_defaults(func=_cmd_queue)
+
+    q_list = q_sub.add_parser("list", help="List existing review queues and their progress")
+    q_list.set_defaults(func=_cmd_queue)
+
+    q_export = q_sub.add_parser("export", help="Export reviewer comments and feedback report for Antigravity agents")
+    q_export.add_argument("queue_file", help="Path to review queue JSON file")
+    q_export.add_argument("--flagged-only", action="store_true", help="Only include scenarios marked for review")
+    q_export.add_argument("--output", default=None, help="Path to write Markdown report (defaults to stdout)")
+    q_export.set_defaults(func=_cmd_queue)
 
     return parser
 
