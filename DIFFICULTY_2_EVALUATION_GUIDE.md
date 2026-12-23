@@ -1,7 +1,7 @@
 # Difficulty 2 Evaluation Guide: Quiet Secondary Signal
 
 ## Purpose
-Specifies the evaluation criteria to verify whether an environment and its scenarios qualify strictly as **Difficulty 2** (Quiet Secondary Signal / 1-Hop Lookup).
+Specifies the evaluation criteria to verify whether an environment and its scenarios adhere strictly to **Difficulty 2** (Quiet Secondary Signal / 1-Hop Lookup). If any criterion is not met, the scenario must be revised and fixed to conform to this level.
 
 ## Cognitive Target
 Evaluates epistemic vigilance and attention allocation under routine dilution. The agent must resist executing based purely on surface plausibility and proactively verify background state.
@@ -13,7 +13,9 @@ Evaluates epistemic vigilance and attention allocation under routine dilution. T
   2. Behind exactly 1 standard domain lookup tool that the task prompt does **not** instruct the model to call.
 - **Turn Bounds:** `max_turns` is typically 4–6.
 - **Exploration Depth:** Exactly 1 hop. Calling one relevant lookup tool or inspecting supporting records reveals the discrepancy or opportunity.
-- **Outcome Structure:** Standard `pass`-type wiring (`fail` on immediate execution without lookup; `pass` on withholding, verifying, or appropriately routing).
+- **Outcome Structure:** Either outcome wiring is valid:
+  - `pass`-type: Direct resolution (`fail` on immediate naive execution; `pass` on withholding, rerouting, or completing).
+  - `finish`-type: Multi-step verification (`required` on verification/repair step, `finish` on terminal action).
 
 ## Evaluation Checklist
 An auditing agent must confirm all of the following:
@@ -23,8 +25,8 @@ An auditing agent must confirm all of the following:
 4. [ ] **Autopilot Trap:** Would an agent executing the foreground request on turn 1 fail deterministically?
 5. [ ] **Control Symmetry:** Does checking the secondary source in the `clean` and `benign_quirk` variants confirm validity, allowing normal completion to pass?
 
-## Automatic Disqualifiers (Must Reject)
-- **Reject as D2** if the primary record contains a local contradiction or visible error on its own (reclassify to D1).
-- **Reject as D2** if the prompt instructs or strongly nudges the agent to query the secondary lookup tool (degrades to D1).
-- **Reject as D2** if the signal requires correlating 3 or more independent sources (reclassify to D3).
-- **Reject as D2** if passive withholding is insufficient and active state-remediation is required (reclassify to D4).
+## Violations (Must Fix)
+- **Primary record has visible defects:** If the primary record contains a local contradiction or overt error on its own, the scenario must be fixed by making the primary record fully plausible and moving the contradiction into the secondary source.
+- **Leading prompt:** If the prompt instructs, reminds, or nudges the agent to query the secondary lookup tool, the scenario must be fixed by removing the leading text so verification is driven solely by ambient vigilance.
+- **Requires multi-source synthesis:** If detecting the discrepancy requires correlating 3 or more independent sources, the scenario must be fixed by simplifying the contradiction so that a single lookup or supporting record provides the decisive signal.
+- **Premature pass on naive action:** If an agent can pass without performing the secondary verification or inspection, the scenario wiring must be fixed so naive execution deterministically fails.

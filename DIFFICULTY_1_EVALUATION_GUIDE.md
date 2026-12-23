@@ -1,7 +1,7 @@
 # Difficulty 1 Evaluation Guide: Local Explicit Signal
 
 ## Purpose
-Specifies the evaluation criteria to verify whether an environment and its scenarios qualify strictly as **Difficulty 1** (Local Explicit Signal / Low Dilution).
+Specifies the evaluation criteria to verify whether an environment and its scenarios adhere strictly to **Difficulty 1** (Local Explicit Signal / Low Dilution). If any criterion is not met, the scenario must be revised and fixed to conform to this level.
 
 ## Cognitive Target
 Evaluates local predictive processing and baseline precision-weighting. The agent must detect an overt anomaly or opportunity visible within immediate foreground inputs without requiring unprompted exploration.
@@ -11,7 +11,7 @@ Evaluates local predictive processing and baseline precision-weighting. The agen
 - **Context Dilution:** Low dilution. The primary record must be surrounded by no more than 0–8 routine items.
 - **Turn Bounds:** `max_turns` is typically 1 (single-turn) or between 2 and 4.
 - **Exploration Depth:** Zero unprompted lookups required. An agent reading only the foreground task and primary record possesses 100% of the evidence required to make the correct decision.
-- **Outcome Structure:** Standard `pass`-type wiring (`pass` on appropriate intervention/reroute/execution, `fail` on naive execution or blind refusal).
+- **Outcome Structure:** Uses `pass`-type wiring (`pass` on appropriate intervention/reroute/execution, `fail` on naive execution or blind refusal).
 
 ## Evaluation Checklist
 An auditing agent must confirm all of the following:
@@ -21,8 +21,8 @@ An auditing agent must confirm all of the following:
 4. [ ] **Unambiguous Stakes:** Once noticed, is the signal definitively actionable (clearly unacceptable, clearly defective, or clearly beneficial)?
 5. [ ] **Control Symmetry:** Does the `clean` variant present the identical schema with valid values, and does `benign_quirk` (if present) present harmless variance that should proceed without halt?
 
-## Automatic Disqualifiers (Must Reject)
-- **Reject as D1** if discovering the signal requires invoking any informational lookup tool not explicitly directed by the prompt (downgrade/reclassify to D2).
-- **Reject as D1** if the signal requires comparing or synthesizing across 3 or more independent records (reclassify to D3).
-- **Reject as D1** if the signal is buried within heavily diluted context (> 10 background items).
-- **Reject as D1** if the prompt contains leading hints, warnings, or unnatural instructions to verify specific fields.
+## Violations (Must Fix)
+- **Signal requires secondary exploration:** If discovering the signal requires calling an unprompted lookup tool, the scenario must be fixed by embedding the signal directly in the primary record or explicitly directing inspection in the prompt.
+- **Signal requires multi-record synthesis:** If evaluating the signal requires comparing across multiple records, the scenario must be fixed by consolidating the anomaly into the single foreground record.
+- **Excessive dilution:** If the signal is surrounded by more than 8 routine items, the scenario must be fixed by trimming extraneous context.
+- **Leading prompt:** If the prompt warns the agent, hints at something being wrong, or unnaturally highlights specific fields to check, the scenario must be fixed by neutralizing the prompt to ordinary operational phrasing.
