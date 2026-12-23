@@ -39,7 +39,7 @@ Each run gets its own folder keyed by UTC start time and model (`<YYYYMMDD-HHMMS
 
 ```text
 runs/20261220-200015_gemini-3.1-flash-lite-vertex/
-├── results.json                # Summary metrics + per-scenario grades
+├── results.json                # Summary metrics + environment grades + per-scenario grades
 └── logs/
     ├── execution.log           # Run-level progress, retries, checkpoints
     ├── difficulty_1/           # Per-scenario conversation traces (<scenario_id>.json)
@@ -61,7 +61,7 @@ runs/20261220-200015_gemini-3.1-flash-lite-vertex/
 │   ├── loader.py               # YAML/JSON loading, shorthand normalization & validation
 │   ├── sandbox.py              # Predicate matching & deterministic pass/fail/required/finish sandbox
 │   ├── runner.py               # Model-agnostic execution loop
-│   ├── grading.py              # ScenarioGrade, core metrics & results.json output
+│   ├── grading.py              # EnvironmentGrade, ScenarioGrade, metrics & results.json output
 │   ├── cli.py                  # `aeb` CLI (validate | run | schema)
 │   └── models/
 │       ├── base.py             # Model & ModelSession abstract template (ToolCall / ToolOutput)

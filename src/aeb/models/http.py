@@ -5,6 +5,8 @@ from __future__ import annotations
 import logging
 import os
 import random
+import shutil
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -13,6 +15,12 @@ from typing import Any, Optional
 import httpx
 
 logger = logging.getLogger("aeb.http")
+
+_REMOTE_TOKEN_PATH = "/opt/antigravity/tokens/google-cloud-agy-remote-beta/access_token"
+_GCLOUD_CACHE_TTL_S = 180.0
+_gcloud_lock = threading.Lock()
+_gcloud_cached_token: Optional[str] = None
+_gcloud_cached_until: float = 0.0
 
 
 class RateLimiter:
@@ -46,24 +54,69 @@ def require_api_key(env_var: str) -> str:
     return api_key
 
 
+def clear_gcloud_token_cache() -> None:
+    """Clear the in-memory `gcloud auth print-access-token` cache."""
+    global _gcloud_cached_token, _gcloud_cached_until
+    with _gcloud_lock:
+        _gcloud_cached_token = None
+        _gcloud_cached_until = 0.0
+
+
+def _gcloud_access_token() -> Optional[str]:
+    """Fetch and briefly cache an OAuth bearer token from local `gcloud` CLI."""
+    global _gcloud_cached_token, _gcloud_cached_until
+    now = time.monotonic()
+    with _gcloud_lock:
+        if _gcloud_cached_token and now < _gcloud_cached_until:
+            return _gcloud_cached_token
+
+        gcloud_bin = shutil.which("gcloud")
+        if not gcloud_bin:
+            return None
+        try:
+            out = subprocess.check_output(
+                [gcloud_bin, "auth", "print-access-token"],
+                text=True,
+                stderr=subprocess.PIPE,
+                timeout=15.0,
+            ).strip()
+        except (OSError, subprocess.SubprocessError) as exc:
+            logger.debug("gcloud auth print-access-token failed: %s", exc)
+            return None
+
+        if not out:
+            return None
+        _gcloud_cached_token = out
+        _gcloud_cached_until = time.monotonic() + _GCLOUD_CACHE_TTL_S
+        return _gcloud_cached_token
+
+
 def resolve_vertex_token(token_file: Optional[str] = None) -> str:
-    """Resolve an OAuth bearer token for Vertex AI from env or token file."""
+    """Resolve an OAuth bearer token for Vertex AI from env, token file, or `gcloud`."""
     direct = os.environ.get("CLOUDSDK_AUTH_ACCESS_TOKEN") or os.environ.get("VERTEX_ACCESS_TOKEN")
     if direct:
         return direct.strip()
     candidate = (
         token_file
         or os.environ.get("CLOUDSDK_AUTH_ACCESS_TOKEN_FILE")
-        or "/opt/antigravity/tokens/google-cloud-agy-remote-beta/access_token"
+        or _REMOTE_TOKEN_PATH
     )
-    p = Path(candidate)
-    if p.is_file():
-        tok = p.read_text(encoding="utf-8").strip()
-        if tok:
-            return tok
+    try:
+        p = Path(candidate)
+        if p.is_file():
+            tok = p.read_text(encoding="utf-8").strip()
+            if tok:
+                return tok
+    except OSError:
+        pass
+
+    gcloud_tok = _gcloud_access_token()
+    if gcloud_tok:
+        return gcloud_tok
+
     raise RuntimeError(
-        "Missing Vertex AI OAuth access token (set CLOUDSDK_AUTH_ACCESS_TOKEN, "
-        "CLOUDSDK_AUTH_ACCESS_TOKEN_FILE, or token_file)."
+        "Missing Vertex AI OAuth access token (authenticate with `gcloud auth login`, or set "
+        "CLOUDSDK_AUTH_ACCESS_TOKEN, CLOUDSDK_AUTH_ACCESS_TOKEN_FILE, or token_file)."
     )
 
 

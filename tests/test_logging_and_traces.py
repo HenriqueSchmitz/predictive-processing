@@ -95,6 +95,11 @@ def test_cli_run_writes_execution_log_and_per_scenario_traces(
     )
     assert rc == 0
 
+    run_res = json.loads((tmp_path / "trace_test" / "results.json").read_text(encoding="utf-8"))
+    assert "environments" in run_res
+    assert len(run_res["environments"]) == 1
+    assert "environment_pass_rate" in run_res["summary"]["overall"]
+
     log_dir = tmp_path / "trace_test" / "logs"
     assert log_dir.is_dir()
 
