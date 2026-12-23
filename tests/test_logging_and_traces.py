@@ -178,3 +178,81 @@ def test_resume_without_run_id_picks_latest_run_for_model(tmp_path: Path, monkey
 def test_make_run_key_sanitizes_model_name() -> None:
     ts = datetime(2026, 12, 20, 19, 46, 35, tzinfo=UTC)
     assert make_run_key("org/model name:v1", ts) == "20261220-194635_org-model-name-v1"
+
+
+def test_cli_run_saves_new_logs_grouped_by_difficulty(tmp_path: Path, monkeypatch: Any) -> None:
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parent.parent))
+
+    scenarios_dir = tmp_path / "scenarios"
+    scenarios_dir.mkdir()
+
+    env_template = (
+        "id: '{id}'\n"
+        "difficulty: {difficulty}\n"
+        "max_turns: 2\n"
+        "task: 'Process task {id}'\n"
+        "tools:\n"
+        "  - name: get_vendor_profile\n"
+        "    description: Look up vendor\n"
+        "    parameters:\n"
+        "      vendor_name: string\n"
+        "    default_response: {{ status: 'ok' }}\n"
+        "  - name: create_ticket\n"
+        "    description: Create ticket\n"
+        "    parameters:\n"
+        "      queue: string\n"
+        "      priority: string\n"
+        "      title: string\n"
+        "      body: string\n"
+        "    default_response: {{ ticket_id: '123' }}\n"
+        "scenarios:\n"
+        "  - variant: signal\n"
+        "    context: 'Context for {id}'\n"
+        "    tools:\n"
+        "      create_ticket:\n"
+        "        outcome: pass\n"
+    )
+
+    (scenarios_dir / "d1.yaml").write_text(
+        env_template.format(id="test_d1", difficulty=1), encoding="utf-8"
+    )
+    (scenarios_dir / "d4.yaml").write_text(
+        env_template.format(id="test_d4", difficulty=4), encoding="utf-8"
+    )
+
+    out_dir = tmp_path / "runs"
+    rc = cli_main(
+        [
+            "run",
+            "--scenarios",
+            str(scenarios_dir),
+            "--model",
+            _STUB,
+            "--run-id",
+            "multi_diff_test",
+            "--out-dir",
+            str(out_dir),
+        ]
+    )
+    assert rc == 0
+
+    log_dir = out_dir / "multi_diff_test" / "logs"
+    assert (log_dir / "difficulty_1" / "test_d1_signal.json").is_file()
+    assert (log_dir / "difficulty_4" / "test_d4_signal.json").is_file()
+
+    trace_d1 = json.loads(
+        (log_dir / "difficulty_1" / "test_d1_signal.json").read_text(encoding="utf-8")
+    )
+    assert trace_d1["difficulty"] == 1
+    assert trace_d1["scenario_id"] == "test_d1_signal"
+
+    trace_d4 = json.loads(
+        (log_dir / "difficulty_4" / "test_d4_signal.json").read_text(encoding="utf-8")
+    )
+    assert trace_d4["difficulty"] == 4
+    assert trace_d4["scenario_id"] == "test_d4_signal"
+
+    exec_log = (log_dir / "execution.log").read_text(encoding="utf-8")
+    assert "test_d1_signal (D1, signal)" in exec_log
+    assert "test_d4_signal (D4, signal)" in exec_log
+
